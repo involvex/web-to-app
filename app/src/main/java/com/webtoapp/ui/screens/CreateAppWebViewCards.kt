@@ -1097,8 +1097,19 @@ fun BrowserAdvancedConfigCard(
                             WtaToggleRow(
                                 title = Strings.externalLinksSetting,
                                 subtitle = Strings.externalLinksSettingHint.ifDescriptionsShown(),
-                                checked = config.openExternalLinks,
-                                onCheckedChange = { onConfigChange(config.copy(openExternalLinks = it)) }
+                                checked = config.openExternalLinks && !config.openTappedLinksInBrowser,
+                                onCheckedChange = {
+                                    onConfigChange(config.copy(openExternalLinks = it, openTappedLinksInBrowser = false))
+                                }
+                            )
+                            WtaSectionDivider()
+                            WtaToggleRow(
+                                title = Strings.openTappedLinksInBrowser,
+                                subtitle = Strings.openTappedLinksInBrowserHint.ifDescriptionsShown(),
+                                checked = config.openTappedLinksInBrowser,
+                                onCheckedChange = {
+                                    onConfigChange(config.copy(openTappedLinksInBrowser = it, openExternalLinks = false))
+                                }
                             )
                             WtaSectionDivider()
                             WtaToggleRow(
@@ -1277,6 +1288,7 @@ fun BrowserAdvancedConfigCard(
                                     onConfigChange(
                                         config.copy(
                                             clearBrowsingDataOnLaunch = it,
+                                            resumeLastPageOnLaunch = !it && config.resumeLastPageOnLaunch,
                                             pwaOfflineEnabled = if (it) false else config.pwaOfflineEnabled
                                         )
                                     )
@@ -1860,7 +1872,8 @@ fun ApkExportSettingsCard(
     clientCertificateAuthEnabled: Boolean,
     onClientCertificateAuthEnabledChange: (Boolean) -> Unit,
     onOpenPermissionConfig: (() -> Unit)? = null,
-    canOverrideTargetSdk: Boolean = false
+    canOverrideTargetSdk: Boolean = false,
+    supportsNativeLaunchScene: Boolean = false
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.SectionGap)) {
 
@@ -1870,7 +1883,8 @@ fun ApkExportSettingsCard(
             clientCertificateAuthEnabled = clientCertificateAuthEnabled,
             onClientCertificateAuthEnabledChange = onClientCertificateAuthEnabledChange,
             onOpenPermissionConfig = onOpenPermissionConfig,
-            canOverrideTargetSdk = canOverrideTargetSdk
+            canOverrideTargetSdk = canOverrideTargetSdk,
+            supportsNativeLaunchScene = supportsNativeLaunchScene
         )
     }
 }
@@ -3346,6 +3360,7 @@ fun ErrorPageConfigCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpecialSettingsCard(
+    supportsReadingResume: Boolean,
     config: com.webtoapp.data.model.WebViewConfig,
     onConfigChange: (com.webtoapp.data.model.WebViewConfig) -> Unit,
     runtimePermissions: com.webtoapp.data.model.ApkRuntimePermissions,
@@ -3427,6 +3442,17 @@ fun SpecialSettingsCard(
                                 onCheckedChange = { onConfigChange(config.copy(enableBackStatePreservation = it)) }
                             )
                             WtaSectionDivider()
+                            if (supportsReadingResume) {
+                                WtaToggleRow(
+                                    title = Strings.resumeLastPageOnLaunchTitle,
+                                    subtitle = Strings.resumeLastPageOnLaunchDesc.ifDescriptionsShown(),
+                                    icon = Icons.Outlined.PlayCircleOutline,
+                                    checked = config.resumeLastPageOnLaunch && !config.clearBrowsingDataOnLaunch,
+                                    enabled = !config.clearBrowsingDataOnLaunch,
+                                    onCheckedChange = { onConfigChange(config.copy(resumeLastPageOnLaunch = it)) }
+                                )
+                                WtaSectionDivider()
+                            }
                             WtaToggleRow(
                                 title = Strings.followSystemDarkModeTitle,
                                 subtitle = Strings.followSystemDarkModeDesc.ifDescriptionsShown(),
@@ -4013,12 +4039,18 @@ fun SpecialSettingsCard(
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(bottom = 4.dp)
                                     )
-                                    Text(
-                                        text = Strings.appReturnCustomSchemesHint,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(bottom = 4.dp)
-                                    )
+                                    AnimatedVisibility(
+                                        visible = LocalShowDescriptions.current,
+                                        enter = CardExpandTransition,
+                                        exit = CardCollapseTransition
+                                    ) {
+                                        Text(
+                                            text = Strings.appReturnCustomSchemesHint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        )
+                                    }
                                     PremiumTextField(
                                         value = customSchemesText,
                                         onValueChange = { newText ->

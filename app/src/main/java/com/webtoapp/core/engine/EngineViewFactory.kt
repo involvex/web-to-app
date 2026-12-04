@@ -18,6 +18,7 @@ object EngineViewFactory {
         config: WebViewConfig,
         context: Context
     ): EngineType {
+        if (!EngineType.GECKOVIEW.supported) return EngineType.SYSTEM_WEBVIEW
         val raw = requested?.takeIf { it.isNotBlank() } ?: "SYSTEM_WEBVIEW"
         var type = EngineType.fromString(raw)
         if (config.dnsConfig.echEffective) {
@@ -52,7 +53,7 @@ object EngineViewFactory {
         config: WebViewConfig,
         webViewManager: WebViewManager,
         callbacks: WebViewCallbacks,
-        adBlocker: AdBlocker,
+        adBlocker: () -> AdBlocker,
         pluginPayloads: List<com.webtoapp.core.plugin.PluginSession.Resolved> = emptyList(),
         pluginsEnabled: Boolean = true,
         pluginEntryStyle: com.webtoapp.core.plugin.PluginEntryStyle =
@@ -62,11 +63,6 @@ object EngineViewFactory {
         expectLatePluginPayloads: Boolean = false,
         browserDisguiseConfig: com.webtoapp.core.appearance.BrowserDisguiseConfig? = null,
         deviceDisguiseConfig: com.webtoapp.core.appearance.DeviceDisguiseConfig? = null,
-        /**
-         * The app's own origin URL (target URL / local base). Only consumed by the GeckoView
-         * path, which builds its NativeBridge inside the engine; the System WebView path gets
-         * the same value from the host's own bridge construction sites.
-         */
         appOriginUrl: String = "",
         webProfileName: String? = null
     ): BrowserSurface {
@@ -81,7 +77,7 @@ object EngineViewFactory {
                 AppLogger.w(TAG, "GeckoView has no per-site profile support; independent sessions share cookies on this engine")
             }
             prepareGeckoNetwork(config)
-            val engine = EngineManager.getInstance(context).createEngine(EngineType.GECKOVIEW, adBlocker)
+            val engine = EngineManager.getInstance(context).createEngine(EngineType.GECKOVIEW, adBlocker())
             val geckoEngine = engine as GeckoViewEngine
             geckoEngine.appOriginUrl = appOriginUrl
             geckoEngine.setPluginPayloads(
@@ -210,8 +206,9 @@ fun WebViewCallbacks.toBrowserEngineCallback(): BrowserEngineCallback {
             userAgent: String,
             contentDisposition: String,
             mimeType: String,
-            contentLength: Long
-        ) = source.onDownloadStart(url, userAgent, contentDisposition, mimeType, contentLength)
+            contentLength: Long,
+            referrer: String?
+        ) = source.onDownloadStart(url, userAgent, contentDisposition, mimeType, contentLength, referrer)
 
         override fun onExternalDownloadResponse(
             url: String,

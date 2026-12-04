@@ -28,6 +28,13 @@ if (isFdroidBuild) {
 }
 
 android {
+    if (isFdroidBuild) {
+        dependenciesInfo {
+            includeInApk = false
+            includeInBundle = false
+        }
+    }
+
     namespace = "com.webtoapp"
     compileSdk = 36
 
@@ -36,8 +43,8 @@ android {
         minSdk = 23
 
         targetSdk = 35
-        versionCode = 88
-        versionName = "2.9.0"
+        versionCode = 92
+        versionName = "2.9.8"
 
         buildConfigField("boolean", "SHELL_RUNTIME_ONLY", "true")
         buildConfigField("boolean", "FDROID", isFdroidBuild.toString())
@@ -74,7 +81,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (isFdroidBuild) null else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -307,12 +314,6 @@ val syncShellRuntimeSources by tasks.registering(Sync::class) {
 
 tasks.named("preBuild") { dependsOn(syncShellRuntimeSources) }
 
-/**
- * Emits reduced Strings.kt / StringsA-E.kt into build/generated/shellStrings:
- * only the members referenced by the synced runtime sources (plus the Strings
- * language-state infrastructure). Editor-only strings stay out of the shell
- * template and therefore out of every generated APK.
- */
 abstract class GenerateShellStringsTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -473,6 +474,10 @@ abstract class SyncNativeExecutableJniLibsTask : DefaultTask() {
 }
 
 androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.single().outputFileName.set("shell-release.apk")
+    }
+
     onVariants { variant ->
         val capName = variant.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         val variantBuildTypeName = variant.buildType ?: "release"
@@ -566,7 +571,7 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.26.0")
     implementation("org.tukaani:xz:1.9")
 
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:142.0.20250827004350")
+    if (!isFdroidBuild) implementation("org.mozilla.geckoview:geckoview-arm64-v8a:142.0.20250827004350")
 
     implementation("org.chromium.net:cronet-embedded:143.7445.0")
 

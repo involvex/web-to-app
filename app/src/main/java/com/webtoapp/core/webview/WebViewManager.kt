@@ -30,7 +30,6 @@ import com.webtoapp.core.engine.ProxyConfig
 import com.webtoapp.util.isAllowedUrlScheme
 import com.webtoapp.util.normalizeExternalIntentUrl
 import com.webtoapp.core.errorpage.ErrorPageManager
-import com.webtoapp.core.errorpage.ErrorPageMode
 import java.io.ByteArrayInputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +46,7 @@ import org.json.JSONObject
 
 class WebViewManager(
     private val context: Context,
-    private val adBlocker: AdBlocker
+    private val adBlocker: AdBlocker?
 ) {
     private val proxyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var proxyApplyJob: Job? = null
@@ -55,6 +54,7 @@ class WebViewManager(
     private val downloadBridgeScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val blobCacheHookHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val cloudflareCompatScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
+    private val imageRepairScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val backStateGuardScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val backgroundMediaScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val shareBridgeScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
@@ -680,57 +680,20 @@ class WebViewManager(
         private const val IMAGE_REPAIR_JS = """
             (function() {
                 'use strict';
-                if (window.__wtaImageRepairActive) return;
+                if (window !== window.top || window.__wtaImageRepairActive ||
+                    (location.protocol !== 'http:' && location.protocol !== 'https:')) return;
                 window.__wtaImageRepairActive = true;
 
                 var repaired = new WeakSet();
-
-                function repairImage(img) {
-                    if (!img || !img.src || repaired.has(img)) return;
-                    if (img.src.startsWith('data:') || img.src.startsWith('blob:')) return;
-                    repaired.add(img);
+                document.addEventListener('error', function(event) {
+                    var img = event.target;
+                    if (!event.isTrusted || !(img instanceof HTMLImageElement) || repaired.has(img)) return;
                     var originalSrc = img.src;
-
+                    if (!/^https?:\/\//i.test(originalSrc)) return;
+                    repaired.add(img);
                     img.referrerPolicy = 'no-referrer';
-                    img.src = '';
-                    setTimeout(function() { img.src = originalSrc; }, 50);
-                }
-
-                function attachErrorListener(img) {
-                    if (img.__wtaErrorListening) return;
-                    img.__wtaErrorListening = true;
-                    img.addEventListener('error', function() {
-                        repairImage(img);
-                    }, { once: true });
-                }
-
-                var images = document.querySelectorAll('img');
-                for (var i = 0; i < images.length; i++) {
-                    attachErrorListener(images[i]);
-                }
-
-                var observer = new MutationObserver(function(mutations) {
-                    for (var m = 0; m < mutations.length; m++) {
-                        var nodes = mutations[m].addedNodes;
-                        for (var n = 0; n < nodes.length; n++) {
-                            var node = nodes[n];
-                            if (node.nodeName === 'IMG') {
-                                attachErrorListener(node);
-                            } else if (node.querySelectorAll) {
-                                var imgs = node.querySelectorAll('img');
-                                for (var j = 0; j < imgs.length; j++) {
-                                    attachErrorListener(imgs[j]);
-                                }
-                            }
-                        }
-                    }
-                });
-                var observerTarget = document.documentElement || document.body;
-                if (observerTarget instanceof Node) {
-                    observer.observe(observerTarget, { childList: true, subtree: true });
-                }
-
-                setTimeout(function() { observer.disconnect(); }, 30000);
+                    img.src = originalSrc;
+                }, true);
             })();
         """
 
@@ -1103,7 +1066,9 @@ class WebViewManager(
         """
     }
 
-    fun runWhenAdBlockRulesReady(block: () -> Unit) = adBlocker.runWhenRulesInstalled(block)
+    fun runWhenAdBlockRulesReady(block: () -> Unit) {
+        if (adBlocker == null) block() else adBlocker.runWhenRulesInstalled(block)
+    }
 
     private var appPluginPayloads: List<com.webtoapp.core.plugin.PluginSession.Resolved> = emptyList()
 
@@ -1138,6 +1103,14 @@ class WebViewManager(
     }
 
     private val managedWebViews = java.util.WeakHashMap<WebView, Boolean>()
+    private val localResourceServers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<WebView, LocalHttpServer>())
+
+    internal fun attachLocalResourceServer(view: WebView, server: LocalHttpServer) {
+        localResourceServers[view] = server
+    }
+
+    private val retiredWebViews = java.util.WeakHashMap<WebView, Boolean>()
+    private val speechBridges = mutableMapOf<WebView, WebSpeechSynthesisBridge>()
 
     private val userscriptInjectionState =
         java.util.WeakHashMap<WebView, MutableSet<String>>()
@@ -1265,22 +1238,21 @@ class WebViewManager(
     @Volatile
     private var currentMainFrameUrl: String? = null
 
-    private val cookieFlushRunnable = Runnable {
-        try { CookieManager.getInstance().flush() } catch (_: Exception) {}
-    }
+    private val cookieFlushRunnable = Runnable { WebViewCookiePersistence.requestFlush() }
 
-    private fun ensureDynamicUserAgents() {
-        if (DESKTOP_USER_AGENT != null) return
-        try {
+    private fun desktopUserAgent(): String {
+        DESKTOP_USER_AGENT?.let { return it }
+        val userAgent = try {
             val defaultUA = WebSettings.getDefaultUserAgent(context)
             val chromeVersion = Regex("""Chrome/(\d+\.\d+\.\d+\.\d+)""").find(defaultUA)
                 ?.groupValues?.get(1) ?: "130.0.0.0"
-            DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
-            AppLogger.d("WebViewManager", "Dynamic UA initialized: Chrome/$chromeVersion")
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
         } catch (e: Exception) {
-            AppLogger.w("WebViewManager", "Failed to extract Chrome version, using fallback")
-            DESKTOP_USER_AGENT = DESKTOP_USER_AGENT_FALLBACK
+            AppLogger.w("WebViewManager", "Failed to extract Chrome version, using fallback", e)
+            DESKTOP_USER_AGENT_FALLBACK
         }
+        DESKTOP_USER_AGENT = userAgent
+        return userAgent
     }
 
     private fun getActivePluginsForCurrentApp(): List<com.webtoapp.core.plugin.Plugin> {
@@ -1305,8 +1277,6 @@ class WebViewManager(
         browserDisguiseConfig: com.webtoapp.core.appearance.BrowserDisguiseConfig? = null,
         deviceDisguiseConfig: com.webtoapp.core.appearance.DeviceDisguiseConfig? = null
     ) {
-
-        ensureDynamicUserAgents()
 
         if (com.webtoapp.BuildConfig.DEBUG) {
             WebView.setWebContentsDebuggingEnabled(true)
@@ -1359,19 +1329,9 @@ class WebViewManager(
                 )
             }
 
-        if (config.errorPageConfig.mode != ErrorPageMode.DEFAULT) {
-
-            val errorConfig = config.errorPageConfig.copy(
-                language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name
-            )
-            errorPageManager = ErrorPageManager(errorConfig)
-        } else {
-
-            val errorConfig = config.errorPageConfig.copy(
-                language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name
-            )
-            errorPageManager = ErrorPageManager(errorConfig)
-        }
+        errorPageManager = ErrorPageManager(
+            config.errorPageConfig.copy(language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name)
+        )
 
         AppLogger.d("WebViewManager", "configureWebView: plugins=${pluginPayloads.size}, enabled=$pluginsEnabled, entry=$pluginEntryStyle, panel=$pluginPanelStyle")
 
@@ -1484,6 +1444,13 @@ class WebViewManager(
         }
 
         managedWebViews[webView] = true
+        if (config.javaScriptEnabled && config.enableNativeBridge) {
+            if (webView !in speechBridges) {
+                WebSpeechSynthesisBridge.install(webView)?.let { speechBridges[webView] = it }
+            }
+        } else {
+            speechBridges.remove(webView)?.release(webView)
+        }
 
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
@@ -1499,7 +1466,6 @@ class WebViewManager(
         }
         cookieManager.setAcceptThirdPartyCookies(webView, acceptThirdParty)
 
-        cookieManager.flush()
         AppLogger.d("WebViewManager", "Cookie persistence enabled (thirdParty=$acceptThirdParty mode=${config.thirdPartyCookieMode})")
 
         val isDesktopModeRequested = config.userAgentMode in DESKTOP_UA_MODES || config.desktopMode || (currentDeviceDisguiseConfig?.requiresDesktopViewport() == true)
@@ -1593,7 +1559,7 @@ class WebViewManager(
                         plugin.chromeExtId.isNotEmpty()
                     }
                     if (hasActiveChromeExt) {
-                        val desktopUa = DESKTOP_USER_AGENT ?: DESKTOP_USER_AGENT_FALLBACK
+                        val desktopUa = desktopUserAgent()
                         userAgentString = desktopUa
                         com.webtoapp.core.kernel.KernelFlavorMetadata.apply(
                             webView,
@@ -1604,7 +1570,7 @@ class WebViewManager(
                 }
 
                 try {
-                    val isoUa = com.webtoapp.core.privacy.IsolationManager.getInstance(context).getUserAgent()
+                    val isoUa = com.webtoapp.core.privacy.IsolationManager.getInitializedInstance()?.getUserAgent()
                     if (isoUa != null) {
                         userAgentString = stripWebViewMarker(isoUa)
                         com.webtoapp.core.kernel.KernelFlavorMetadata.apply(
@@ -1671,8 +1637,6 @@ class WebViewManager(
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
 
-            com.webtoapp.core.perf.NativePerfEngine.optimizeWebViewSettings(this)
-
             if (zoomPlan.zoomActive) {
                 applySystemPageZoom(zoomPlan.initialScalePercent)
                 AppLogger.d("WebViewManager", "Set system page zoom: ${zoomPlan.initialScalePercent}%")
@@ -1694,7 +1658,7 @@ class WebViewManager(
             val scriptWindowsAllowed = config.javaScriptCanOpenWindows &&
                 config.jsOpenWindowsPolicy != com.webtoapp.data.model.JsOpenWindowsPolicy.BLOCK &&
                 config.newWindowBehavior != NewWindowBehavior.BLOCK
-            settings.setSupportMultipleWindows(scriptWindowsAllowed)
+            settings.setSupportMultipleWindows(scriptWindowsAllowed || config.openTappedLinksInBrowser)
 
             webViewClient = createWebViewClient(config, callbacks, applyViewportMode = !zoomPlan.zoomActive)
 
@@ -1704,6 +1668,7 @@ class WebViewManager(
             installWasmStreamDocumentStart(this, config)
             installKernelFlavorDocumentStart(this)
             installSafeAreaDocumentStart(this, config)
+            installImageRepairDocumentStart(this, config.javaScriptEnabled && config.enableImageRepair)
 
             if (config.enablePrivateNetworkBridge || config.enableCorsBypass) {
                 installPrivateNetworkApiBridge(this, config)
@@ -1724,7 +1689,8 @@ class WebViewManager(
             if (config.downloadEnabled) {
                 setDownloadListener { url, userAgent, contentDisposition, mimeType, contentLength ->
                     noteDownloadInterceptedUrl(url)
-                    callbacks.onDownloadStart(url, userAgent, contentDisposition, mimeType, contentLength)
+                    val referrer = WebDownloadReferrer.fromPage(url, this.url)
+                    callbacks.onDownloadStart(url, userAgent, contentDisposition, mimeType, contentLength, referrer)
                 }
 
                 if (config.enableBlobDownloadInterception) {
@@ -1771,9 +1737,7 @@ class WebViewManager(
                 }
             }
 
-            // Cosmetic filtering at document start so the hide stylesheet and the
-            // mutation observer are in place before the page can paint (#998).
-            if (adBlocker.isEnabled() && config.javaScriptEnabled) {
+if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                 installCosmeticFilterDocumentStart(this)
             }
 
@@ -2050,6 +2014,9 @@ class WebViewManager(
             ): WebResourceResponse? {
                 request?.let {
                     val url = it.url?.toString() ?: ""
+                    if (view != null) {
+                        WebViewStreamRoutes.intercept(view, it)?.let { response -> return response }
+                    }
                     diagRequestCount++
 
                     if (config.enableNotificationPolyfill) {
@@ -2064,9 +2031,15 @@ class WebViewManager(
                         return com.webtoapp.core.extension.ExtensionResourceInterceptor.intercept(context, url)
                     }
 
-                    val resType = if (url.startsWith("http://") || url.startsWith("https://")) inferResourceType(it) else null
-                    val initiatorDomain = try { android.net.Uri.parse(currentMainFrameUrl ?: "").host ?: "" } catch (_: Exception) { "" }
-                    if (resType != null) {
+                    val isHttp = url.startsWith("http://") || url.startsWith("https://")
+                    val hasExtensionRules = isHttp &&
+                        (com.webtoapp.core.extension.WebRequestBridge.hasRules() ||
+                            com.webtoapp.core.extension.DeclarativeNetRequestEngine.hasRules())
+                    var resourceType: String? = null
+                    if (hasExtensionRules) {
+                        val resType = inferResourceType(it, url)
+                        resourceType = resType
+                        val initiatorDomain = try { android.net.Uri.parse(currentMainFrameUrl ?: "").host ?: "" } catch (_: Exception) { "" }
 
                         if (com.webtoapp.core.extension.WebRequestBridge.shouldBlock(url, resType)) {
                             AppLogger.d("WebViewManager", "WebRequest extension blocked: $url")
@@ -2145,46 +2118,41 @@ class WebViewManager(
                         return loadEncryptedAsset(assetPath)
                     }
 
-                    if (!it.isForMainFrame &&
-                        (url.startsWith("http://") || url.startsWith("https://"))) {
+                    if (config.staticAssetPackEnabled && isHttp && !it.isForMainFrame) {
                         resolveStaticPackAsset(url, config)?.let { response -> return response }
                     }
 
-                    val bypassAggressiveNetworkHooks = false
-                    if (bypassAggressiveNetworkHooks && it.isForMainFrame) {
-                        AppLogger.d("WebViewManager", "Strict compatibility mode: bypass request interception for $url")
-                    }
-
-                    val urlScheme = com.webtoapp.core.perf.NativePerfEngine.checkUrlScheme(url)
-
-                    val isHttpOrHttps = urlScheme == 1 || urlScheme == 2
-                    val isLocalhost = url.startsWith("https://localhost/__local__/")
-                    val isThirdParty = if (!bypassAggressiveNetworkHooks && isHttpOrHttps && !isLocalhost)
-                        isThirdPartySubResourceRequest(it) else false
-                    val isMapTile = if (isThirdParty) isMapTileRequest(url) else false
-
-                    val isCaptchaRequest = if (isHttpOrHttps) isCaptchaServiceRequest(url) else false
-
-                    if (!bypassAggressiveNetworkHooks &&
-                        !isMapTile &&
-                        !isCaptchaRequest &&
-                        adBlocker.isEnabled()) {
-                        val adResType = resType ?: inferResourceType(it)
-                        val pageHost = extractHostFromUrl(currentMainFrameUrl)
-                        if (adBlocker.shouldBlock(url, pageHost, adResType, isThirdParty)) {
-                            diagBlockedCount++
-                            AppLogger.d("WebViewManager", "Ad blocked [${if (isThirdParty) "3P" else "1P"}/$adResType]: ${url.take(80)}")
-                            return adBlocker.createEmptyResponse(adResType)
+                    if (adBlocker?.isEnabled() == true && !(isHttp && isCaptchaServiceRequest(url))) {
+                        val isThirdParty = isHttp && isThirdPartySubResourceRequest(it, url)
+                        if (!(isThirdParty && isMapTileRequest(url))) {
+                            val adResType = resourceType ?: inferResourceType(it, url)
+                            val pageHost = extractHostFromUrl(currentMainFrameUrl)
+                            if (adBlocker.shouldBlock(url, pageHost, adResType, isThirdParty)) {
+                                diagBlockedCount++
+                                AppLogger.d("WebViewManager", "Ad blocked [${if (isThirdParty) "3P" else "1P"}/$adResType]: ${url.take(80)}")
+                                return adBlocker.createEmptyResponse(adResType)
+                            }
                         }
                     }
 
-                    LegacyProxyFetchBridge.intercept(
-                        url = url,
-                        method = it.method,
-                        requestHeaders = it.requestHeaders ?: emptyMap()
-                    )?.let { proxied -> return proxied }
+                    if (LegacyProxyFetchBridge.isActive()) {
+                        LegacyProxyFetchBridge.intercept(
+                            url = url,
+                            method = it.method,
+                            requestHeaders = it.requestHeaders ?: emptyMap()
+                        )?.let { proxied -> return proxied }
+                    }
                 }
 
+                if (view != null && request != null) {
+                    localResourceServers[view]?.let { server ->
+                        try {
+                            server.openDirectResource(request, currentMainFrameUrl)?.let { return it }
+                        } catch (e: Exception) {
+                            AppLogger.d("WebViewManager", "Direct bundled resource unavailable: ${e.message}")
+                        }
+                    }
+                }
                 return super.shouldInterceptRequest(view, request)
             }
 
@@ -2217,12 +2185,24 @@ class WebViewManager(
                     }
                 }
 
-                if (request.isForMainFrame && isOAuthServiceRequest(url)) {
+                val documentDownload = request.isForMainFrame && config.downloadEnabled &&
+                    DocumentDownloadPolicy.isUnrenderableDocumentUrl(url)
+                val githubReleaseDownload = documentDownload && request.method == "GET" &&
+                    DocumentDownloadPolicy.isGitHubReleaseAssetUrl(url)
+
+                if (!githubReleaseDownload && request.isForMainFrame && isOAuthServiceRequest(url)) {
                     AppLogger.d("WebViewManager", "Keeping OAuth navigation in-app: $url")
                     return false
                 }
 
-                if (config.openExternalLinks && isExternalUrl(url, view?.url)) {
+                if (config.openTappedLinksInBrowser && !githubReleaseDownload &&
+                    BrowserLinkHandoff.isTappedNavigation(request, isUserGesture) &&
+                    BrowserLinkHandoff.canOpen(url, view?.url) && BrowserLinkHandoff.open(context, url)
+                ) return true
+
+                if (!config.openTappedLinksInBrowser && !githubReleaseDownload &&
+                    config.openExternalLinks && isExternalUrl(url, view?.url)
+                ) {
                     if (isLocalAppUrl(view?.url) && !isUserGesture) {
                         return false
                     }
@@ -2230,10 +2210,7 @@ class WebViewManager(
                     return true
                 }
 
-                if (request.isForMainFrame &&
-                    config.downloadEnabled &&
-                    DocumentDownloadPolicy.isUnrenderableDocumentUrl(url)
-                ) {
+                if (documentDownload) {
                     AppLogger.d("WebViewManager", "Intercepting unrenderable document as download: $url")
                     noteDownloadInterceptedUrl(url)
                     callbacks.onDownloadStart(
@@ -2241,7 +2218,12 @@ class WebViewManager(
                         view?.settings?.userAgentString ?: "",
                         "",
                         DocumentDownloadPolicy.mimeTypeFor(url),
-                        -1L
+                        -1L,
+                        WebDownloadReferrer.fromPage(
+                            url,
+                            request.requestHeaders?.entries?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
+                                ?: view?.url
+                        )
                     )
                     return true
                 }
@@ -2255,10 +2237,12 @@ class WebViewManager(
                     rememberMainFrameReferer(currentMainFrameUrl)
                 }
                 currentMainFrameUrl = url
+                if (view != null) WebViewStreamRoutes.onPageStarted(view, url.orEmpty())
                 if (TlsMitmBridge.isRunning()) {
                     TlsMitmBridge.allowHost(runCatching { android.net.Uri.parse(url ?: "").host }.getOrNull())
                 }
                 view?.let {
+                    speechBridges[it]?.onPageStarted(it)
                     userscriptInjectionState.remove(it)
                     pagePhaseExecutionState.remove(it)
                 }
@@ -2297,7 +2281,7 @@ class WebViewManager(
                 diagBlockedCount = 0
                 diagErrorCount = 0
 
-                if (url != null && adBlocker.isEnabled()) {
+                if (url != null && adBlocker?.isEnabled() == true) {
                     extractHostFromUrl(url)?.let { host ->
                         proxyScope.launch(Dispatchers.IO) { adBlocker.getCosmeticPayloadJson(host) }
                     }
@@ -2440,6 +2424,7 @@ class WebViewManager(
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                view?.let { speechBridges[it]?.injectFallback(it) }
                 currentMainFrameUrl = url ?: currentMainFrameUrl
                 val elapsed = System.currentTimeMillis() - diagPageStartTime
                 AppLogger.d("WebViewManager", "Page finished: +${elapsed}ms blocked=$diagBlockedCount errors=$diagErrorCount")
@@ -2477,8 +2462,11 @@ class WebViewManager(
                     view?.evaluateJavascript("window.__wtaViewportCustomApplied=false;\n$customJs", null)
                 }
 
-                if (url != null && (url.startsWith("http://") || url.startsWith("https://")) && config.enableImageRepair) {
-                    view?.evaluateJavascript(IMAGE_REPAIR_JS, null)
+                if (view != null && url != null && (url.startsWith("http://") || url.startsWith("https://")) &&
+                    config.javaScriptEnabled && config.enableImageRepair &&
+                    !imageRepairScriptHandlers.containsKey(view)
+                ) {
+                    view.evaluateJavascript(IMAGE_REPAIR_JS, null)
                 }
                 callbacks.onPageFinished(url)
 
@@ -2505,8 +2493,7 @@ class WebViewManager(
 
                 isNavigatingBack = false
 
-                val canInjectAdBlockEnd = adBlocker.isEnabled()
-                if (canInjectAdBlockEnd && view != null && url != null) {
+                if (adBlocker?.isEnabled() == true && view != null && url != null) {
                     view.postDelayed({
                         if (view.url == url) {
                             val pageHost = extractHostFromUrl(url) ?: ""
@@ -2878,7 +2865,7 @@ class WebViewManager(
                     return
                 }
 
-                if (error != null &&
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N && error != null &&
                     error.primaryError == android.net.http.SslError.SSL_UNTRUSTED) {
                     runCatching { CustomCaTrustStore.init(context) }
                     if (CustomCaTrustStore.hasAnchors()) {
@@ -3051,24 +3038,7 @@ class WebViewManager(
                             )
                         })
 
-                        val passwordInput = android.widget.EditText(activity).apply {
-                            tag = "auth_password"
-                            hint = com.webtoapp.core.i18n.Strings.httpAuthPassword
-                            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                            isSingleLine = true
-                        }
-                        addView(passwordInput)
-
-                        addView(android.widget.CheckBox(activity).apply {
-                            text = com.webtoapp.core.i18n.Strings.httpAuthShowPassword
-                            setOnCheckedChangeListener { _, checked ->
-                                passwordInput.inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                                    if (checked) android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                                    else android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                                passwordInput.setSelection(passwordInput.length())
-                            }
-                        })
+                        addHttpAuthPasswordField()
                     }
 
                     val hostDisplay = host ?: "server"
@@ -3099,7 +3069,8 @@ class WebViewManager(
             }
 
             @RequiresApi(Build.VERSION_CODES.O)
-            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                if (isWebViewRetired(view)) return true
                 val didCrash = detail?.didCrash() == true
                 val reason = if (didCrash) {
                     "WebView render process crashed"
@@ -3108,28 +3079,21 @@ class WebViewManager(
                 }
                 AppLogger.e("WebViewManager", "$reason, rendererPriority=${detail?.rendererPriorityAtExit()}")
 
-                view?.let { goneView ->
-                    discardWebView(goneView)
-                    goneView.stopLoading()
-                    goneView.webChromeClient = null
-                    (goneView.parent as? android.view.ViewGroup)?.removeView(goneView)
-                    goneView.destroy()
+                try {
+                    if (config.errorPageConfig.showRenderCrashErrorUi) {
+                        callbacks.onError(
+                            -1003,
+                            if (didCrash) {
+                                "WebView render process crashed. Please reopen the page."
+                            } else {
+                                "WebView render process was killed due to memory pressure. Please reopen the page."
+                            }
+                        )
+                    }
+                    callbacks.onRenderProcessGone(view, didCrash)
+                } finally {
+                    destroyRetiredWebView(view)
                 }
-
-                if (config.errorPageConfig.showRenderCrashErrorUi) {
-                    callbacks.onError(
-                        -1003,
-                        if (didCrash) {
-                            "WebView render process crashed. Please reopen the page."
-                        } else {
-                            "WebView render process was killed due to memory pressure. Please reopen the page."
-                        }
-                    )
-                } else {
-                    AppLogger.d("WebViewManager", "Render crash UI suppressed by config")
-                }
-
-                callbacks.onRenderProcessGone(didCrash)
                 return true
             }
         }
@@ -3139,10 +3103,24 @@ class WebViewManager(
         webView.postDelayed({ runCatching { webView.destroy() } }, TRANSPORT_WEBVIEW_TIMEOUT_MS)
     }
 
+    fun isWebViewRetired(webView: WebView): Boolean = retiredWebViews.containsKey(webView)
+
+    fun destroyRetiredWebView(webView: WebView) {
+        if (retiredWebViews.put(webView, true) != null) return
+        discardWebView(webView)
+        webView.webChromeClient = null
+        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+        webView.destroy()
+    }
+
     fun discardWebView(webView: WebView) {
+        localResourceServers.remove(webView)
+        webView.removeCallbacks(cookieFlushRunnable)
+        speechBridges.remove(webView)?.release(webView)
         userscriptInjectionState.remove(webView)
         pagePhaseExecutionState.remove(webView)
         safeAreaScriptHandlers.remove(webView)?.let { handler -> runCatching { handler.remove() } }
+        imageRepairScriptHandlers.remove(webView)?.let { handler -> runCatching { handler.remove() } }
         safeAreaInstalledWebViews.remove(webView)
         managedWebViews.remove(webView)
         primeUserActivationDone.remove(webView)
@@ -3268,10 +3246,10 @@ class WebViewManager(
             merged.contains("TIMED_OUT")
     }
 
-    private fun isThirdPartySubResourceRequest(request: WebResourceRequest): Boolean {
+    private fun isThirdPartySubResourceRequest(request: WebResourceRequest, url: String): Boolean {
         if (request.isForMainFrame) return false
 
-        val requestHost = extractHostFromUrl(request.url?.toString()) ?: return false
+        val requestHost = extractHostFromUrl(url) ?: return false
         if (isLocalCleartextHost(requestHost)) return false
 
         val topLevelHost = extractHostFromUrl(currentMainFrameUrl)
@@ -3578,16 +3556,9 @@ class WebViewManager(
     private fun loadEncryptedAsset(assetPath: String): WebResourceResponse? {
         return try {
             val secureLoader = SecureAssetLoader.getInstance(context)
-
-            if (!secureLoader.assetExists(assetPath)) {
-                AppLogger.d("WebViewManager", "Resource not found: $assetPath")
-                return null
-            }
-
+            val stream = secureLoader.openAssetStream(assetPath) ?: return null
             val mimeType = getMimeType(assetPath)
             val encoding = if (isTextMimeType(mimeType)) "UTF-8" else null
-
-            val stream = secureLoader.openAssetStream(assetPath) ?: return null
 
             AppLogger.d("WebViewManager", "Load resource (stream): $assetPath ($mimeType)")
 
@@ -3611,7 +3582,7 @@ class WebViewManager(
         return mimeType in TEXT_MIME_TYPES
     }
 
-    private fun inferResourceType(request: WebResourceRequest): String {
+    private fun inferResourceType(request: WebResourceRequest, url: String): String {
 
         if (request.isForMainFrame) return "main_frame"
 
@@ -3624,7 +3595,6 @@ class WebViewManager(
         if (accept.contains("image/")) return "image"
         if (accept.contains("font/") || accept.contains("application/font")) return "font"
 
-        val url = request.url?.toString() ?: ""
         val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
         return when (ext) {
             "js", "mjs" -> "script"
@@ -3725,15 +3695,15 @@ class WebViewManager(
 
                 AppLogger.d("WebViewManager", "onCreateWindow: href=$href, behavior=${config.newWindowBehavior}")
 
-                if (ScriptWindowPolicy.keepRealPopup(href, config.newWindowBehavior) &&
-                    com.webtoapp.core.engine.ScriptPopupHost.canShow(context)
-                ) {
-                    return openRealScriptPopup(view, resultMsg)
+                if (config.openTappedLinksInBrowser && config.newWindowBehavior == NewWindowBehavior.BLOCK) {
+                    return false
                 }
 
                 val originalWebView = view
+                val openTappedLink = config.openTappedLinksInBrowser && isUserGesture && href != null &&
+                    BrowserLinkHandoff.canOpen(href, originalWebView.url)
 
-                fun openInSameWindow(): Boolean {
+                fun openInSameWindow(openTappedLink: Boolean = false): Boolean {
                     val transport = resultMsg?.obj as? WebView.WebViewTransport
                     if (transport != null) {
 
@@ -3742,8 +3712,11 @@ class WebViewManager(
                             override fun shouldOverrideUrlLoading(tempView: WebView?, request: WebResourceRequest?): Boolean {
                                 val url = request?.url?.toString()
                                 if (url != null) {
-                                    val safeUrl = normalizeHttpUrlForSecurity(url)
-                                    originalWebView.loadUrl(safeUrl)
+                                    val handedOff = openTappedLink &&
+                                        BrowserLinkHandoff.isTappedNavigation(request, hasGesture = true) &&
+                                        BrowserLinkHandoff.canOpen(url, originalWebView.url) &&
+                                        BrowserLinkHandoff.open(context, url)
+                                    if (!handedOff) originalWebView.loadUrl(normalizeHttpUrlForSecurity(url))
                                     tempView?.destroy()
                                 }
                                 return true
@@ -3754,6 +3727,19 @@ class WebViewManager(
                         scheduleTransportWebViewDestroy(tempWebView)
                     }
                     return true
+                }
+
+                if (openTappedLink) return openInSameWindow(openTappedLink = true)
+
+                if (config.openTappedLinksInBrowser &&
+                    (!config.javaScriptCanOpenWindows ||
+                        config.jsOpenWindowsPolicy == com.webtoapp.data.model.JsOpenWindowsPolicy.BLOCK)
+                ) return false
+
+                if (ScriptWindowPolicy.keepRealPopup(href, config.newWindowBehavior) &&
+                    com.webtoapp.core.engine.ScriptPopupHost.canShow(context)
+                ) {
+                    return openRealScriptPopup(view, resultMsg)
                 }
 
                 if (href != null && isOAuthServiceRequest(href)) {
@@ -4064,7 +4050,10 @@ class WebViewManager(
     }
 
     fun destroyWebView(webView: WebView) {
+        WebViewStreamRoutes.destroy(webView)
         try {
+            webView.removeCallbacks(cookieFlushRunnable)
+            speechBridges.remove(webView)?.release(webView)
             managedWebViews.remove(webView)
             primeUserActivationDone.remove(webView)
             failoverCursor.remove(webView)
@@ -4216,6 +4205,21 @@ class WebViewManager(
         CloudflareCompat.exemptChallengeFrames(script),
         setOf("*")
     )
+
+    private fun installImageRepairDocumentStart(webView: WebView, enabled: Boolean) {
+        if (!enabled) {
+            imageRepairScriptHandlers.remove(webView)?.remove()
+            return
+        }
+        if (webView in imageRepairScriptHandlers ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) return
+        try {
+            imageRepairScriptHandlers[webView] = WebViewCompat.addDocumentStartJavaScript(webView, IMAGE_REPAIR_JS, setOf("*"))
+        } catch (e: RuntimeException) {
+            AppLogger.w("WebViewManager", "Document-start image repair registration failed", e)
+        }
+    }
 
     private fun installKernelFlavorDocumentStart(webView: WebView) {
         kernelFlavorScriptHandlers.remove(webView)?.let { handler ->
@@ -4421,7 +4425,7 @@ class WebViewManager(
     private inner class CosmeticFilterJsInterface {
         @JavascriptInterface
         fun getCosmeticPayload(pageUrl: String?): String {
-            if (!adBlocker.isEnabled()) return ""
+            if (adBlocker?.isEnabled() != true) return ""
             if (isLocalRuntimeUrl(pageUrl)) return ""
             val pageHost = extractHostFromUrl(pageUrl) ?: return ""
             return adBlocker.getCosmeticPayloadJson(pageHost)
@@ -4861,7 +4865,7 @@ class WebViewManager(
 
     private fun injectIsolationScript(webView: WebView) {
         try {
-            val isolationManager = com.webtoapp.core.privacy.IsolationManager.getInstance(context)
+            val isolationManager = com.webtoapp.core.privacy.IsolationManager.getInitializedInstance() ?: return
             val script = isolationManager.generateIsolationScript()
 
             if (script.isNotEmpty()) {
@@ -5433,7 +5437,7 @@ class WebViewManager(
                 """.trimIndent())
             }
 
-            if (adBlocker.isEnabled()) {
+            if (adBlocker?.isEnabled() == true) {
                 val adPageHost = pageUrl?.let { extractHostFromUrl(it) } ?: ""
                 if (adPageHost.isNotEmpty()) {
                     val cosmeticCss = adBlocker.getCosmeticFilterCss(adPageHost)
@@ -5563,7 +5567,7 @@ class WebViewManager(
                     plugin.chromeExtId.isNotEmpty()
             }
             if (hasActiveChromeExt) {
-                val desktopUa = DESKTOP_USER_AGENT ?: DESKTOP_USER_AGENT_FALLBACK
+                val desktopUa = desktopUserAgent()
                 webView.settings.userAgentString = desktopUa
                 com.webtoapp.core.kernel.KernelFlavorMetadata.apply(
                     webView,
@@ -5573,7 +5577,7 @@ class WebViewManager(
         }
 
         try {
-            val isoUa = com.webtoapp.core.privacy.IsolationManager.getInstance(context).getUserAgent()
+            val isoUa = com.webtoapp.core.privacy.IsolationManager.getInitializedInstance()?.getUserAgent()
             if (isoUa != null) {
                 webView.settings.userAgentString = stripWebViewMarker(isoUa)
                 com.webtoapp.core.kernel.KernelFlavorMetadata.apply(
@@ -5592,7 +5596,7 @@ class WebViewManager(
             legacyMode = config.userAgentMode,
             customUserAgent = config.customUserAgent,
             desktopMode = config.desktopMode,
-            desktopUserAgent = DESKTOP_USER_AGENT ?: DESKTOP_USER_AGENT_FALLBACK,
+            desktopUserAgent = if (config.desktopMode) desktopUserAgent() else null,
             legacyUserAgent = config.userAgent,
             deviceDisguiseUserAgent = currentDeviceDisguiseConfig
                 ?.takeIf { it.enabled }
@@ -5608,7 +5612,7 @@ class WebViewManager(
                 plugin.chromeExtId.isNotEmpty()
         }
         if (!hasActiveChromeExt) return false
-        val desktopUa = DESKTOP_USER_AGENT ?: DESKTOP_USER_AGENT_FALLBACK
+        val desktopUa = desktopUserAgent()
         if (webView.settings.userAgentString == desktopUa) return false
         webView.settings.userAgentString = desktopUa
         com.webtoapp.core.kernel.KernelFlavorMetadata.apply(
@@ -6397,6 +6401,10 @@ class WebViewManager(
                     var p = window.__wtaNativeHttpPending[id];
                     if (p) { delete window.__wtaNativeHttpPending[id]; p(raw); }
                 };
+                window.__wtaNativeHttpUploadProgress = function(id, loaded, total) {
+                    var pending = window.__wtaNativeHttpPending[id];
+                    if (pending && pending.upload) pending.upload(loaded, total);
+                };
                 var nativeHttpSeq = 0;
 
                 function parseBridgeResult(raw) {
@@ -6408,11 +6416,12 @@ class WebViewManager(
                 }
 
                 function hasNativeHttpRequest() {
-                    return window.NativeBridge && (typeof window.NativeBridge.httpRequestAsync === 'function' ||
+                    return window.NativeBridge && (typeof window.NativeBridge.httpRequestStreamAsync === 'function' ||
+                        typeof window.NativeBridge.httpRequestAsync === 'function' ||
                         typeof window.NativeBridge.httpRequest === 'function');
                 }
 
-                function nativeHttpRequest(payload, signal) {
+                function nativeHttpRequest(payload, signal, stream, uploadProgress) {
                     if (!hasNativeHttpRequest()) {
                         return Promise.reject(new TypeError(
                             'Native private network bridge is unavailable. ' +
@@ -6425,26 +6434,41 @@ class WebViewManager(
                             url: payload.url,
                             method: payload.method || 'GET',
                             headers: payload.headers || {},
-                            bodyBase64: bodyBase64
+                            bodyBase64: bodyBase64,
+                            reportUpload: uploadProgress ? true : undefined
                         });
-                        if (typeof window.NativeBridge.httpRequestAsync === 'function') {
+                        var asyncRequest = stream && typeof window.NativeBridge.httpRequestStreamAsync === 'function'
+                            ? window.NativeBridge.httpRequestStreamAsync : window.NativeBridge.httpRequestAsync;
+                        if (typeof asyncRequest === 'function') {
                             return new Promise(function(resolve, reject) {
-                                var id = 'h' + (++nativeHttpSeq) + '_' + Date.now();
+                                var id = 'h' + (++nativeHttpSeq) + '_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+                                var handoffTimer;
                                 function cleanup() {
+                                    clearTimeout(handoffTimer);
                                     delete window.__wtaNativeHttpPending[id];
                                     if (signal) signal.removeEventListener('abort', onAbort);
                                 }
-                                function onAbort() {
+                                function cancel(reason) {
                                     cleanup();
-                                    reject(abortReason(signal));
+                                    if (typeof window.NativeBridge.cancelHttpRequest === 'function') {
+                                        window.NativeBridge.cancelHttpRequest(id);
+                                    }
+                                    reject(reason);
                                 }
+                                function onAbort() {
+                                    cancel(abortReason(signal));
+                                }
+                                handoffTimer = setTimeout(function() {
+                                    cancel(new DOMException('Native HTTP response timed out', 'TimeoutError'));
+                                }, 120000);
                                 window.__wtaNativeHttpPending[id] = function(raw) {
                                     cleanup();
                                     resolve(raw);
                                 };
+                                window.__wtaNativeHttpPending[id].upload = uploadProgress;
                                 if (signal) signal.addEventListener('abort', onAbort, { once: true });
                                 try {
-                                    window.NativeBridge.httpRequestAsync(requestJson, id);
+                                    asyncRequest.call(window.NativeBridge, requestJson, id);
                                 } catch (e) {
                                     cleanup();
                                     reject(e);
@@ -6455,6 +6479,24 @@ class WebViewManager(
                         if (raw && typeof raw.then === 'function') return raw.then(parseBridgeResult);
                         return parseBridgeResult(raw);
                     });
+                }
+
+                async function bridgeBody(result, signal) {
+                    if (!result.streamUrl) return result.bodyBase64 ? base64ToBytes(result.bodyBase64) : null;
+                    try {
+                        var transfer = await nativeFetch(result.streamUrl, { cache: 'no-store', signal: signal });
+                        if (!transfer.ok) throw new TypeError('Native HTTP response is unavailable');
+                        return transfer.body;
+                    } catch (error) {
+                        releaseBridgeBody(result);
+                        throw error;
+                    }
+                }
+
+                function releaseBridgeBody(result) {
+                    if (result.streamUrl && window.NativeBridge && typeof window.NativeBridge.releaseStreamUrl === 'function') {
+                        window.NativeBridge.releaseStreamUrl(result.streamUrl);
+                    }
                 }
 
                 async function fetchViaBridge(request, isWrite) {
@@ -6468,10 +6510,17 @@ class WebViewManager(
                         method: request.method,
                         headers: headers,
                         body: request.body === null ? null : await request.arrayBuffer()
-                    }, signal);
+                    }, signal, true);
                     var status = Number(result.status || 0);
                     var body = request.method === 'HEAD' || status === 204 || status === 205 || status === 304
-                        ? null : base64ToBytes(result.bodyBase64 || '');
+                        ? null : await bridgeBody(result, signal);
+                    if (result.streamUrl && signal) {
+                        if (signal.aborted) {
+                            releaseBridgeBody(result);
+                            throw abortReason(signal);
+                        }
+                        signal.addEventListener('abort', function() { releaseBridgeBody(result); }, { once: true });
+                    }
                     return new Response(body, {
                         status: status,
                         statusText: String(result.statusText || ''),
@@ -6501,176 +6550,7 @@ class WebViewManager(
                     };
                 }
 
-                if (NativeXHR) {
-                    function BridgedXHR() {
-                        this._xhr = new NativeXHR();
-                        this._listeners = {};
-                        this._headers = {};
-                        this._method = 'GET';
-                        this._url = '';
-                        this._async = true;
-                        this.readyState = 0;
-                        this.response = null;
-                        this.responseText = '';
-                        this.responseType = '';
-                        this.responseURL = '';
-                        this.status = 0;
-                        this.statusText = '';
-                        this.timeout = 0;
-                        this.withCredentials = false;
-                        this.onreadystatechange = null;
-                        this.onload = null;
-                        this.onerror = null;
-                        this.onloadend = null;
-
-                        var self = this;
-                        ['readystatechange', 'load', 'error', 'loadend', 'timeout', 'abort', 'progress'].forEach(function(name) {
-                            self._xhr.addEventListener(name, function(event) {
-                                self._syncFromNative();
-                                self._dispatch(name, event);
-                            });
-                        });
-                    }
-
-                    BridgedXHR.UNSENT = 0;
-                    BridgedXHR.OPENED = 1;
-                    BridgedXHR.HEADERS_RECEIVED = 2;
-                    BridgedXHR.LOADING = 3;
-                    BridgedXHR.DONE = 4;
-
-                    BridgedXHR.prototype._syncFromNative = function() {
-                        var source = this._xhr;
-                        var type = source.responseType || '';
-                        this.readyState = source.readyState;
-                        this.response = source.response;
-                        this.responseText = (type === '' || type === 'text')
-                            ? (source.responseText || '')
-                            : '';
-                        this.responseURL = source.responseURL || this._url;
-                        this.status = source.status || 0;
-                        this.statusText = source.statusText || '';
-                    };
-
-                    BridgedXHR.prototype._dispatch = function(type, sourceEvent) {
-                        var event = sourceEvent || { type: type, target: this, currentTarget: this };
-                        var list = this._listeners[type] || [];
-                        for (var i = 0; i < list.length; i++) {
-                            try { list[i].call(this, event); } catch (e) { setTimeout(function() { throw e; }); }
-                        }
-                        var handler = this['on' + type];
-                        if (typeof handler === 'function') handler.call(this, event);
-                    };
-
-                    BridgedXHR.prototype.open = function(method, url, async, user, password) {
-                        this._method = String(method || 'GET').toUpperCase();
-                        this._url = new URL(String(url), window.location.href).href;
-                        this._async = async !== false;
-                        this.readyState = 1;
-                        var isCorsBypass = (typeof window.__wta_private_network_scope__ === 'string')
-                            && window.__wta_private_network_scope__ === 'CORS_BYPASS';
-                        var bridgeable = shouldBridge(this._url) && (isCorsBypass ||
-                            (this._method === 'GET' || this._method === 'HEAD'));
-                        if (!bridgeable) {
-                            this._native = true;
-                            return this._xhr.open(method, url, async, user, password);
-                        }
-                        this._native = false;
-                        this._dispatch('readystatechange');
-                    };
-
-                    BridgedXHR.prototype.setRequestHeader = function(name, value) {
-                        if (this._native) return this._xhr.setRequestHeader(name, value);
-                        this._headers[String(name)] = String(value);
-                    };
-
-                    BridgedXHR.prototype.getResponseHeader = function(name) {
-                        if (this._native) return this._xhr.getResponseHeader(name);
-                        if (!this._responseHeaders) return null;
-                        return this._responseHeaders[String(name).toLowerCase()] || null;
-                    };
-
-                    BridgedXHR.prototype.getAllResponseHeaders = function() {
-                        if (this._native) return this._xhr.getAllResponseHeaders();
-                        var headers = this._responseHeaders || {};
-                        return Object.keys(headers).map(function(name) { return name + ': ' + headers[name]; }).join('\r\n');
-                    };
-
-                    BridgedXHR.prototype.send = function(body) {
-                        if (this._native) return this._xhr.send(body);
-                        if (this._async === false) throw new Error('Synchronous private network XHR is not supported');
-                        var self = this;
-                        nativeHttpRequest({ url: this._url, method: this._method, headers: this._headers, body: body })
-                            .then(function(result) {
-                                var headers = {};
-                                Object.keys(result.headers || {}).forEach(function(name) {
-                                    headers[name.toLowerCase()] = String(result.headers[name]);
-                                });
-                                self._responseHeaders = headers;
-                                self.status = Number(result.status || 0);
-                                self.statusText = String(result.statusText || '');
-                                self.responseURL = String(result.url || self._url);
-                                var bytes = base64ToBytes(result.bodyBase64 || '');
-                                if (self.responseType === 'arraybuffer') {
-                                    self.response = bytes.buffer;
-                                    self.responseText = '';
-                                } else if (self.responseType === 'blob') {
-                                    self.response = new Blob([bytes], { type: headers['content-type'] || '' });
-                                    self.responseText = '';
-                                } else if (self.responseType === 'json') {
-                                    self.responseText = new TextDecoder().decode(bytes);
-                                    try { self.response = JSON.parse(self.responseText); } catch (e) { self.response = null; }
-                                } else {
-                                    self.responseText = new TextDecoder().decode(bytes);
-                                    self.response = self.responseText;
-                                }
-                                self.readyState = 4;
-                                self._dispatch('readystatechange');
-                                self._dispatch('load');
-                                self._dispatch('loadend');
-                            }).catch(function(error) {
-                                self.status = 0;
-                                self.statusText = '';
-                                self.readyState = 4;
-                                self._dispatch('readystatechange');
-                                self._dispatch('error', { type: 'error', error: error, target: self, currentTarget: self });
-                                self._dispatch('loadend');
-                            });
-                    };
-
-                    BridgedXHR.prototype.abort = function() {
-                        if (this._native) return this._xhr.abort();
-                        this.readyState = 0;
-                        this._dispatch('abort');
-                        this._dispatch('loadend');
-                    };
-
-                    BridgedXHR.prototype.addEventListener = function(type, listener) {
-                        if (!this._listeners[type]) this._listeners[type] = [];
-                        this._listeners[type].push(listener);
-                    };
-
-                    BridgedXHR.prototype.removeEventListener = function(type, listener) {
-                        var list = this._listeners[type] || [];
-                        this._listeners[type] = list.filter(function(item) { return item !== listener; });
-                    };
-
-                    BridgedXHR.prototype.overrideMimeType = function(mimeType) {
-                        if (this._native) return this._xhr.overrideMimeType(mimeType);
-                    };
-
-                    Object.defineProperty(BridgedXHR.prototype, 'responseType', {
-                        configurable: true,
-                        get: function() { return this._responseType || ''; },
-                        set: function(value) {
-                            this._responseType = value;
-                            if (this._xhr) {
-                                try { this._xhr.responseType = value; } catch (e) { }
-                            }
-                        }
-                    });
-
-                    window.XMLHttpRequest = BridgedXHR;
-                }
+                ${PrivateNetworkXhrScript.SOURCE}
             })();
         """.trimIndent()
     }

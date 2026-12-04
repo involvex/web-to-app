@@ -28,6 +28,7 @@ internal object ApkConfigJsonFactory {
         "targetUrl" to meta.targetUrl,
         "htmlUsesFileScheme" to meta.htmlUsesFileScheme,
         "loggingEnabled" to meta.loggingEnabled,
+        "androidTvMode" to meta.androidTvMode,
         "versionCode" to meta.versionCode,
         "versionName" to meta.versionName,
         "activationEnabled" to activation.enabled,
@@ -81,6 +82,7 @@ internal object ApkConfigJsonFactory {
         "splashMediaPath" to splash.mediaPath,
         "webViewConfig" to webViewConfigPayload(),
         "appType" to meta.appType,
+        "nativeLaunchScenesEnabled" to (meta.nativeLaunchSceneJson != null),
         "siteAssetBase" to when (meta.appType) {
             "HTML" -> "html"
             "FRONTEND" -> "frontend_app"
@@ -111,6 +113,7 @@ internal object ApkConfigJsonFactory {
         "pluginsEnabled" to plugin.enabled,
         "pluginIds" to plugin.pluginIds,
         "embeddedPlugins" to plugin.embeddedPlugins.map { it.toPayload() },
+        "tvCursor" to plugin.tvCursor?.toPayload(),
         "pluginEntryStyle" to plugin.entryStyle,
         "pluginPanelStyle" to plugin.panelStyle,
         "autoStartConfig" to autoStartConfigPayload(),
@@ -221,6 +224,7 @@ internal object ApkConfigJsonFactory {
 
         "popupBlockerEnabled" to webView.popupBlockerEnabled,
         "openExternalLinks" to webView.openExternalLinks,
+        "openTappedLinksInBrowser" to webView.openTappedLinksInBrowser,
         "initialScale" to webViewBehavior.initialScale,
         "pageZoomPercent" to webViewBehavior.pageZoomPercent,
         "viewportMode" to webViewBehavior.viewportMode,
@@ -228,17 +232,11 @@ internal object ApkConfigJsonFactory {
         "newWindowBehavior" to webViewBehavior.newWindowBehavior,
         "enablePaymentSchemes" to webViewBehavior.enablePaymentSchemes,
         "enableShareBridge" to webViewBehavior.enableShareBridge,
-        // Inbound share sheet (#943). Read by the runtime through ShellConfig.webViewConfig;
-        // the resolved mime list is baked into the manifest at export time and never
-        // consulted at runtime.
         "receiveShareImages" to shareReceive.images,
         "receiveShareText" to shareReceive.text,
         "shareDeliveryMode" to shareReceive.deliveryMode,
         "sharePromptBeforeUse" to shareReceive.promptBeforeUse,
         "shareShowReceivedToast" to shareReceive.showReceivedToast,
-        // "Open with" file association — the runtime gate for ACTION_VIEW file/content
-        // intents. The declared mime/extension sets are contract constants, so only the
-        // boolean crosses the wire.
         "openWithEnabled" to openWith.enabled,
         "enableZoomPolyfill" to webViewBehavior.enableZoomPolyfill,
         "enableCrossOriginIsolation" to webViewBehavior.enableCrossOriginIsolation,
@@ -255,6 +253,7 @@ internal object ApkConfigJsonFactory {
         "enableImageRepair" to webViewBehavior.enableImageRepair,
         "enableScrollMemory" to webViewBehavior.enableScrollMemory,
         "enableBackStatePreservation" to webViewBehavior.enableBackStatePreservation,
+        "resumeLastPageOnLaunch" to webViewBehavior.resumeLastPageOnLaunch,
         "followSystemDarkMode" to webViewBehavior.followSystemDarkMode,
         "enableClipboardPolyfill" to webViewBehavior.enableClipboardPolyfill,
         "enableNotificationPolyfill" to webViewBehavior.enableNotificationPolyfill,
@@ -432,7 +431,8 @@ internal object ApkConfigJsonFactory {
     )
 
     private fun ApkConfig.galleryConfigPayload(): Map<String, Any?> = linkedMapOf(
-        "items" to gallery.items,
+        "items" to if (gallery.useLaunchCatalog) emptyList<GalleryShellItemConfig>() else gallery.items,
+        "launchCatalogSize" to if (gallery.useLaunchCatalog) gallery.items.size else 0,
         "playMode" to gallery.playMode,
         "imageInterval" to gallery.imageInterval,
         "loop" to gallery.loop,
@@ -447,7 +447,9 @@ internal object ApkConfigJsonFactory {
         "defaultView" to gallery.defaultView,
         "gridColumns" to gallery.gridColumns,
         "sortOrder" to gallery.sortOrder,
-        "rememberPosition" to gallery.rememberPosition
+        "rememberPosition" to gallery.rememberPosition,
+        "useDeviceFolder" to gallery.useDeviceFolder,
+        "categories" to gallery.categories
     )
 
     private fun ApkConfig.autoStartConfigPayload(): Map<String, Any?>? =

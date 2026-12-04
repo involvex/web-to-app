@@ -1,3 +1,8 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.Properties
 import java.util.zip.ZipFile
 import org.gradle.api.DefaultTask
@@ -6,6 +11,7 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
@@ -73,8 +79,8 @@ android {
         minSdk = 24
 
         targetSdk = 36
-        versionCode = 88
-        versionName = "2.9.0"
+        versionCode = 92
+        versionName = "2.9.8"
         buildConfigField("boolean", "SHELL_RUNTIME_ONLY", "false")
         buildConfigField("boolean", "FDROID", isFdroidBuild.toString())
 
@@ -99,6 +105,7 @@ android {
         }
         create("gplay") {
             applicationId = "shiaho.webtoapp"
+            versionCode = requireNotNull(defaultConfig.versionCode) + 1
         }
     }
 
@@ -207,7 +214,7 @@ android {
 
             excludes += "**/libcrypto_engine.so"
 
-            excludes += "**/libcronet*.so"
+            if (!isFdroidBuild) excludes += "**/libcronet*.so"
         }
     }
     androidResources {
@@ -235,16 +242,29 @@ android {
     }
 }
 
+abstract class SyncShellTemplateApkTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val sourceApk: RegularFileProperty
+
+    @get:OutputFile
+    abstract val templateApk: RegularFileProperty
+
+    @TaskAction
+    fun sync() {
+        sourceApk.get().asFile.copyTo(templateApk.get().asFile, overwrite = true)
+    }
+}
+
 val shellTemplateOutput = project(":shell").layout.buildDirectory.file("outputs/apk/release/shell-release.apk")
 val skipShellTemplateSync = providers.gradleProperty("skipShellTemplateSync").map(String::toBoolean).orElse(false)
 
-tasks.register<Copy>("syncShellTemplateApk") {
+tasks.register<SyncShellTemplateApkTask>("syncShellTemplateApk") {
     description = "Builds the dedicated shell template APK and copies it into the app assets."
     group = "build"
     dependsOn(":shell:assembleRelease")
-    from(shellTemplateOutput)
-    into(file("src/main/assets/template"))
-    rename { "webview_shell.apk" }
+    sourceApk.set(shellTemplateOutput)
+    templateApk.set(layout.projectDirectory.file("src/main/assets/template/webview_shell.apk"))
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach {
@@ -392,9 +412,12 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
     @get:Input
     abstract val muslVersion: org.gradle.api.provider.Property<String>
 
-    @get:InputFile
+    @get:Input
+    abstract val muslSha256: org.gradle.api.provider.Property<String>
+
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val patchFile: RegularFileProperty
+    abstract val patches: ConfigurableFileCollection
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -403,6 +426,11 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val ndkToolchainDir: DirectoryProperty
+
+    @get:Optional
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val windowsMake: RegularFileProperty
 
     @get:Internal
     abstract val workDir: DirectoryProperty
@@ -421,10 +449,45 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
         if (code != 0) throw GradleException("command failed ($code): ${cmd.joinToString(" ")}\n$out")
     }
 
+    private fun sha256(file: File): String =
+        HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.readBytes()))
+
+    private fun prepareMuslArchive(tarball: File) {
+        val expectedSha256 = muslSha256.get()
+        if (tarball.isFile && sha256(tarball) == expectedSha256) return
+        val urls = listOf(
+            "https://musl.libc.org/releases/${tarball.name}",
+            "https://distfiles.alpinelinux.org/distfiles/v3.21/${tarball.name}"
+        )
+        val download = Files.createTempFile(tarball.parentFile.toPath(), "musl-", ".part")
+        val failure = GradleException("Unable to download a verified ${tarball.name}")
+        try {
+            for (url in urls) {
+                try {
+                    run(listOf("curl", "-fsSL", "--connect-timeout", "10", "--max-time", "180", "-o", download.toString(), url))
+                    if (sha256(download.toFile()) != expectedSha256) {
+                        throw GradleException("SHA-256 mismatch for $url")
+                    }
+                } catch (error: GradleException) {
+                    failure.addSuppressed(error)
+                    continue
+                }
+                Files.move(download, tarball.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                return
+            }
+            throw failure
+        } finally {
+            Files.deleteIfExists(download)
+        }
+    }
+
     @TaskAction
     fun build() {
         val tc = ndkToolchainDir.get().asFile
-        if (!File(tc, "bin/clang").isFile) {
+        val windows = windowsMake.isPresent
+        val suffix = if (windows) ".exe" else ""
+        val bin = File(tc, "bin")
+        if (!File(bin, "clang$suffix").isFile) {
             throw GradleException("NDK toolchain not found at $tc (set NDKVersion or install the NDK)")
         }
         val libccDir = File(tc, "lib/clang")
@@ -433,28 +496,32 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
             libccDir.firstOrNull { File(it, name).isFile }?.resolve(name)?.absolutePath
                 ?: throw GradleException("compiler-rt $name not found under $tc")
 
+        val unixTools = if (windows) {
+            System.getenv("PATH").split(File.pathSeparatorChar)
+                .flatMap { listOf(File(it), File(it, "../usr/bin")) }
+                .firstOrNull { File(it, "sh.exe").isFile && File(it, "patch.exe").isFile }
+                ?.canonicalFile ?: throw GradleException("Install Git for Windows and add its cmd directory to PATH to build musl.")
+        } else null
+        val path = listOfNotNull(bin.absolutePath, unixTools?.absolutePath, System.getenv("PATH")).joinToString(File.pathSeparator)
+        val pathKey = System.getenv().keys.first { it.equals("PATH", ignoreCase = windows) }
+        val toolsEnv = mapOf(pathKey to path)
+        fun posixTool(name: String) = unixTools?.resolve("$name.exe")?.absolutePath ?: name
         val work = workDir.get().asFile.apply { mkdirs() }
         val version = muslVersion.get()
         val tarball = File(work, "musl-$version.tar.gz")
-        if (!tarball.isFile) {
-            run(
-                listOf(
-                    "curl", "-fsSL", "--max-time", "180", "-o", tarball.absolutePath,
-                    "https://musl.libc.org/releases/musl-$version.tar.gz"
-                )
-            )
-        }
+        prepareMuslArchive(tarball)
         val src = File(work, "musl-$version")
         src.deleteRecursively()
-        run(listOf("tar", "xzf", tarball.absolutePath, "-C", work.absolutePath))
-        run(listOf("patch", "-p1", "-d", src.absolutePath, "--input", patchFile.get().asFile.absolutePath))
+        run(listOf(posixTool("tar"), "xzf", tarball.name), cwd = work, env = toolsEnv)
+        patches.forEach { patch ->
+            run(listOf(posixTool("patch"), "-p1", "--input", patch.invariantSeparatorsPath), cwd = src, env = toolsEnv)
+        }
         File(src, "src/math/x86_64").also { it.mkdirs() }
             .resolve(x80ShimFile.get().asFile.name).run {
                 x80ShimFile.get().asFile.copyTo(this, overwrite = true)
             }
 
-        val clang = File(tc, "bin/clang").absolutePath
-        val strip = File(tc, "bin/llvm-strip").absolutePath
+        val strip = File(bin, "llvm-strip$suffix").absolutePath
         val jobs = Runtime.getRuntime().availableProcessors().toString()
         val targets = listOf(
             "arm64-v8a" to ("aarch64-linux-musl" to "libclang_rt.builtins-aarch64-android.a"),
@@ -465,15 +532,17 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
         for ((abi, target) in targets) {
             val (triple, rt) = target
             val buildDir = File(work, "build-$abi").apply { deleteRecursively(); mkdirs() }
-            val libccPath = libcc(rt)
-            val configureEnv = mapOf(
-                "CC" to "$clang --target=$triple",
-                "CROSS_COMPILE" to "${File(tc, "bin/llvm-").absolutePath}",
+            val libccPath = File(libcc(rt))
+            val configureEnv = toolsEnv + mapOf(
+                "CC" to "clang --target=$triple",
+                "CROSS_COMPILE" to "llvm-",
                 "CFLAGS" to "-O2",
                 "LDFLAGS" to "-Wl,-z,max-page-size=16384"
             )
-            run(listOf("../musl-$version/configure", "--target=$triple"), cwd = buildDir, env = configureEnv)
-            run(listOf("make", "-j$jobs", "LIBCC=$libccPath"), cwd = buildDir, env = configureEnv)
+            run(listOf(posixTool("sh"), "../musl-$version/configure", "--target=$triple"), cwd = buildDir, env = configureEnv)
+            libccPath.copyTo(File(buildDir, rt), overwrite = true)
+            val make = windowsMake.orNull?.asFile?.absolutePath ?: "make"
+            run(listOf(make, "-j$jobs", "LIBCC=$rt", "lib/libc.so"), cwd = buildDir, env = configureEnv)
             val dest = File(out, "$abi/libmusl-linker.so")
             dest.parentFile.mkdirs()
             run(listOf(strip, File(buildDir, "lib/libc.so").absolutePath, "-o", dest.absolutePath))
@@ -486,13 +555,17 @@ val muslBridgeTask = tasks.register<BuildMuslBridgeTask>("buildMuslBridge") {
     group = "build"
     description = "Builds the patched musl dynamic linker (libmusl-linker.so) with the W^X exec bridge into generated jniLibs."
     muslVersion.set("1.2.5")
-    patchFile.set(rootProject.file("scripts/patches/musl-1.2.5-wta-exec-bridge.patch"))
+    muslSha256.set("a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4")
+    patches.from(rootProject.file("scripts/patches/musl-1.2.5-wta-exec-bridge.patch"))
     x80ShimFile.set(rootProject.file("scripts/musl-bridge/wta_mulxc3.c"))
-    val hostOs = System.getProperty("os.name").lowercase()
-    val hostTag = when {
-        hostOs.contains("mac") || hostOs.contains("darwin") -> "darwin-x86_64"
-        hostOs.contains("windows") -> "windows-x86_64"
+val hostTag = when {
+        File.separatorChar == '\\' -> "windows-x86_64"
+        System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
         else -> "linux-x86_64"
+    }
+    if (hostTag == "windows-x86_64") {
+        windowsMake.set(File(android.ndkDirectory, "prebuilt/$hostTag/bin/make.exe"))
+        patches.from(rootProject.file("scripts/patches/musl-1.2.5-windows-link.patch"))
     }
     ndkToolchainDir.set(File(android.ndkDirectory, "toolchains/llvm/prebuilt/$hostTag"))
     workDir.set(layout.buildDirectory.dir("musl-bridge"))
@@ -631,14 +704,15 @@ dependencies {
 
     implementation("androidx.webkit:webkit:1.9.0")
 
-    implementation("androidx.datastore:datastore-preferences:1.0.0")
+    implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.datastore:datastore-preferences-proto:1.2.1")
 
     implementation("org.apache.commons:commons-compress:1.26.0")
     implementation("org.tukaani:xz:1.9")
 
     implementation("com.android.tools.build:apksig:8.3.0")
 
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:142.0.20250827004350")
+    if (!isFdroidBuild) implementation("org.mozilla.geckoview:geckoview-arm64-v8a:142.0.20250827004350")
 
     implementation("org.chromium.net:cronet-embedded:143.7445.0")
 

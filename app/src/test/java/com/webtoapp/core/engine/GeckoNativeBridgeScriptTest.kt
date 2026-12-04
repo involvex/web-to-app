@@ -5,17 +5,6 @@ import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import org.junit.Test
 
-/**
- * The Gecko CORS bridge content script runs in a sandbox. Returning its Promise
- * through exportFunction makes the page read `.then` across compartments, and
- * Firefox throws "permission denied to access property 'then'" (#1206). The
- * page has to own the Promise. Each GeckoSession also needs its own bridge:
- * the extension is installed once on the shared runtime.
- *
- * The built-in extension stays in the Gecko profile. Without
- * nativeMessagingFromContent, the next process start injects the content
- * script but browser.runtime.sendNativeMessage is missing (#1242).
- */
 class GeckoNativeBridgeScriptTest {
 
     private fun repoFile(relativePath: String): File {
@@ -47,11 +36,19 @@ class GeckoNativeBridgeScriptTest {
 
     @Test
     fun `each gecko session keeps its own native bridge`() {
-        val src = repoFile("app/src/main/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
+        val src = repoFile("app/src/google/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
         assertThat(src).contains("bridgesBySession")
         assertThat(src).contains("sender.session?.let { bridgesBySession[it] }")
         assertThat(src).doesNotContain("activeNativeBridge")
-        assertThat(src).contains("bindNativeBridge(newSession, it)")
+        val createView = src.substringAfter("override fun createView(")
+            .substringBefore("fun setMediaSessionDelegate(")
+        val crashRecovery = src.substringAfter("private fun attemptCrashRecovery(")
+            .substringBefore("override fun loadUrl(")
+        val prepareNavigation = src.substringAfter("private fun prepareSessionNavigation(")
+            .substringBefore("private fun loadPendingUrl(")
+        assertThat(createView).contains("prepareSessionNavigation(runtime, newSession)")
+        assertThat(crashRecovery).contains("prepareSessionNavigation(runtime, newSession)")
+        assertThat(prepareNavigation).contains("bindNativeBridge(target, it)")
         assertThat(src).contains("unbindNativeBridge(")
     }
 
@@ -63,9 +60,9 @@ class GeckoNativeBridgeScriptTest {
         assertThat(manifest).contains("\"nativeMessagingFromContent\"")
         assertThat(manifest).contains("\"geckoViewAddons\"")
         assertWithMessage("version must move so an already-installed 1.0 extension updates")
-            .that(manifest).contains("\"version\": \"1.2\"")
+            .that(manifest).contains("\"version\": \"1.3\"")
 
-        val engine = repoFile("app/src/main/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
+        val engine = repoFile("app/src/google/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
         assertThat(engine).contains("wta-native-bridge@webtoapp")
         assertThat(engine).contains("webExtensionController.setMessageDelegate")
         assertThat(engine).doesNotContain("ext?.setMessageDelegate")
@@ -75,7 +72,7 @@ class GeckoNativeBridgeScriptTest {
 
     @Test
     fun `gecko native messages do not call the http bridge on the message thread`() {
-        val engine = repoFile("app/src/main/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
+        val engine = repoFile("app/src/google/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
         val delegate = engine.substringAfter("private val nativeBridgeMessageDelegate")
             .substringBefore("private fun bindNativeBridge")
         val onMessage = delegate.substringAfter("override fun onMessage(")
@@ -102,7 +99,7 @@ class GeckoNativeBridgeScriptTest {
         )
         assertThat(page).contains("if (!isHttpUrl(payload.url) || !shouldBridge(payload.url))")
 
-        val engine = repoFile("app/src/main/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
+        val engine = repoFile("app/src/google/java/com/webtoapp/core/engine/GeckoViewEngine.kt").readText()
         val onMessage = engine.substringAfter("override fun onMessage(")
             .substringBefore("dispatchGeckoNativeHttp")
         assertThat(onMessage).contains("op == \"scope\"")

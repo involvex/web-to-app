@@ -1423,6 +1423,32 @@ object StringsB {
         AppLanguage.KOREAN -> "외부 링크를 브라우저에서 열기"
     }
 
+    val openTappedLinksInBrowser: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "点击链接时用浏览器打开"
+        AppLanguage.ENGLISH -> "Open Tapped Links in Browser"
+        AppLanguage.ARABIC -> "فتح الروابط عند النقر في المتصفح"
+        AppLanguage.PORTUGUESE -> "Abrir links tocados no navegador"
+        AppLanguage.SPANISH -> "Abrir enlaces pulsados en el navegador"
+        AppLanguage.FRENCH -> "Ouvrir les liens touchés dans le navigateur"
+        AppLanguage.GERMAN -> "Angetippte Links im Browser öffnen"
+        AppLanguage.RUSSIAN -> "Открывать нажатые ссылки в браузере"
+        AppLanguage.JAPANESE -> "タップしたリンクをブラウザーで開く"
+        AppLanguage.KOREAN -> "탭한 링크를 브라우저로 열기"
+    }
+
+    val openTappedLinksInBrowserHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "把点击的网页链接交给系统浏览器，包括同一站点的链接。"
+        AppLanguage.ENGLISH -> "Send tapped web links to the system browser, including links on this site."
+        AppLanguage.ARABIC -> "إرسال روابط الويب التي تنقر عليها إلى متصفح النظام، بما فيها روابط هذا الموقع."
+        AppLanguage.PORTUGUESE -> "Abra no navegador do sistema os links tocados, incluindo os deste site."
+        AppLanguage.SPANISH -> "Abre en el navegador del sistema los enlaces que pulses, incluidos los de este sitio."
+        AppLanguage.FRENCH -> "Ouvre les liens touchés dans le navigateur système, y compris ceux de ce site."
+        AppLanguage.GERMAN -> "Öffnet angetippte Links im Systembrowser, auch Links auf derselben Website."
+        AppLanguage.RUSSIAN -> "Открывает нажатые ссылки в системном браузере, включая ссылки на этом сайте."
+        AppLanguage.JAPANESE -> "同じサイト内のリンクも含め、タップしたリンクをシステムブラウザーで開きます。"
+        AppLanguage.KOREAN -> "같은 사이트의 링크를 포함해 탭한 웹 링크를 시스템 브라우저에서 엽니다."
+    }
+
     val crossOriginIsolationSetting: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "SharedArrayBuffer / FFmpeg"
         AppLanguage.ENGLISH -> "SharedArrayBuffer / FFmpeg"
@@ -4313,16 +4339,16 @@ object StringsB {
         AppLanguage.KOREAN -> "검색…"
     }
     val agentComposerHintIdle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "描述你想做的，输入 / 触发命令"
-        AppLanguage.ENGLISH -> "Describe what to build. Type / for commands."
-        AppLanguage.ARABIC -> "صف ما تريد بناءه، أدخل / للأوامر"
-        AppLanguage.PORTUGUESE -> "Descreva o que construir. Digite / para comandos."
-        AppLanguage.SPANISH -> "Describe qué construir. Escribe / para comandos."
-        AppLanguage.FRENCH -> "Décrivez ce que vous voulez créer. Tapez / pour les commandes."
-        AppLanguage.GERMAN -> "Beschreibe, was du bauen willst. Tippe / für Befehle."
-        AppLanguage.RUSSIAN -> "Опишите, что создать. Введите / для команд."
-        AppLanguage.JAPANESE -> "作成したい内容を説明。/ でコマンド呼び出し。"
-        AppLanguage.KOREAN -> "제작할 내용을 설명하세요. / 입력 시 명령어 호출."
+        AppLanguage.CHINESE -> "描述你想做的事"
+        AppLanguage.ENGLISH -> "Describe what to build"
+        AppLanguage.ARABIC -> "صف ما تريد بناءه"
+        AppLanguage.PORTUGUESE -> "Descreva o que criar"
+        AppLanguage.SPANISH -> "Describe qué crear"
+        AppLanguage.FRENCH -> "Décrivez votre projet"
+        AppLanguage.GERMAN -> "Beschreibe dein Projekt"
+        AppLanguage.RUSSIAN -> "Опишите свою задачу"
+        AppLanguage.JAPANESE -> "作りたいものを説明"
+        AppLanguage.KOREAN -> "만들고 싶은 내용을 입력하세요"
     }
     val agentComposerHintWorking: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "AI 工作中…"
@@ -4408,6 +4434,136 @@ object StringsB {
         AppLanguage.JAPANESE -> "添付ファイルのインポートに失敗しました（ファイルが大きすぎるか、ストレージ不足）"
         AppLanguage.KOREAN -> "첨부 파일 가져오기 실패 (파일이 너무 크거나 저장 공간 부족)"
     }
+    val agentSkillsLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "技能"
+        AppLanguage.ENGLISH -> "Skills"
+        AppLanguage.ARABIC -> "المهارات"
+        AppLanguage.PORTUGUESE -> "Skills"
+        AppLanguage.SPANISH -> "Habilidades"
+        AppLanguage.FRENCH -> "Compétences"
+        AppLanguage.GERMAN -> "Skills"
+        AppLanguage.RUSSIAN -> "Навыки"
+        AppLanguage.JAPANESE -> "スキル"
+        AppLanguage.KOREAN -> "스킬"
+    }
+
+    val agentSkillImport: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "导入 SKILL.md"
+        AppLanguage.ENGLISH -> "Import SKILL.md"
+        AppLanguage.ARABIC -> "استيراد SKILL.md"
+        AppLanguage.PORTUGUESE -> "Importar SKILL.md"
+        AppLanguage.SPANISH -> "Importar SKILL.md"
+        AppLanguage.FRENCH -> "Importer SKILL.md"
+        AppLanguage.GERMAN -> "SKILL.md importieren"
+        AppLanguage.RUSSIAN -> "Импорт SKILL.md"
+        AppLanguage.JAPANESE -> "SKILL.md を読み込む"
+        AppLanguage.KOREAN -> "SKILL.md 가져오기"
+    }
+
+    val agentSkillsEmpty: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "暂无技能"
+        AppLanguage.ENGLISH -> "No skills"
+        AppLanguage.ARABIC -> "لا توجد مهارات"
+        AppLanguage.PORTUGUESE -> "Nenhuma habilidade"
+        AppLanguage.SPANISH -> "No hay habilidades"
+        AppLanguage.FRENCH -> "Aucune compétence"
+        AppLanguage.GERMAN -> "Keine Skills"
+        AppLanguage.RUSSIAN -> "Нет навыков"
+        AppLanguage.JAPANESE -> "スキルがありません"
+        AppLanguage.KOREAN -> "스킬이 없습니다"
+    }
+
+    val agentSkillImportFailed: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "导入失败。请选择不超过 24 KB 的 UTF-8 Markdown 文件。"
+        AppLanguage.ENGLISH -> "Import failed. Choose a UTF-8 Markdown file up to 24 KB."
+        AppLanguage.ARABIC -> "تعذر الاستيراد. اختر ملف Markdown بترميز UTF-8 لا يتجاوز 24 كيلوبايت."
+        AppLanguage.PORTUGUESE -> "Falha ao importar. Escolha um arquivo Markdown em UTF-8 de até 24 KB."
+        AppLanguage.SPANISH -> "No se pudo importar. Elige un archivo Markdown UTF-8 de hasta 24 KB."
+        AppLanguage.FRENCH -> "Échec de l’import. Choisissez un fichier Markdown UTF-8 de 24 Ko maximum."
+        AppLanguage.GERMAN -> "Import fehlgeschlagen. Wähle eine UTF-8-Markdown-Datei mit höchstens 24 KB."
+        AppLanguage.RUSSIAN -> "Не удалось импортировать. Выберите файл Markdown в UTF-8 размером до 24 КБ."
+        AppLanguage.JAPANESE -> "読み込めませんでした。24 KB 以下の UTF-8 Markdown ファイルを選んでください。"
+        AppLanguage.KOREAN -> "가져오지 못했습니다. 24KB 이하의 UTF-8 Markdown 파일을 선택하세요."
+    }
+
+    val agentSkillBudgetExceeded: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "所选技能超过 32 KB。请先取消选中部分技能。"
+        AppLanguage.ENGLISH -> "Selected skills exceed 32 KB. Deselect a skill first."
+        AppLanguage.ARABIC -> "تتجاوز المهارات المحددة 32 كيلوبايت. ألغِ تحديد إحدى المهارات أولًا."
+        AppLanguage.PORTUGUESE -> "Os skills selecionados excedem 32 KB. Desmarque um skill primeiro."
+        AppLanguage.SPANISH -> "Las habilidades seleccionadas superan 32 KB. Deselecciona una primero."
+        AppLanguage.FRENCH -> "Les compétences sélectionnées dépassent 32 Ko. Désélectionnez-en une."
+        AppLanguage.GERMAN -> "Die ausgewählten Skills überschreiten 32 KB. Wähle zuerst eine ab."
+        AppLanguage.RUSSIAN -> "Размер выбранных навыков превышает 32 КБ. Снимите выбор с одного навыка."
+        AppLanguage.JAPANESE -> "選んだスキルが 32 KB を超えています。いずれかの選択を解除してください。"
+        AppLanguage.KOREAN -> "선택한 스킬이 32KB를 초과합니다. 먼저 스킬 하나를 선택 해제하세요."
+    }
+
+    val agentToolsTitle: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "工具与 MCP"
+        AppLanguage.ENGLISH -> "Tools & MCP"
+        AppLanguage.ARABIC -> "الأدوات وMCP"
+        AppLanguage.PORTUGUESE -> "Ferramentas e MCP"
+        AppLanguage.SPANISH -> "Herramientas y MCP"
+        AppLanguage.FRENCH -> "Outils et MCP"
+        AppLanguage.GERMAN -> "Werkzeuge und MCP"
+        AppLanguage.RUSSIAN -> "Инструменты и MCP"
+        AppLanguage.JAPANESE -> "ツールと MCP"
+        AppLanguage.KOREAN -> "도구 및 MCP"
+    }
+
+    val agentToolReadOnly: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "只读"
+        AppLanguage.ENGLISH -> "Read-only"
+        AppLanguage.ARABIC -> "للقراءة فقط"
+        AppLanguage.PORTUGUESE -> "Somente leitura"
+        AppLanguage.SPANISH -> "Solo lectura"
+        AppLanguage.FRENCH -> "Lecture seule"
+        AppLanguage.GERMAN -> "Schreibgeschützt"
+        AppLanguage.RUSSIAN -> "Только чтение"
+        AppLanguage.JAPANESE -> "読み取り専用"
+        AppLanguage.KOREAN -> "읽기 전용"
+    }
+
+    val agentToolPermissionChecked: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "受权限控制"
+        AppLanguage.ENGLISH -> "Permission checked"
+        AppLanguage.ARABIC -> "خاضعة للأذونات"
+        AppLanguage.PORTUGUESE -> "Sujeita a permissões"
+        AppLanguage.SPANISH -> "Sujeta a permisos"
+        AppLanguage.FRENCH -> "Soumis aux autorisations"
+        AppLanguage.GERMAN -> "Berechtigungsprüfung"
+        AppLanguage.RUSSIAN -> "Проверка разрешений"
+        AppLanguage.JAPANESE -> "権限確認あり"
+        AppLanguage.KOREAN -> "권한 확인 필요"
+    }
+
+    val agentContextReferencesHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "发送所选项目的索引和技能指引，源码由 Agent 按需读取。"
+        AppLanguage.ENGLISH -> "Sends selected item references and skill guidance. The Agent reads source files as needed."
+        AppLanguage.ARABIC -> "يرسل مراجع العناصر المحددة وإرشادات المهارات. يقرأ الـAgent ملفات المصدر عند الحاجة."
+        AppLanguage.PORTUGUESE -> "Envia referências dos itens e instruções dos skills. O Agent lê o código-fonte quando necessário."
+        AppLanguage.SPANISH -> "Envía referencias y guías de habilidades. El Agent lee el código fuente cuando lo necesita."
+        AppLanguage.FRENCH -> "Envoie les références et les consignes des compétences. L’Agent lit le code source si nécessaire."
+        AppLanguage.GERMAN -> "Sendet Verweise und Skill-Anweisungen. Der Agent liest Quelldateien bei Bedarf."
+        AppLanguage.RUSSIAN -> "Передаёт ссылки на выбранные объекты и указания навыков. Агент читает исходники по необходимости."
+        AppLanguage.JAPANESE -> "選択項目の参照とスキルの指示を送信します。ソースは必要に応じて読み込みます。"
+        AppLanguage.KOREAN -> "선택한 항목의 참조와 스킬 지침을 보냅니다. 에이전트가 필요할 때 소스를 읽습니다."
+    }
+
+    val agentSkillRemoveConfirm: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "从技能库移除此技能？"
+        AppLanguage.ENGLISH -> "Remove this skill from the library?"
+        AppLanguage.ARABIC -> "هل تريد إزالة هذه المهارة من المكتبة؟"
+        AppLanguage.PORTUGUESE -> "Remover este skill da biblioteca?"
+        AppLanguage.SPANISH -> "¿Quitar esta habilidad de la biblioteca?"
+        AppLanguage.FRENCH -> "Retirer cette compétence de la bibliothèque ?"
+        AppLanguage.GERMAN -> "Diese Skill aus der Bibliothek entfernen?"
+        AppLanguage.RUSSIAN -> "Удалить этот навык из библиотеки?"
+        AppLanguage.JAPANESE -> "このスキルをライブラリから削除しますか？"
+        AppLanguage.KOREAN -> "라이브러리에서 이 스킬을 삭제할까요?"
+    }
+
     val agentContextChipLabel: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "上下文"
         AppLanguage.ENGLISH -> "Context"
@@ -5047,7 +5203,7 @@ object StringsB {
         AppLanguage.KOREAN -> "필드: %s"
     }
     val agentPlanModeBadge: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Plan 模式"
+        AppLanguage.CHINESE -> "计划模式"
         AppLanguage.ENGLISH -> "Plan Mode"
         AppLanguage.ARABIC -> "وضع التخطيط"
         AppLanguage.PORTUGUESE -> "Modo Plan"
@@ -5057,6 +5213,18 @@ object StringsB {
         AppLanguage.RUSSIAN -> "Режим Plan"
         AppLanguage.JAPANESE -> "Planモード"
         AppLanguage.KOREAN -> "Plan 모드"
+    }
+    val agentPlanReview: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "审阅计划"
+        AppLanguage.ENGLISH -> "Review plan"
+        AppLanguage.ARABIC -> "مراجعة الخطة"
+        AppLanguage.PORTUGUESE -> "Revisar plano"
+        AppLanguage.SPANISH -> "Revisar plan"
+        AppLanguage.FRENCH -> "Examiner le plan"
+        AppLanguage.GERMAN -> "Plan prüfen"
+        AppLanguage.RUSSIAN -> "Проверить план"
+        AppLanguage.JAPANESE -> "計画を確認"
+        AppLanguage.KOREAN -> "계획 검토"
     }
     val agentPlanModeNoPath: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "未指定"
@@ -5095,28 +5263,28 @@ object StringsB {
         AppLanguage.KOREAN -> "서랍 열기"
     }
     val agentHomeTitle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "构建点什么"
-        AppLanguage.ENGLISH -> "Build something"
-        AppLanguage.ARABIC -> "ابنِ شيئًا"
-        AppLanguage.PORTUGUESE -> "Construa algo"
-        AppLanguage.SPANISH -> "Construye algo"
-        AppLanguage.FRENCH -> "Construisez quelque chose"
-        AppLanguage.GERMAN -> "Baue etwas"
-        AppLanguage.RUSSIAN -> "Создайте что-нибудь"
-        AppLanguage.JAPANESE -> "何かを作る"
-        AppLanguage.KOREAN -> "무언가 만들기"
+        AppLanguage.CHINESE -> "想做点什么？"
+        AppLanguage.ENGLISH -> "What would you like to build?"
+        AppLanguage.ARABIC -> "ماذا تريد أن تبني؟"
+        AppLanguage.PORTUGUESE -> "O que você quer criar?"
+        AppLanguage.SPANISH -> "¿Qué quieres crear?"
+        AppLanguage.FRENCH -> "Que souhaitez-vous créer ?"
+        AppLanguage.GERMAN -> "Was möchtest du erstellen?"
+        AppLanguage.RUSSIAN -> "Что вы хотите создать?"
+        AppLanguage.JAPANESE -> "何を作りたいですか？"
+        AppLanguage.KOREAN -> "무엇을 만들고 싶나요?"
     }
     val agentHomeSubtitle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "直接在下方输入即可开始，不必先新建会话"
-        AppLanguage.ENGLISH -> "Type below to start right away — no need to create a session first"
-        AppLanguage.ARABIC -> "اكتب أدناه للبدء مباشرة — لا حاجة لإنشاء جلسة أولاً"
-        AppLanguage.PORTUGUESE -> "Digite abaixo para começar — sem precisar criar sessão antes"
-        AppLanguage.SPANISH -> "Escribe abajo para empezar — no hace falta crear sesión primero"
-        AppLanguage.FRENCH -> "Tapez ci-dessous pour commencer — pas besoin de créer une session"
-        AppLanguage.GERMAN -> "Tippe unten, um sofort zu starten — keine neue Sitzung nötig"
-        AppLanguage.RUSSIAN -> "Пишите ниже, чтобы начать сразу — создавать сессию заранее не нужно"
-        AppLanguage.JAPANESE -> "下に入力するだけで開始。先にセッションを作る必要はありません"
-        AppLanguage.KOREAN -> "아래에서 바로 입력하세요. 먼저 세션을 만들 필요 없습니다"
+        AppLanguage.CHINESE -> "写下你的想法，或点一个快捷任务开始。"
+        AppLanguage.ENGLISH -> "Describe your idea or choose a starter task."
+        AppLanguage.ARABIC -> "صف فكرتك أو اختر مهمة للبدء."
+        AppLanguage.PORTUGUESE -> "Descreva sua ideia ou escolha uma tarefa inicial."
+        AppLanguage.SPANISH -> "Describe tu idea o elige una tarea para empezar."
+        AppLanguage.FRENCH -> "Décrivez votre idée ou choisissez une tâche pour commencer."
+        AppLanguage.GERMAN -> "Beschreibe deine Idee oder wähle eine Startaufgabe."
+        AppLanguage.RUSSIAN -> "Опишите свою идею или выберите задачу для начала."
+        AppLanguage.JAPANESE -> "アイデアを入力するか、サンプルタスクを選んでください。"
+        AppLanguage.KOREAN -> "아이디어를 입력하거나 예시 작업을 선택하세요."
     }
     val agentHomeRecentTitle: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "最近的会话"
@@ -5155,16 +5323,64 @@ object StringsB {
         AppLanguage.KOREAN -> "제목 없는 세션"
     }
     val agentHomeStartersTitle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "试试这些"
-        AppLanguage.ENGLISH -> "Try these"
-        AppLanguage.ARABIC -> "جرّب هذه"
-        AppLanguage.PORTUGUESE -> "Experimente estes"
-        AppLanguage.SPANISH -> "Prueba estos"
-        AppLanguage.FRENCH -> "Essayez ceci"
-        AppLanguage.GERMAN -> "Probiere diese"
-        AppLanguage.RUSSIAN -> "Попробуйте эти"
-        AppLanguage.JAPANESE -> "これを試す"
-        AppLanguage.KOREAN -> "이런 걸 해보세요"
+        AppLanguage.CHINESE -> "快捷任务"
+        AppLanguage.ENGLISH -> "Starter tasks"
+        AppLanguage.ARABIC -> "مهام للبدء"
+        AppLanguage.PORTUGUESE -> "Tarefas iniciais"
+        AppLanguage.SPANISH -> "Tareas iniciales"
+        AppLanguage.FRENCH -> "Tâches pour commencer"
+        AppLanguage.GERMAN -> "Startaufgaben"
+        AppLanguage.RUSSIAN -> "Задачи для начала"
+        AppLanguage.JAPANESE -> "サンプルタスク"
+        AppLanguage.KOREAN -> "예시 작업"
+    }
+    val agentStarterTodoLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "待办应用"
+        AppLanguage.ENGLISH -> "Todo app"
+        AppLanguage.ARABIC -> "تطبيق المهام"
+        AppLanguage.PORTUGUESE -> "Lista de tarefas"
+        AppLanguage.SPANISH -> "Lista de tareas"
+        AppLanguage.FRENCH -> "Liste de tâches"
+        AppLanguage.GERMAN -> "Aufgabenliste"
+        AppLanguage.RUSSIAN -> "Список дел"
+        AppLanguage.JAPANESE -> "ToDo アプリ"
+        AppLanguage.KOREAN -> "할 일 앱"
+    }
+    val agentStarterPortfolioLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "个人作品集"
+        AppLanguage.ENGLISH -> "Portfolio"
+        AppLanguage.ARABIC -> "معرض أعمال"
+        AppLanguage.PORTUGUESE -> "Portfólio"
+        AppLanguage.SPANISH -> "Portafolio"
+        AppLanguage.FRENCH -> "Portfolio"
+        AppLanguage.GERMAN -> "Portfolio"
+        AppLanguage.RUSSIAN -> "Портфолио"
+        AppLanguage.JAPANESE -> "ポートフォリオ"
+        AppLanguage.KOREAN -> "포트폴리오"
+    }
+    val agentStarterHtmlLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "HTML 页面"
+        AppLanguage.ENGLISH -> "HTML page"
+        AppLanguage.ARABIC -> "صفحة HTML"
+        AppLanguage.PORTUGUESE -> "Página HTML"
+        AppLanguage.SPANISH -> "Página HTML"
+        AppLanguage.FRENCH -> "Page HTML"
+        AppLanguage.GERMAN -> "HTML-Seite"
+        AppLanguage.RUSSIAN -> "HTML-страница"
+        AppLanguage.JAPANESE -> "HTML ページ"
+        AppLanguage.KOREAN -> "HTML 페이지"
+    }
+    val agentStarterLandingLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "移动端落地页"
+        AppLanguage.ENGLISH -> "Mobile landing page"
+        AppLanguage.ARABIC -> "صفحة هبوط للجوال"
+        AppLanguage.PORTUGUESE -> "Página para celular"
+        AppLanguage.SPANISH -> "Página de destino móvil"
+        AppLanguage.FRENCH -> "Page mobile"
+        AppLanguage.GERMAN -> "Mobile Landingpage"
+        AppLanguage.RUSSIAN -> "Мобильный лендинг"
+        AppLanguage.JAPANESE -> "モバイル向け LP"
+        AppLanguage.KOREAN -> "모바일 랜딩 페이지"
     }
     val agentStarterPrompt1: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "做一个简洁的待办清单网页应用"
@@ -5686,6 +5902,114 @@ object StringsB {
         AppLanguage.JAPANESE -> "プレビューを閉じる"
         AppLanguage.KOREAN -> "미리보기 닫기"
     }
+    val agentToolCallCount: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "%d 次工具调用"
+        AppLanguage.ENGLISH -> "Tool calls · %d"
+        AppLanguage.ARABIC -> "استدعاءات الأدوات · %d"
+        AppLanguage.PORTUGUESE -> "Chamadas de ferramentas · %d"
+        AppLanguage.SPANISH -> "Llamadas a herramientas · %d"
+        AppLanguage.FRENCH -> "Appels d’outils · %d"
+        AppLanguage.GERMAN -> "Werkzeugaufrufe · %d"
+        AppLanguage.RUSSIAN -> "Вызовы инструментов · %d"
+        AppLanguage.JAPANESE -> "ツール呼び出し · %d"
+        AppLanguage.KOREAN -> "도구 호출 · %d"
+    }
+    val agentToolReadFile: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "读取文件"
+        AppLanguage.ENGLISH -> "Read file"
+        AppLanguage.ARABIC -> "قراءة ملف"
+        AppLanguage.PORTUGUESE -> "Ler arquivo"
+        AppLanguage.SPANISH -> "Leer archivo"
+        AppLanguage.FRENCH -> "Lire un fichier"
+        AppLanguage.GERMAN -> "Datei lesen"
+        AppLanguage.RUSSIAN -> "Чтение файла"
+        AppLanguage.JAPANESE -> "ファイルを読む"
+        AppLanguage.KOREAN -> "파일 읽기"
+    }
+    val agentToolWriteFile: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "写入文件"
+        AppLanguage.ENGLISH -> "Write file"
+        AppLanguage.ARABIC -> "كتابة ملف"
+        AppLanguage.PORTUGUESE -> "Gravar arquivo"
+        AppLanguage.SPANISH -> "Escribir archivo"
+        AppLanguage.FRENCH -> "Écrire un fichier"
+        AppLanguage.GERMAN -> "Datei schreiben"
+        AppLanguage.RUSSIAN -> "Запись файла"
+        AppLanguage.JAPANESE -> "ファイルを書き込む"
+        AppLanguage.KOREAN -> "파일 쓰기"
+    }
+    val agentToolEditFile: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "编辑文件"
+        AppLanguage.ENGLISH -> "Edit file"
+        AppLanguage.ARABIC -> "تحرير ملف"
+        AppLanguage.PORTUGUESE -> "Editar arquivo"
+        AppLanguage.SPANISH -> "Editar archivo"
+        AppLanguage.FRENCH -> "Modifier un fichier"
+        AppLanguage.GERMAN -> "Datei bearbeiten"
+        AppLanguage.RUSSIAN -> "Изменение файла"
+        AppLanguage.JAPANESE -> "ファイルを編集"
+        AppLanguage.KOREAN -> "파일 편집"
+    }
+    val agentToolDeleteFile: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "删除文件"
+        AppLanguage.ENGLISH -> "Delete file"
+        AppLanguage.ARABIC -> "حذف ملف"
+        AppLanguage.PORTUGUESE -> "Excluir arquivo"
+        AppLanguage.SPANISH -> "Eliminar archivo"
+        AppLanguage.FRENCH -> "Supprimer un fichier"
+        AppLanguage.GERMAN -> "Datei löschen"
+        AppLanguage.RUSSIAN -> "Удаление файла"
+        AppLanguage.JAPANESE -> "ファイルを削除"
+        AppLanguage.KOREAN -> "파일 삭제"
+    }
+    val agentToolFindFiles: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "查找文件"
+        AppLanguage.ENGLISH -> "Find files"
+        AppLanguage.ARABIC -> "العثور على ملفات"
+        AppLanguage.PORTUGUESE -> "Encontrar arquivos"
+        AppLanguage.SPANISH -> "Buscar archivos"
+        AppLanguage.FRENCH -> "Rechercher des fichiers"
+        AppLanguage.GERMAN -> "Dateien finden"
+        AppLanguage.RUSSIAN -> "Поиск файлов"
+        AppLanguage.JAPANESE -> "ファイルを探す"
+        AppLanguage.KOREAN -> "파일 찾기"
+    }
+    val agentToolSearchContent: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "搜索内容"
+        AppLanguage.ENGLISH -> "Search contents"
+        AppLanguage.ARABIC -> "البحث في المحتوى"
+        AppLanguage.PORTUGUESE -> "Pesquisar conteúdo"
+        AppLanguage.SPANISH -> "Buscar contenido"
+        AppLanguage.FRENCH -> "Rechercher dans le contenu"
+        AppLanguage.GERMAN -> "Inhalte durchsuchen"
+        AppLanguage.RUSSIAN -> "Поиск по содержимому"
+        AppLanguage.JAPANESE -> "内容を検索"
+        AppLanguage.KOREAN -> "내용 검색"
+    }
+    val agentToolListFiles: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "列出文件"
+        AppLanguage.ENGLISH -> "List files"
+        AppLanguage.ARABIC -> "عرض قائمة الملفات"
+        AppLanguage.PORTUGUESE -> "Listar arquivos"
+        AppLanguage.SPANISH -> "Listar archivos"
+        AppLanguage.FRENCH -> "Lister les fichiers"
+        AppLanguage.GERMAN -> "Dateien auflisten"
+        AppLanguage.RUSSIAN -> "Список файлов"
+        AppLanguage.JAPANESE -> "ファイルを一覧表示"
+        AppLanguage.KOREAN -> "파일 목록 보기"
+    }
+    val agentToolSubmitPlan: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "提交计划审阅"
+        AppLanguage.ENGLISH -> "Submit plan for review"
+        AppLanguage.ARABIC -> "إرسال الخطة للمراجعة"
+        AppLanguage.PORTUGUESE -> "Enviar plano para revisão"
+        AppLanguage.SPANISH -> "Enviar plan a revisión"
+        AppLanguage.FRENCH -> "Soumettre le plan à la validation"
+        AppLanguage.GERMAN -> "Plan zur Prüfung einreichen"
+        AppLanguage.RUSSIAN -> "Отправка плана на проверку"
+        AppLanguage.JAPANESE -> "計画をレビューに提出"
+        AppLanguage.KOREAN -> "계획 검토 요청"
+    }
     val agentToolArgsLabel: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "参数"
         AppLanguage.ENGLISH -> "Arguments"
@@ -5929,7 +6253,7 @@ object StringsB {
         AppLanguage.KOREAN -> "Plan 파일이 비어 있습니다 — 종료 전에 계획을 작성하세요"
     }
     val agentPlanAwaitingReview: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Plan 已提交，等待审批"
+        AppLanguage.CHINESE -> "计划已提交，等待审阅"
         AppLanguage.ENGLISH -> "Plan submitted for review"
         AppLanguage.ARABIC -> "تم تقديم الخطة للمراجعة"
         AppLanguage.PORTUGUESE -> "Plano enviado para revisão"
@@ -5951,6 +6275,18 @@ object StringsB {
         AppLanguage.RUSSIAN -> "Одобрить"
         AppLanguage.JAPANESE -> "承認"
         AppLanguage.KOREAN -> "승인"
+    }
+    val agentPlanApprovedMessage: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "计划已批准，请开始实现。"
+        AppLanguage.ENGLISH -> "Plan approved. Proceed with implementation."
+        AppLanguage.ARABIC -> "تمت الموافقة على الخطة. ابدأ التنفيذ."
+        AppLanguage.PORTUGUESE -> "Plano aprovado. Inicie a implementação."
+        AppLanguage.SPANISH -> "Plan aprobado. Empieza la implementación."
+        AppLanguage.FRENCH -> "Plan approuvé. Commencez la mise en œuvre."
+        AppLanguage.GERMAN -> "Der Plan ist genehmigt. Beginne mit der Umsetzung."
+        AppLanguage.RUSSIAN -> "План одобрен. Приступай к реализации."
+        AppLanguage.JAPANESE -> "計画を承認しました。実装を開始してください。"
+        AppLanguage.KOREAN -> "계획을 승인했습니다. 구현을 시작해 주세요."
     }
     val agentPlanRequestRevisions: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "需要修改"

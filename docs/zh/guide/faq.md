@@ -69,6 +69,18 @@ Android 7.0(API 24)或更高。
 
 在[文件管理](/zh/guide/more-features/file-manager)中 —— APK 构建、AAB 导出、应用克隆和构建日志。
 
+### 已经导出的应用怎么用上下载修复？
+
+把 WebToApp 更新到 2.9.5 或更高版本，重新构建原项目，再用相同的包名和签名密钥覆盖安装。导出的 APK 内置处理网页下载的运行时。较大的 HTTPS 文件在服务器支持字节范围请求且文件版本可校验时，可以使用多条连接下载。
+
+### 已导出的 APK 如何用上 2.9.7 的启动和恢复改进？
+
+将构建器更新到 2.9.7 或更高版本，重新构建原项目，再用相同包名和签名密钥覆盖安装。如果旧 APK 的版本号更高，请提高新导出 APK 的 `versionCode`。网页和多站点项目还可以选择导入[公开原生首屏](/zh/guide/app-actions/edit-common-config/apk-export#公开原生首屏)。
+
+### 如何预览由自己的 CA 签发证书的私有 HTTPS 站点？
+
+使用 WebToApp 2.9.8 或更高版本，在 Android 中安装 CA，并在项目的 APK 导出设置中开启「信任用户安装 CA」。用系统 WebView 打开项目时即可沿用原来的 HTTPS 地址。其他项目仍使用各自的信任设置，站点证书也必须在有效期内并与主机名匹配。[网络信任设置](/zh/guide/app-actions/edit-common-config/apk-export#网络信任)
+
 ## 运行时
 
 ### 为什么我的 Node/PHP/Python/Go 应用首次使用要下载东西?

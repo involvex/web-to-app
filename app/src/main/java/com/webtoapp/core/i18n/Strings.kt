@@ -321,6 +321,9 @@ object Strings {
     val labelUrl: String get() = StringsA.labelUrl
     val labelIcon: String get() = StringsA.labelIcon
     val iconBackground: String get() = StringsA.iconBackground
+    val appIconStyle: String get() = StringsA.appIconStyle
+    val adaptiveAppIcon: String get() = StringsA.adaptiveAppIcon
+    val preserveAppIcon: String get() = StringsA.preserveAppIcon
     val iconBackgroundDesc: String get() = StringsA.iconBackgroundDesc
     val labelBasicInfo: String get() = StringsA.labelBasicInfo
     val labelAdvancedConfig: String get() = StringsA.labelAdvancedConfig
@@ -1205,6 +1208,8 @@ object Strings {
     val fullscreenVideoSetting: String get() = StringsB.fullscreenVideoSetting
     val externalLinksSetting: String get() = StringsB.externalLinksSetting
     val externalLinksSettingHint: String get() = StringsB.externalLinksSettingHint
+    val openTappedLinksInBrowser: String get() = StringsB.openTappedLinksInBrowser
+    val openTappedLinksInBrowserHint: String get() = StringsB.openTappedLinksInBrowserHint
     val crossOriginIsolationSetting: String get() = StringsB.crossOriginIsolationSetting
     val crossOriginIsolationSettingHint: String get() = StringsB.crossOriginIsolationSettingHint
     val viewportModeTitle: String get() = StringsB.viewportModeTitle
@@ -1482,6 +1487,16 @@ object Strings {
     val agentContextEmpty: String get() = StringsB.agentContextEmpty
     val agentContextPickerDone: String get() = StringsB.agentContextPickerDone
     val agentContextAllCategories: String get() = StringsB.agentContextAllCategories
+    val agentSkillsLabel: String get() = StringsB.agentSkillsLabel
+    val agentSkillImport: String get() = StringsB.agentSkillImport
+    val agentSkillsEmpty: String get() = StringsB.agentSkillsEmpty
+    val agentSkillImportFailed: String get() = StringsB.agentSkillImportFailed
+    val agentSkillBudgetExceeded: String get() = StringsB.agentSkillBudgetExceeded
+    val agentToolsTitle: String get() = StringsB.agentToolsTitle
+    val agentToolReadOnly: String get() = StringsB.agentToolReadOnly
+    val agentToolPermissionChecked: String get() = StringsB.agentToolPermissionChecked
+    val agentContextReferencesHint: String get() = StringsB.agentContextReferencesHint
+    val agentSkillRemoveConfirm: String get() = StringsB.agentSkillRemoveConfirm
     val agentSaveAsApp: String get() = StringsB.agentSaveAsApp
     val agentSaveAsAppTitle: String get() = StringsB.agentSaveAsAppTitle
     val agentSaveAsAppDescription: String get() = StringsB.agentSaveAsAppDescription
@@ -1529,6 +1544,7 @@ object Strings {
     val agentAppChangesOpen: String get() = StringsB.agentAppChangesOpen
     val agentAppChangesFields: String get() = StringsB.agentAppChangesFields
     val agentPlanModeBadge: String get() = StringsB.agentPlanModeBadge
+    val agentPlanReview: String get() = StringsB.agentPlanReview
     val agentPlanModeNoPath: String get() = StringsB.agentPlanModeNoPath
     val agentPlanModeExitTooltip: String get() = StringsB.agentPlanModeExitTooltip
     val agentOpenDrawer: String get() = StringsB.agentOpenDrawer
@@ -1538,6 +1554,10 @@ object Strings {
     val agentHomeRecentSeeAll: String get() = StringsB.agentHomeRecentSeeAll
     val agentHomeUntitledSession: String get() = StringsB.agentHomeUntitledSession
     val agentHomeStartersTitle: String get() = StringsB.agentHomeStartersTitle
+    val agentStarterTodoLabel: String get() = StringsB.agentStarterTodoLabel
+    val agentStarterPortfolioLabel: String get() = StringsB.agentStarterPortfolioLabel
+    val agentStarterHtmlLabel: String get() = StringsB.agentStarterHtmlLabel
+    val agentStarterLandingLabel: String get() = StringsB.agentStarterLandingLabel
     val agentStarterPrompt1: String get() = StringsB.agentStarterPrompt1
     val agentStarterPrompt2: String get() = StringsB.agentStarterPrompt2
     val agentStarterPrompt3: String get() = StringsB.agentStarterPrompt3
@@ -1582,6 +1602,15 @@ object Strings {
     val agentNewSessionAlreadyEmpty: String get() = StringsB.agentNewSessionAlreadyEmpty
     val agentPreviewOpen: String get() = StringsB.agentPreviewOpen
     val agentPreviewClose: String get() = StringsB.agentPreviewClose
+    val agentToolCallCount: String get() = StringsB.agentToolCallCount
+    val agentToolReadFile: String get() = StringsB.agentToolReadFile
+    val agentToolWriteFile: String get() = StringsB.agentToolWriteFile
+    val agentToolEditFile: String get() = StringsB.agentToolEditFile
+    val agentToolDeleteFile: String get() = StringsB.agentToolDeleteFile
+    val agentToolFindFiles: String get() = StringsB.agentToolFindFiles
+    val agentToolSearchContent: String get() = StringsB.agentToolSearchContent
+    val agentToolListFiles: String get() = StringsB.agentToolListFiles
+    val agentToolSubmitPlan: String get() = StringsB.agentToolSubmitPlan
     val agentToolArgsLabel: String get() = StringsB.agentToolArgsLabel
     val agentToolResultLabel: String get() = StringsB.agentToolResultLabel
 
@@ -1606,6 +1635,7 @@ object Strings {
     val agentPlanEmpty: String get() = StringsB.agentPlanEmpty
     val agentPlanAwaitingReview: String get() = StringsB.agentPlanAwaitingReview
     val agentPlanApprove: String get() = StringsB.agentPlanApprove
+    val agentPlanApprovedMessage: String get() = StringsB.agentPlanApprovedMessage
     val agentPlanRequestRevisions: String get() = StringsB.agentPlanRequestRevisions
     val agentCompacting: String get() = StringsB.agentCompacting
     val agentCompactedManual: String get() = StringsB.agentCompactedManual
@@ -1822,7 +1852,6 @@ object Strings {
     val saveNetworkPresetHint: String get() = StringsC.saveNetworkPresetHint
     val sha256Prefix: String get() = StringsC.sha256Prefix
     val applySavedNetworkPreset: String get() = StringsC.applySavedNetworkPreset
-    val networkTrustTemplateLimitHint: String get() = StringsC.networkTrustTemplateLimitHint
     val saveNetworkPresetTitle: String get() = StringsC.saveNetworkPresetTitle
     val presetName: String get() = StringsC.presetName
     val invalidCertificate: String get() = StringsC.invalidCertificate
@@ -1836,8 +1865,6 @@ object Strings {
     val preflightOverlayPermissionMessage: String get() = StringsC.preflightOverlayPermissionMessage
     val preflightNoCaAnchorTitle: String get() = StringsC.preflightNoCaAnchorTitle
     val preflightNoCaAnchorMessage: String get() = StringsC.preflightNoCaAnchorMessage
-    val preflightTemplateCaLimitTitle: String get() = StringsC.preflightTemplateCaLimitTitle
-    val preflightTemplateCaLimitMessage: String get() = StringsC.preflightTemplateCaLimitMessage
     val preflightCleartextTitle: String get() = StringsC.preflightCleartextTitle
     val preflightCleartextMessage: String get() = StringsC.preflightCleartextMessage
     val preflightCustomCaUnavailable: String get() = StringsC.preflightCustomCaUnavailable
@@ -2419,6 +2446,16 @@ object Strings {
     val hostsSourceRuleCount: String get() = StringsD.hostsSourceRuleCount
     val hostsActiveRulesCount: String get() = StringsD.hostsActiveRulesCount
     val hostsSourcesEnabledSummary: String get() = StringsD.hostsSourcesEnabledSummary
+    val galleryEmbeddedMedia: String get() = StringsD.galleryEmbeddedMedia
+    val galleryDeviceFolder: String get() = StringsD.galleryDeviceFolder
+    val galleryDeviceFolderHint: String get() = StringsD.galleryDeviceFolderHint
+    val galleryChooseFolder: String get() = StringsD.galleryChooseFolder
+    val galleryNewFolder: String get() = StringsD.galleryNewFolder
+    val galleryFolderName: String get() = StringsD.galleryFolderName
+    val galleryMoveToFolder: String get() = StringsD.galleryMoveToFolder
+    val galleryUnfiled: String get() = StringsD.galleryUnfiled
+    val galleryFolderUnavailable: String get() = StringsD.galleryFolderUnavailable
+    val galleryFolderEmpty: String get() = StringsD.galleryFolderEmpty
     val galleryApp: String get() = StringsD.galleryApp
     val galleryCreateTitle: String get() = StringsD.galleryCreateTitle
 
@@ -2524,6 +2561,14 @@ object Strings {
     val archArm64Desc: String get() = StringsD.archArm64Desc
     val archArm32: String get() = StringsD.archArm32
     val archArm32Desc: String get() = StringsD.archArm32Desc
+    val hostsBlockedPageTitle: String get() = StringsD.hostsBlockedPageTitle
+    val hostsBlockedPageHint: String get() = StringsD.hostsBlockedPageHint
+    val hostsUBlockQuickFixes: String get() = StringsD.hostsUBlockQuickFixes
+    val hostsUBlockQuickFixesDesc: String get() = StringsD.hostsUBlockQuickFixesDesc
+    val hostsUBlockBadware: String get() = StringsD.hostsUBlockBadware
+    val hostsUBlockBadwareDesc: String get() = StringsD.hostsUBlockBadwareDesc
+    val hostsUBlockUnbreak: String get() = StringsD.hostsUBlockUnbreak
+    val hostsUBlockUnbreakDesc: String get() = StringsD.hostsUBlockUnbreakDesc
     val hostsAdGuardDesc: String get() = StringsD.hostsAdGuardDesc
     val hostsStevenBlackDesc: String get() = StringsD.hostsStevenBlackDesc
     val hostsAdAwayDesc: String get() = StringsD.hostsAdAwayDesc
@@ -3045,6 +3090,11 @@ object Strings {
     val notifDownloadChannelDesc: String get() = StringsE.notifDownloadChannelDesc
     val notifDownloadComplete: String get() = StringsE.notifDownloadComplete
     val notifDownloadFailed: String get() = StringsE.notifDownloadFailed
+    val notifDownloadEmptyResponse: String get() = StringsE.notifDownloadEmptyResponse
+    val notifDownloadQueued: String get() = StringsE.notifDownloadQueued
+    val notifDownloadRetrying: String get() = StringsE.notifDownloadRetrying
+    val notifDownloadWaitingNetwork: String get() = StringsE.notifDownloadWaitingNetwork
+    val notifDownloadWaitingWifi: String get() = StringsE.notifDownloadWaitingWifi
     val notifDownloading: String get() = StringsE.notifDownloading
     val notifDownloadingFile: String get() = StringsE.notifDownloadingFile
     val notifDownloadingMultipleFiles: String get() = StringsE.notifDownloadingMultipleFiles
@@ -3197,9 +3247,6 @@ object Strings {
     val permissionDeniedTitle: String get() = StringsE.permissionDeniedTitle
     val permissionDeniedMessage: String get() = StringsE.permissionDeniedMessage
     val emptyStateHint: String get() = StringsE.emptyStateHint
-    val emptyStateSampleApp: String get() = StringsE.emptyStateSampleApp
-    val sampleAppName: String get() = StringsE.sampleAppName
-    val sampleAppCreated: String get() = StringsE.sampleAppCreated
     val onboardingSkip: String get() = StringsE.onboardingSkip
     val onboardingNext: String get() = StringsE.onboardingNext
     val onboardingStart: String get() = StringsE.onboardingStart
@@ -3356,6 +3403,8 @@ object Strings {
     val advancedConfig: String get() = StringsE.advancedConfig
     val animationPositionInfo: String get() = StringsE.animationPositionInfo
     val apkBuildFailed: String get() = StringsE.apkBuildFailed
+    val publicBuildReport: String get() = StringsE.publicBuildReport
+    val copyPublicBuildReport: String get() = StringsE.copyPublicBuildReport
     val apkShareFailed: String get() = StringsE.apkShareFailed
     val attachContext: String get() = StringsE.attachContext
     val btnCopy: String get() = StringsE.btnCopy
@@ -3635,6 +3684,8 @@ object Strings {
     val imageRepairDesc: String get() = StringsE.imageRepairDesc
     val scrollMemoryTitle: String get() = StringsE.scrollMemoryTitle
     val scrollMemoryDesc: String get() = StringsE.scrollMemoryDesc
+    val resumeLastPageOnLaunchTitle: String get() = StringsE.resumeLastPageOnLaunchTitle
+    val resumeLastPageOnLaunchDesc: String get() = StringsE.resumeLastPageOnLaunchDesc
     val backStatePreservationTitle: String get() = StringsE.backStatePreservationTitle
     val backStatePreservationDesc: String get() = StringsE.backStatePreservationDesc
     val followSystemDarkModeTitle: String get() = StringsE.followSystemDarkModeTitle
@@ -3991,6 +4042,8 @@ object Strings {
     val appModifierCloneNeedsOriginalIcon: String get() = StringsE.appModifierCloneNeedsOriginalIcon
     val appModifierCloneNoEnhancements: String get() = StringsE.appModifierCloneNoEnhancements
     val appModifierCloneEncryptedUnsupported: String get() = StringsE.appModifierCloneEncryptedUnsupported
+    val appModifierSplitApkUnsupported: String get() = StringsE.appModifierSplitApkUnsupported
+    val appModifierInstallerUnavailable: String get() = StringsE.appModifierInstallerUnavailable
     val appModifierPackageInUse: String get() = StringsE.appModifierPackageInUse
     val appModifierShortcutHint: String get() = StringsE.appModifierShortcutHint
     val appModifierWorking: String get() = StringsE.appModifierWorking
@@ -4041,6 +4094,8 @@ object Strings {
     val depStorageEmpty: String get() = StringsE.depStorageEmpty
     fun depReadyOfTotal(ready: Int, total: Int): String = StringsE.depReadyOfTotal(ready, total)
     fun depConfirmClearCache(name: String): String = StringsE.depConfirmClearCache(name)
+    val androidTvMode: String get() = StringsE.androidTvMode
+    val androidTvCompatibilityHint: String get() = StringsE.androidTvCompatibilityHint
     val forceFullRebuild: String get() = StringsE.forceFullRebuild
     val forceFullRebuildDesc: String get() = StringsE.forceFullRebuildDesc
     val clearIncrementalCache: String get() = StringsE.clearIncrementalCache
@@ -4179,6 +4234,23 @@ object Strings {
     fun buildServiceRunning(appName: String): String = StringsE.buildServiceRunning(appName)
     val openWithTitle: String get() = StringsE.openWithTitle
     val openWithHint: String get() = StringsE.openWithHint
+    val galleryContinueWatching: String get() = StringsE.galleryContinueWatching
+    val galleryResumeUnavailable: String get() = StringsE.galleryResumeUnavailable
+    val offlinePackPreviewTitle: String get() = StringsE.offlinePackPreviewTitle
+    val offlinePackMissingResources: String get() = StringsE.offlinePackMissingResources
+    val offlinePackNoMissingResources: String get() = StringsE.offlinePackNoMissingResources
+    val signingBackupTitle: String get() = StringsE.signingBackupTitle
+    val signingBackupUnlock: String get() = StringsE.signingBackupUnlock
+    val signingBackupPassword: String get() = StringsE.signingBackupPassword
+    val signingBackupConfirmPassword: String get() = StringsE.signingBackupConfirmPassword
+    val signingBackupPasswordHint: String get() = StringsE.signingBackupPasswordHint
+    val signingBackupExport: String get() = StringsE.signingBackupExport
+    val signingBackupWithoutKeys: String get() = StringsE.signingBackupWithoutKeys
+    val signingBackupNoKeys: String get() = StringsE.signingBackupNoKeys
+    val signingBackupMissingKey: String get() = StringsE.signingBackupMissingKey
+    val signingBackupConflict: String get() = StringsE.signingBackupConflict
+    val signingBackupUnreadable: String get() = StringsE.signingBackupUnreadable
+    val signingBackupInvalid: String get() = StringsE.signingBackupInvalid
     val perAppSigningTitle: String get() = StringsE.perAppSigningTitle
     val perAppSigningHint: String get() = StringsE.perAppSigningHint
 
@@ -4250,19 +4322,17 @@ object Strings {
 }
 
 @Composable
-fun InitializeLanguage() {
+fun InitializeLanguage(): Boolean? {
     val context = LocalContext.current
     val languageManager = remember { LanguageManager.getInstance(context) }
-    val language by languageManager.currentLanguageFlow.collectAsState(initial = AppLanguage.CHINESE)
+    var hasSelectedLanguage by remember { mutableStateOf<Boolean?>(null) }
 
-    LaunchedEffect(language) {
-        Strings.attachContext(context, language)
-        Strings.setLanguage(language)
-
-        try {
-        } catch (e: Exception) {
-
+    LaunchedEffect(languageManager, context) {
+        languageManager.selectedLanguageFlow.collect { language ->
+            language?.let { HostLanguage.apply(context, it) }
+            hasSelectedLanguage = language != null
         }
     }
 
+    return hasSelectedLanguage
 }

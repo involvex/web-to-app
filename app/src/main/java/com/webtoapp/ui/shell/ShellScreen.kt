@@ -16,22 +16,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.webtoapp.WebToAppApplication
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.core.webview.LongPressHandler
 import com.webtoapp.data.model.Announcement
+import com.webtoapp.data.model.hasAnyToolbarItem
+import com.webtoapp.data.model.isBrowserToolbarVisible
 import com.webtoapp.ui.components.RemainingDaysNoticeDialog
+import com.webtoapp.ui.components.StatusBarOverlay
+import com.webtoapp.ui.shared.StatusBarAppearance
+import com.webtoapp.ui.shared.WindowHelper
+import com.webtoapp.ui.shared.resolveStatusBarAppearance
 import com.webtoapp.util.TvUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Model-level Announcement built from the shell payload for gating decisions. Rendering uses
- * ShellAnnouncementDialog's own construction (template/custom-icon mapping); this one carries
- * the trigger and version fields the show/hide gate must honor.
- */
 private const val CONSOLE_LOG_CAP = 500
 
 internal fun buildShellAnnouncement(config: ShellConfig): Announcement = Announcement(
@@ -56,36 +58,22 @@ fun ShellScreen(
     onStatusBarAutoColorChanged: (String?) -> Unit = {},
     onPageBottomColorChanged: (String?) -> Unit = {},
     onPageScroll: ((Int) -> Unit)? = null,
-    onTopTabColor: (String?) -> Unit = {},
+    onStatusBarAppearanceChanged: (StatusBarAppearance) -> Unit,
     onFileChooser: (ValueCallback<Array<Uri>>?, WebChromeClient.FileChooserParams?) -> Boolean,
     onShowCustomView: (View, WebChromeClient.CustomViewCallback?) -> Unit,
     onHideCustomView: () -> Unit,
-    onFullscreenModeChanged: (Boolean) -> Unit,
-
-    statusBarBackgroundType: String = "COLOR",
-    statusBarBackgroundColor: String? = null,
-    statusBarBackgroundImage: String? = null,
-    statusBarBackgroundAlpha: Float = 1.0f,
-    statusBarHeightDp: Int = -1,
-
-    statusBarBackgroundTypeDark: String = "COLOR",
-    statusBarBackgroundColorDark: String? = null,
-    statusBarBackgroundImageDark: String? = null,
-    statusBarBackgroundAlphaDark: Float = 1.0f
+    onFullscreenModeChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activity = context as android.app.Activity
-    val activation = WebToAppApplication.activation
-    val announcement = WebToAppApplication.announcement
-    val adBlocker = WebToAppApplication.adBlock
+    val activation by remember { lazy { WebToAppApplication.activation } }
+    val announcement by remember { lazy { WebToAppApplication.announcement } }
     val siteAdBlockActive = config.multiWebConfig?.sitesUseOwnConfig == true &&
         config.multiWebConfig?.sites?.any { it.enabled && it.siteShellConfig?.adBlockEnabled == true } == true
     val effectiveAdBlockEnabled = config.adBlockEnabled || siteAdBlockActive
-    // Arm before the browser view is composed. LaunchedEffect runs after that
-    // view, so a hold started inside the effect would miss the first load.
-    remember {
-        if (effectiveAdBlockEnabled) adBlocker.holdRuleInstall()
+    val adBlocker = remember(effectiveAdBlockEnabled) {
+        if (effectiveAdBlockEnabled) WebToAppApplication.adBlock.also { it.holdRuleInstall() } else null
     }
 
     val appType = config.appType.trim().uppercase()
@@ -105,7 +93,6 @@ fun ShellScreen(
     var remainingDaysIncludeSplash by remember { mutableStateOf(false) }
     var remainingDaysFromLaunch by remember { mutableStateOf(true) }
 
-    // Console / terminal panel state
     var showConsole by remember { mutableStateOf(false) }
     var consoleMessages by remember { mutableStateOf<List<ConsoleLogEntry>>(emptyList()) }
 
@@ -115,17 +102,13 @@ fun ShellScreen(
 
     var isActivationChecked by remember { mutableStateOf(!config.activationEnabled) }
 
-    // Target URL delivered by the remote activation server (dynamic URL mode). Takes precedence
-    // over the packaged targetUrl so the URL need not be hardcoded in the APK.
     var dynamicUrl by remember { mutableStateOf<String?>(null) }
 
     var webViewRecreationKey by remember { mutableIntStateOf(0) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
-    // #1033: set when memory pressure tore the WebView down while backgrounded;
-    // the next ON_RESUME recreates it instead of probing a dead view.
-    var memoryTeardownPending by remember { mutableStateOf(false) }
+    var webViewRecreationPending by remember { mutableStateOf(false) }
 
     val splashMediaExists = remember {
         if (config.splashEnabled) {
@@ -151,9 +134,6 @@ fun ShellScreen(
         } else false
     }
 
-    // Splash starts only once activation has resolved (preview parity): an activation-gated
-    // app must not play its splash behind the activation gate. Apps without an activation
-    // requirement keep the old immediate start.
     var showSplash by remember { mutableStateOf(config.splashEnabled && splashMediaExists && !config.activationEnabled) }
     var splashCountdown by remember { mutableIntStateOf(if (showSplash) config.splashDuration else 0) }
     var originalOrientation by remember { mutableIntStateOf(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) }
@@ -170,6 +150,7 @@ fun ShellScreen(
         mutableStateOf<com.webtoapp.core.engine.BrowserSurface?>(null)
     }
     var statusBarAutoColor by remember { mutableStateOf<String?>(null) }
+    var topTabColor by remember { mutableStateOf<String?>(null) }
     var pageBottomAutoColor by remember { mutableStateOf<String?>(null) }
     var statusBarColorTracker by remember { mutableStateOf<com.webtoapp.core.webview.StatusBarPageColorTracker?>(null) }
 
@@ -206,22 +187,21 @@ fun ShellScreen(
 
     LaunchedEffect(Unit) {
 
-        if (effectiveAdBlockEnabled) {
+        if (adBlocker != null) {
             try {
-                adBlocker.installCompiledRules {
-                    val bundled = try {
-                        context.assets.open("wta_adblock_compiled.txt").bufferedReader().use { reader ->
-                            reader.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-                        }
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
+                adBlocker.installCompiledRules { addRule ->
                     val siteRules = if (config.multiWebConfig?.sitesUseOwnConfig == true) {
                         config.multiWebConfig.sites
                             .filter { it.enabled && it.siteShellConfig?.adBlockEnabled == true }
                             .flatMap { it.siteShellConfig?.adBlockRules.orEmpty() }
                     } else emptyList()
-                    (config.adBlockRules + siteRules).distinct() + bundled
+                    (config.adBlockRules + siteRules).distinct().forEach(addRule)
+                    val bundled = try {
+                        context.assets.open("wta_adblock_compiled.txt")
+                    } catch (_: java.io.FileNotFoundException) {
+                        null
+                    }
+                    bundled?.bufferedReader()?.useLines { rules -> rules.forEach(addRule) }
                 }
             } catch (e: Exception) {
                 AppLogger.e("ShellScreen", "Failed to install ad-block rules", e)
@@ -232,11 +212,6 @@ fun ShellScreen(
 
         if (config.activationEnabled) {
 
-            // One gate for both modes: remote re-verifies the remembered code
-            // (always when "every launch" is on, otherwise only when the cached
-            // result can't carry this launch); local codes re-check the remembered
-            // card against the configured list under "every launch", or just the
-            // persisted grant otherwise. The dialog only shows when this fails.
             val activated = if (config.activationRemoteEnabled) {
                 activation.resolveRemoteStartup(
                     -1L,
@@ -279,8 +254,6 @@ fun ShellScreen(
         }
 
         if (remainingDaysNotice == null) {
-            // Trigger-aware gate: honors triggerOnLaunch=false, version-pinned showOnce, and the
-            // no-network / interval modes driven by the effects below.
             openShellAnnouncement(fromLaunch = true)
         }
 
@@ -339,35 +312,29 @@ fun ShellScreen(
 
     }
 
-    // Announcement no-network trigger: monitor connectivity while the shell is up (preview parity
-    // with WebViewActivity's monitoring for triggerOnNoNetwork announcements).
-    DisposableEffect(Unit) {
-        if (config.announcementEnabled && config.announcementTriggerOnNoNetwork) {
+    if (config.announcementEnabled && config.announcementTriggerOnNoNetwork) {
+        DisposableEffect(announcement) {
             announcement.startNetworkMonitoring()
+            onDispose { announcement.stopNetworkMonitoring() }
         }
-        onDispose { announcement.stopNetworkMonitoring() }
-    }
 
-    val networkAvailable by announcement.isNetworkAvailable.collectAsStateWithLifecycle()
-    var lastNetworkState by remember { mutableStateOf(true) }
-
-    LaunchedEffect(networkAvailable, isActivated) {
-        if (lastNetworkState && !networkAvailable && isActivated &&
-            config.announcementEnabled && config.announcementTriggerOnNoNetwork
-        ) {
-            val shouldShow = announcement.shouldShowAnnouncementForTrigger(
-                -1L,
-                buildShellAnnouncement(config),
-                isNoNetwork = true
-            )
-            if (shouldShow && !showAnnouncementDialog) {
-                showAnnouncementDialog = true
+        val networkAvailable by announcement.isNetworkAvailable.collectAsStateWithLifecycle()
+        var lastNetworkState by remember { mutableStateOf(true) }
+        LaunchedEffect(networkAvailable, isActivated) {
+            if (lastNetworkState && !networkAvailable && isActivated) {
+                val shouldShow = announcement.shouldShowAnnouncementForTrigger(
+                    -1L,
+                    buildShellAnnouncement(config),
+                    isNoNetwork = true
+                )
+                if (shouldShow && !showAnnouncementDialog) {
+                    showAnnouncementDialog = true
+                }
             }
+            lastNetworkState = networkAvailable
         }
-        lastNetworkState = networkAvailable
     }
 
-    // Announcement interval trigger: re-show periodically while the app stays open.
     LaunchedEffect(isActivated) {
         val intervalMinutes = config.announcementTriggerIntervalMinutes
         if (!isActivated || !config.announcementEnabled || intervalMinutes <= 0) return@LaunchedEffect
@@ -391,13 +358,6 @@ fun ShellScreen(
         }
     }
 
-    fun usesPageTopStatusBarColor(): Boolean {
-        return (config.webViewConfig.statusBarBackgroundType == "COLOR" &&
-            config.webViewConfig.statusBarColorMode == com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP.name) ||
-            (config.webViewConfig.statusBarBackgroundTypeDark == "COLOR" &&
-                config.webViewConfig.statusBarColorModeDark == com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP.name)
-    }
-
     fun usesPageEdgeColor(): Boolean {
         val pageModes = setOf(
             com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP.name,
@@ -407,18 +367,6 @@ fun ShellScreen(
             config.webViewConfig.statusBarColorMode in pageModes) ||
             (config.webViewConfig.statusBarBackgroundTypeDark == "COLOR" &&
                 config.webViewConfig.statusBarColorModeDark in pageModes)
-    }
-
-    fun resolveStatusBarOverlayColor(isDark: Boolean): String? {
-        val mode = if (isDark) config.webViewConfig.statusBarColorModeDark else config.webViewConfig.statusBarColorMode
-        val configuredColor = if (isDark) statusBarBackgroundColorDark else statusBarBackgroundColor
-        return when (mode) {
-            com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP.name -> statusBarAutoColor ?: configuredColor ?: if (isDark) "#1C1B1F" else "#FFFBFE"
-            com.webtoapp.data.model.StatusBarColorMode.CUSTOM.name -> configuredColor ?: if (isDark) "#1C1B1F" else "#FFFBFE"
-            com.webtoapp.data.model.StatusBarColorMode.THEME.name -> if (isDark) "#1C1B1F" else "#FFFBFE"
-            com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT.name -> null
-            else -> configuredColor
-        }
     }
 
     LaunchedEffect(showSplash, splashCountdown) {
@@ -440,6 +388,7 @@ fun ShellScreen(
 
     val bgmState = rememberBgmPlayerState(context, config, enabled = isActivated)
 
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val webViewCallbacks = remember {
         createShellWebViewCallbacks(
             context = context,
@@ -456,8 +405,23 @@ fun ShellScreen(
             updateProgress = { loadProgress = it },
             updateError = { errorMessage = it },
             updateNavigation = { back, forward -> canGoBack = back; canGoForward = forward },
-            updateWebViewRef = { webViewRef = it },
-            notifyRecreationKeyIncrement = { webViewRecreationKey++ },
+            onWebViewRetired = { retired ->
+                val wasCurrent = webViewRef === retired || browserSurfaceRef?.webView === retired
+                if (webViewRef === retired) webViewRef = null
+                if (browserSurfaceRef?.webView === retired) browserSurfaceRef = null
+                (activity as? ShellActivity)?.clearWebViewRefs(retired)
+                if (wasCurrent) {
+                    statusBarColorTracker?.detach()
+                    statusBarColorTracker = null
+                    if (appType != "MULTI_WEB") {
+                        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            webViewRecreationKey++
+                        } else {
+                            webViewRecreationPending = true
+                        }
+                    }
+                }
+            },
             notifyLongPressMenu = { result, x, y ->
                 longPressResult = result
                 longPressTouchX = x
@@ -484,99 +448,101 @@ fun ShellScreen(
         )
     }
 
-    val webViewConfig = buildWebViewConfig(config)
+    val webViewConfig = remember(config) { buildWebViewConfig(config) }
 
-    val webViewManager = remember {
-        com.webtoapp.core.webview.WebViewManager(context, adBlocker)
+    val webViewManager = remember(context, adBlocker) {
+        lazy { com.webtoapp.core.webview.WebViewManager(context, adBlocker) }
     }
 
-    // Issue #1030 backstop: onRenderProcessGone is the primary renderer-death
-    // signal, but some OEM WebView builds never deliver it for a background kill.
-    // Probe on every resume — a dead renderer never answers evaluateJavascript —
-    // and route the discovery through the same recreation path.
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycle) {
+        var cancelProbe: (() -> Unit)? = null
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                cancelProbe?.invoke()
+                cancelProbe = null
+            }
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                // A file picker is still out. Recreating the WebView now would
-                // drop the ValueCallback and reload the start URL (#1319).
                 val skipProbe = com.webtoapp.core.webview.FileChooserLifetime.consumeResumeProbeSkip()
-                if (com.webtoapp.core.webview.FileChooserLifetime.isOpen() || skipProbe) {
+                if (webViewRecreationPending) {
+                    webViewRecreationPending = false
+                    webViewRecreationKey++
                     return@LifecycleEventObserver
                 }
-                if (memoryTeardownPending) {
-                    memoryTeardownPending = false
-                    webViewRecreationKey++
+                if (com.webtoapp.core.webview.FileChooserLifetime.isOpen() || skipProbe) {
                     return@LifecycleEventObserver
                 }
                 val wv = webViewRef
                 if (wv != null) {
-                    com.webtoapp.core.webview.RendererLivenessProbe.probe(
+                    cancelProbe = com.webtoapp.core.webview.RendererLivenessProbe.probe(
                         wv,
-                        stillCurrent = { webViewRef === wv }
+                        stillCurrent = {
+                            webViewRef === wv &&
+                                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                                !com.webtoapp.core.webview.FileChooserLifetime.isOpen()
+                        }
                     ) {
                         AppLogger.w("ShellScreen", "Renderer unresponsive after resume — recreating WebView")
-                        runCatching {
-                            wv.stopLoading()
-                            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                            wv.destroy()
-                        }
-                        webViewManager.discardWebView(wv)
-                        webViewCallbacks.onRenderProcessGone(false)
+                        webViewCallbacks.onRenderProcessGone(wv, false)
+                        webViewManager.value.destroyRetiredWebView(wv)
                     }
                 }
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        lifecycle.addObserver(observer)
+        onDispose {
+            cancelProbe?.invoke()
+            lifecycle.removeObserver(observer)
+        }
     }
 
-    // Issue #1033: TRIM_MEMORY_COMPLETE means the process is next in line for
-    // LMK — and on a WebView app the renderer IS the memory. Shed it ourselves
-    // (navigation state stashed, recreated on resume) instead of letting the
-    // system starve lower-priority processes like the Launcher.
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycle) {
         val componentCallbacks = object : android.content.ComponentCallbacks2 {
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
             override fun onLowMemory() {}
             override fun onTrimMemory(level: Int) {
-                if (!com.webtoapp.core.webview.WebViewMemoryTrimmer.onTrimMemory(level, context)) return
+                if (!com.webtoapp.core.webview.WebViewMemoryTrimmer.onTrimMemory(level)) return
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return
                 if (com.webtoapp.core.webview.FileChooserLifetime.isOpen()) {
                     AppLogger.w("ShellScreen", "WebView callback in flight — keeping the WebView through trim")
                     return
                 }
                 val wv = webViewRef ?: return
-                if (memoryTeardownPending) return
-                val bundle = android.os.Bundle()
-                runCatching { wv.saveState(bundle) }
-                if (!bundle.isEmpty) {
-                    // Tag the stashed surface like onSaveInstanceState does —
-                    // otherwise the restore site check (#1036) is bypassed and
-                    // a multi-web bundle can graft onto the wrong site's view.
-                    (activity as? ShellActivity)?.stashWebViewState(
-                        bundle,
-                        (wv as? com.webtoapp.core.webview.WtaWebView)?.siteId
-                    )
-                }
+                if (webViewRecreationPending) return
+                (activity as? ShellActivity)?.stashWebViewState(wv)
                 AppLogger.w("ShellScreen", "TRIM_MEMORY_COMPLETE — tearing down WebView, will rebuild on resume")
-                runCatching {
-                    wv.stopLoading()
-                    wv.onPause()
-                    (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                    wv.destroy()
-                }
-                webViewManager.discardWebView(wv)
                 webViewRef = null
                 browserSurfaceRef = null
-                (activity as? ShellActivity)?.clearWebViewRefs()
-                memoryTeardownPending = true
+                (activity as? ShellActivity)?.clearWebViewRefs(wv)
+                statusBarColorTracker?.detach()
+                statusBarColorTracker = null
+                webViewRecreationPending = true
+                webViewManager.value.destroyRetiredWebView(wv)
             }
         }
         context.registerComponentCallbacks(componentCallbacks)
         onDispose { context.unregisterComponentCallbacks(componentCallbacks) }
     }
 
-    val hideToolbar = config.webViewConfig.hideToolbar
+    val statusConfig = config.webViewConfig
+    val hideToolbar = statusConfig.hideToolbar
+    val isDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+    val showToolbar = isBrowserToolbarVisible(
+        statusConfig.browserToolbarEnabled,
+        hasAnyToolbarItem(
+            toolbarShowTitle = statusConfig.toolbarShowTitle,
+            toolbarShowUrl = statusConfig.toolbarShowUrl,
+            toolbarShowBack = statusConfig.toolbarShowBack,
+            toolbarShowForward = statusConfig.toolbarShowForward,
+            toolbarShowRefresh = statusConfig.toolbarShowRefresh,
+            toolbarShowConsole = statusConfig.toolbarShowConsole,
+            toolbarShowFind = statusConfig.toolbarShowFind
+        )
+    )
+
+    LaunchedEffect(isDarkTheme) {
+        statusBarColorTracker?.reset()
+        statusBarColorTracker?.scheduleSample(56L, settle = true)
+    }
 
     val swipeRefreshEnabled = config.webViewConfig.swipeRefreshEnabled
 
@@ -640,6 +606,7 @@ fun ShellScreen(
         config = config,
         appType = appType,
         hideToolbar = hideToolbar,
+        showToolbar = showToolbar,
         isLoading = isLoading,
         loadProgress = loadProgress,
         pageTitle = pageTitle,
@@ -676,9 +643,6 @@ fun ShellScreen(
         showFindBar = showFindBar,
         onToggleFindBar = { showFindBar = !showFindBar },
         onRunScript = { script ->
-            // Surface-first so the console also evaluates on the GeckoView kernel
-            // (webViewRef stays null there; Gecko cannot return the eval result, so
-            // the entry shows "=> null" but the script does run in the page).
             val surface = browserSurfaceRef
             val appendResult: (String?) -> Unit = { result ->
                 consoleMessages = (consoleMessages + ConsoleLogEntry(
@@ -695,10 +659,10 @@ fun ShellScreen(
                 webViewRef?.evaluateJavascript(script, appendResult)
             }
         },
-        statusBarHeightDp = statusBarHeightDp,
+        statusBarHeightDp = statusConfig.statusBarHeightDp,
         pageTopColor = statusBarAutoColor,
         pageBottomColor = pageBottomAutoColor,
-        onTopTabColor = onTopTabColor
+        onTopTabColor = { topTabColor = it }
     )
 
     if (showActivationDialog) {
@@ -789,60 +753,23 @@ fun ShellScreen(
         )
     }
 
-    val isDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
-    val effectiveColorMode = if (isDarkTheme) config.webViewConfig.statusBarColorModeDark else config.webViewConfig.statusBarColorMode
-    val effectiveBgType = if (isDarkTheme) statusBarBackgroundTypeDark else statusBarBackgroundType
-    val effectiveBgColor = resolveStatusBarOverlayColor(isDarkTheme)
-    val effectiveBgImage = if (isDarkTheme) statusBarBackgroundImageDark else statusBarBackgroundImage
-    val effectiveBgAlpha = if (isDarkTheme) statusBarBackgroundAlphaDark else statusBarBackgroundAlpha
-    // On the classic pre-API-30 resize path nothing draws behind the status bar and the bar
-    // itself is chrome-owned, so a Compose overlay would only paint a floating band over the
-    // web content (issue #683). Reserve space is already handled by the content padding; the
-    // window-level bar color comes from WindowHelper.
-    val classicSystemBars = com.webtoapp.ui.shared.WindowHelper.isClassicSystemBarsWindow(activity)
-    // THEME used to be painted only with window.statusBarColor. Target SDK 35 ignores
-    // that call, so the bar stayed the light window color and no longer followed dark mode.
-    val paintsStatusBand = effectiveBgType != "COLOR" ||
-        effectiveColorMode != com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT.name
-    val showOverlay = !classicSystemBars && paintsStatusBand &&
-        ((hideToolbar && config.webViewConfig.showStatusBarInFullscreen) || !hideToolbar)
-    if (showOverlay) {
-        com.webtoapp.ui.components.StatusBarOverlay(
-            show = true,
-            backgroundType = effectiveBgType,
-            backgroundColor = effectiveBgColor,
-            backgroundImagePath = effectiveBgImage,
-            alpha = effectiveBgAlpha,
-            heightDp = statusBarHeightDp,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
-
-        val view = activity.window.decorView
-        val insetsController = androidx.core.view.WindowInsetsControllerCompat(activity.window, view)
-
-        val explicitDarkIcons = if (isDarkTheme) {
-            config.webViewConfig.statusBarDarkIconsDark
-        } else {
-            config.webViewConfig.statusBarDarkIcons
-        }
-        val isLightOverlay = explicitDarkIcons ?: when (effectiveBgType) {
-            "COLOR" -> {
-                val colorHex = effectiveBgColor
-                if (colorHex.isNullOrBlank()) {
-                    !isDarkTheme
-                } else try {
-                    val color = android.graphics.Color.parseColor(colorHex)
-                    val luminance = (0.299 * android.graphics.Color.red(color) +
-                            0.587 * android.graphics.Color.green(color) +
-                            0.114 * android.graphics.Color.blue(color)) / 255.0
-                    luminance > 0.5
-                } catch (_: Exception) { !isDarkTheme }
-            }
-
-            else -> !isDarkTheme
-        }
-        insetsController.isAppearanceLightStatusBars = isLightOverlay
-        insetsController.isAppearanceLightNavigationBars = isLightOverlay
+    val appearance = resolveStatusBarAppearance(
+        mode = if (isDarkTheme) statusConfig.statusBarColorModeDark else statusConfig.statusBarColorMode,
+        customColor = if (isDarkTheme) statusConfig.statusBarColorDark else statusConfig.statusBarColor,
+        backgroundType = if (isDarkTheme) statusConfig.statusBarBackgroundTypeDark else statusConfig.statusBarBackgroundType,
+        backgroundImage = if (isDarkTheme) statusConfig.statusBarBackgroundImageDark else statusConfig.statusBarBackgroundImage,
+        backgroundAlpha = if (isDarkTheme) statusConfig.statusBarBackgroundAlphaDark else statusConfig.statusBarBackgroundAlpha,
+        darkIcons = if (isDarkTheme) statusConfig.statusBarDarkIconsDark else statusConfig.statusBarDarkIcons,
+        pageTop = statusBarAutoColor,
+        topTabColor = topTabColor,
+        themeColor = MaterialTheme.colorScheme.background.toArgb(),
+        pageBehindBar = hideToolbar && !showToolbar,
+        browserToolbarVisible = showToolbar,
+        classicWindow = WindowHelper.isClassicKeyboardResize(webViewConfig.keyboardAdjustMode)
+    )
+    SideEffect { onStatusBarAppearanceChanged(appearance) }
+    if (!hideToolbar || statusConfig.showStatusBarInFullscreen) {
+        StatusBarOverlay(appearance, statusConfig.statusBarHeightDp, Modifier.align(Alignment.TopStart))
     }
 
     }

@@ -20,10 +20,12 @@ import com.webtoapp.core.startup.LoggingStartup
 import com.webtoapp.core.startup.RuntimeWarmupStartup
 import com.webtoapp.core.startup.SecurityStartup
 import com.webtoapp.core.startup.ShellRuntimeStartup
+import com.webtoapp.core.webview.WebViewMemoryTrimmer
 import com.webtoapp.data.database.AppDatabase
 import com.webtoapp.data.repository.WebAppRepository
 import com.webtoapp.data.repository.AppCategoryRepository
 import com.webtoapp.di.appModules
+import com.webtoapp.ui.webview.PreviewTrust
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,12 +56,15 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
     val healthMonitor: com.webtoapp.core.stats.AppHealthMonitor by inject()
     val screenshotService: com.webtoapp.core.stats.WebsiteScreenshotService by inject()
 
+    private var previewTrust = PreviewTrust.HOST
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
-        // Gecko child processes (:tab*/:gpu/...) get a fresh PathClassLoader and
-        // their service onCreate loads mozglue before any of our code could run
-        // later — the native lib graft has to happen here, in every process.
-        // Gecko children additionally need the dep .so files resident up front.
+        previewTrust = PreviewTrust.inProcess(base)
+        if (previewTrust != PreviewTrust.HOST && PreviewTrust.supportsSeparateData(base)) {
+            previewTrust.initialize(base)
+        }
+        if (BuildConfig.FDROID) return
         val provisioner = com.webtoapp.core.engine.GeckoRuntimeProvisioner
         provisioner.ensureNativeLibsVisible(base)
         if (provisioner.isGeckoChildProcess()) {
@@ -82,16 +87,12 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
             return
         }
 
-        com.webtoapp.core.webview.ServiceWorkerRequestRouter.ensureInstalled()
-
         if (BuildConfig.SHELL_RUNTIME_ONLY) {
             initShellRuntime()
             AppLogger.system("Application", "onCreate completed (shell)")
             return
         }
 
-        // Before any activity. Shortcut cold starts never compose the main
-        // screen, which is the only other place that publishes Strings.lang.
         com.webtoapp.core.i18n.HostLanguage.applyBlocking(this)
 
         if (GlobalContext.getOrNull() == null) {
@@ -100,6 +101,13 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
                 androidContext(this@WebToAppApplication)
                 modules(appModules)
             }
+        }
+
+        if (previewTrust != PreviewTrust.HOST) {
+            LoggingStartup(this).initialize()
+            ShellRuntimeStartup(shellModeManager, activationManager, announcementManager, adBlocker).initialize()
+            appScope.launch(Dispatchers.Default) { SecurityStartup(this@WebToAppApplication).initialize() }
+            return
         }
 
         appStartupManager = AppStartupManager(
@@ -230,7 +238,8 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
         }
     }
 
-    override fun newImageLoader(): ImageLoader = OptimizedImageLoader.get(this)
+    override fun newImageLoader(): ImageLoader =
+        OptimizedImageLoader.get(this).also(WebViewMemoryTrimmer::onImageLoaderCreated)
 
     companion object {
         private lateinit var instance: WebToAppApplication

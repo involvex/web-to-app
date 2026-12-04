@@ -1,5 +1,6 @@
 package com.webtoapp.ui.agent
 
+import androidx.compose.ui.text.input.TextFieldValue
 import com.webtoapp.core.agent.files.ProjectFileManager
 import com.webtoapp.core.agent.permission.ChoiceRequest
 import com.webtoapp.core.agent.permission.PermissionRequest
@@ -18,11 +19,6 @@ data class AgentUiState(
     val streamingText: String = "",
     val streamingThinkingSegments: List<ThinkingSegment> = emptyList(),
 
-    /**
-     * Message id of the assistant draft the service is currently writing, if any.
-     * The UI hides this message from the history list while streaming (to avoid it
-     * showing twice: once as a saved bubble and once in the live StreamingBubble).
-     */
     val streamingDraftMessageId: String? = null,
 
     val pendingToolCalls: List<RecordedToolCall> = emptyList(),
@@ -41,9 +37,8 @@ data class AgentUiState(
 
     val todos: List<TodoManager.Item> = emptyList(),
 
-    val composerText: String = "",
+    val composerValue: TextFieldValue = TextFieldValue(),
     val slashOpen: Boolean = false,
-    val slashCommands: List<SlashCommand> = emptyList(),
 
     val pendingAttachments: List<UserAttachment> = emptyList(),
 
@@ -51,8 +46,7 @@ data class AgentUiState(
     val modelProviderGroups: List<ProviderGroup> = emptyList(),
     val selectedProviderKeyId: String? = null,
     val currentModelLabel: String = "",
-    /** No usable text model is configured — the model chip highlights this. */
-    val modelMissing: Boolean = false,
+    val modelMissing: Boolean = true,
 
     val mentionPickerOpen: Boolean = false,
 
@@ -99,18 +93,30 @@ data class AgentUiState(
     val compacting: Boolean = false,
 
     val contextPickerOpen: Boolean = false,
-    val contextAppIds: List<Long> = emptyList(),
-    val contextModuleIds: List<String> = emptyList(),
     val availableContextApps: List<ContextAppItem> = emptyList(),
     val availableContextModules: List<ContextModuleItem> = emptyList(),
-    val availableCategories: List<ContextCategoryItem> = emptyList()
+    val availableCategories: List<ContextCategoryItem> = emptyList(),
+    val availableSkills: List<ContextSkillItem> = emptyList(),
+    val contextLoading: Boolean = false,
+    val importingSkill: Boolean = false
 ) {
     enum class Phase { Idle, Connecting, Streaming, AwaitingTool, AwaitingUser, Error }
     enum class DrawerTab { Sessions, Files }
 
-    val canSend: Boolean get() = phase == Phase.Idle
+    val composerText: String get() = composerValue.text
+    val canSend: Boolean get() = phase == Phase.Idle && !compacting
+    val canChangePlanMode: Boolean get() = canSend && currentSession != null && pendingPlanReview == null
     val isWorking: Boolean get() = phase != Phase.Idle && phase != Phase.Error
+    val contextAppIds: List<Long> get() = currentSession?.config?.contextAppIdsSafe.orEmpty()
+    val contextModuleIds: List<String> get() = currentSession?.config?.contextModuleIdsSafe.orEmpty()
+    val contextSkillIds: List<String> get() = currentSession?.config?.skillIdsSafe.orEmpty()
+    val selectedContextCount: Int
+        get() = contextAppIds.size + contextModuleIds.size + availableSkills.count { it.id in contextSkillIds }
 }
+
+data class ContextSkillItem(val id: String, val name: String, val description: String, val bytes: Int)
+
+data class AgentToolItem(val name: String, val description: String, val readOnly: Boolean)
 
 data class ContextAppItem(
     val id: Long,
@@ -119,13 +125,6 @@ data class ContextAppItem(
     val categoryId: Long? = null
 )
 
-/**
- * One turn's worth of streaming reasoning. [frozenDurationMs] is null while the
- * reasoning for this turn is still arriving (live); once the turn's thinking stream
- * ends it is frozen so the UI renders a static, collapsed block and the next turn
- * can open its own live block. [id] matches the inline marker in the streamed text
- * so the timeline can interleave this block with prose/tools.
- */
 data class ThinkingSegment(
     val id: String,
     val content: String,
@@ -159,11 +158,6 @@ data class PendingChange(
     enum class Kind { Write, Edit, Delete }
 }
 
-/**
- * An app created or updated by an agent tool this turn, pending review. Mirrors
- * [PendingChange] for the app-changes review card: shown below the conversation
- * after the turn ends, with what changed and a jump to the app's editor.
- */
 data class PendingAppChange(
     val appId: Long,
     val appName: String,
@@ -173,21 +167,13 @@ data class PendingAppChange(
     val changedAt: Long
 )
 
-data class SlashCommand(
-    val id: String,
-    val command: String,
-    val description: String,
-    val icon: String,
-    val iconColor: String = "9CA3AF"
-)
-
-internal val DEFAULT_SLASH_COMMANDS = listOf(
-    SlashCommand("model", "/model", "Switch the model for this session", "smart_toy", "3B82F6"),
-    SlashCommand("plan", "/plan", "Enter plan mode (read-only research)", "fact_check", "F97316"),
-    SlashCommand("exit-plan", "/exit-plan", "Exit plan mode and submit the plan", "logout", "F97316"),
-    SlashCommand("compact", "/compact", "Compress conversation context", "compress", "F59E0B"),
-    SlashCommand("clear", "/clear", "Start a new empty session", "auto_delete", "EF4444"),
-)
+enum class SlashCommand(val command: String) {
+    Model("/model"),
+    Plan("/plan"),
+    ReviewPlan("/exit-plan"),
+    Compact("/compact"),
+    NewSession("/clear")
+}
 
 data class ModelChoice(
 

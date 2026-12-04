@@ -352,6 +352,23 @@ class AxmlRebuilder {
         return -1
     }
 
+    private fun removeTvLauncherDeclarations(parsed: ParsedAxml) {
+        val name = parsed.resourceMap?.indexOf(ATTR_NAME) ?: return
+        for (i in parsed.chunks.indices.reversed()) {
+            val chunk = parsed.chunks[i]
+            if (chunk.type != CHUNK_START_ELEMENT) continue
+            val remove = when (readElementName(parsed, chunk)) {
+                "activity-alias" -> readStringAttribute(parsed, chunk, name) == "com.webtoapp.ui.shell.TvLauncher"
+                "uses-feature" -> when (readStringAttribute(parsed, chunk, name)) {
+                    "android.hardware.touchscreen", "android.software.leanback" -> true
+                    else -> false
+                }
+                else -> false
+            }
+            if (remove) parsed.chunks.subList(i, findMatchingEndElementIndex(parsed, i) + 1).clear()
+        }
+    }
+
     private fun pruneRuntimeComponents(parsed: ParsedAxml, requiredComponents: Set<String>) {
         val resourceMap = parsed.resourceMap ?: return
         val nameAttrIndex = resourceMap.indexOf(ATTR_NAME)
@@ -1767,14 +1784,8 @@ class AxmlRebuilder {
          * sheet. The mime/extension sets are `ShareReceiveContract.OPEN_WITH_*` constants.
          */
         openWithEnabled: Boolean = false,
-        /**
-         * `WebViewConfig.pictureInPictureEnabled` — flips `android:supportsPictureInPicture`
-         * on `ShellActivity` from the template's `false` to `true`. The attribute must
-         * already exist in the template manifest: Android rejects the PiP entry path
-         * (`enterPictureInPictureMode`) for an activity that does not declare it, so the
-         * runtime gate alone is not enough.
-         */
-        pictureInPictureEnabled: Boolean = false
+        pictureInPictureEnabled: Boolean = false,
+        androidTvMode: Boolean = false
     ): ByteArray {
         val parsed = parseAxml(axmlData)
             ?: throw IllegalStateException("Failed to parse AndroidManifest.xml (full modification)")
@@ -1787,6 +1798,7 @@ class AxmlRebuilder {
                 expandClassNames(parsed, expansions)
             }
 
+            if (!androidTvMode) removeTvLauncherDeclarations(parsed)
             replacePackageString(parsed, originalPackage, newPackage)
 
             modifyVersionInfo(parsed, versionCode, versionName)
@@ -2387,6 +2399,77 @@ class AxmlRebuilder {
         }
 
         return false
+    }
+
+    internal fun buildNetworkSecurityConfig(
+        trustSystemCa: Boolean,
+        trustUserCa: Boolean,
+        cleartextTrafficPermitted: Boolean,
+        customCaResourceId: Int?
+    ): ByteArray {
+        val pool = StringPool(0x100, true, mutableListOf(), intArrayOf(), null, 0)
+        val document = ParsedAxml(8, pool, null, mutableListOf())
+
+        fun appendElement(
+            name: String,
+            attribute: String? = null,
+            valueType: Int = 0,
+            value: Int = 0,
+            children: () -> Unit = {}
+        ) {
+            val nameIndex = getOrAddString(pool, name)
+            val start = buildSimpleStartElement(-1, nameIndex, if (attribute == null) 0 else 1)
+            if (attribute != null) {
+                ByteBuffer.wrap(start.data).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    position(36)
+                    putInt(-1)
+                    putInt(getOrAddString(pool, attribute))
+                    putInt(if (valueType == 0x03) value else -1)
+                    putShort(8)
+                    put(0)
+                    put(valueType.toByte())
+                    putInt(value)
+                }
+            }
+            document.chunks += start
+            children()
+            document.chunks += buildEndElement(-1, nameIndex)
+        }
+
+        appendElement("network-security-config") {
+            appendElement("base-config", "cleartextTrafficPermitted", 0x12, if (cleartextTrafficPermitted) -1 else 0) {
+                appendElement("trust-anchors") {
+                    if (trustSystemCa) {
+                        appendElement("certificates", "src", 0x03, getOrAddString(pool, "system"))
+                    }
+                    if (trustUserCa) {
+                        appendElement("certificates", "src", 0x03, getOrAddString(pool, "user"))
+                    }
+                    if (customCaResourceId != null) {
+                        appendElement("certificates", "src", 0x01, customCaResourceId)
+                    }
+                }
+            }
+            appendElement("domain-config", "cleartextTrafficPermitted", 0x12, -1) {
+                for (host in listOf("localhost", "127.0.0.1", "10.0.2.2")) {
+                    appendElement("domain") {
+                        val chunk = ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN)
+                        chunk.putShort(CHUNK_TEXT.toShort())
+                        chunk.putShort(16)
+                        chunk.putInt(chunk.capacity())
+                        chunk.putInt(0)
+                        chunk.putInt(-1)
+                        chunk.putInt(getOrAddString(pool, host))
+                        chunk.putShort(8)
+                        chunk.put(0)
+                        chunk.put(0)
+                        chunk.putInt(0)
+                        document.chunks += Chunk(CHUNK_TEXT, 0, chunk.capacity(), chunk.array())
+                    }
+                }
+            }
+        }
+        return rebuildAxml(document)
     }
 
     private fun rebuildAxml(parsed: ParsedAxml): ByteArray {

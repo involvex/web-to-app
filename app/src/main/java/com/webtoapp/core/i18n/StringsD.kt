@@ -2113,6 +2113,136 @@ object StringsD {
         AppLanguage.KOREAN -> "필터 목록 %d / %d개 사용 중"
     }
 
+    val galleryEmbeddedMedia: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "内置媒体"
+        AppLanguage.ENGLISH -> "Bundled media"
+        AppLanguage.ARABIC -> "وسائط مضمّنة"
+        AppLanguage.PORTUGUESE -> "Mídia incluída"
+        AppLanguage.SPANISH -> "Contenido incluido"
+        AppLanguage.FRENCH -> "Médias intégrés"
+        AppLanguage.GERMAN -> "Mitgelieferte Medien"
+        AppLanguage.RUSSIAN -> "Встроенные медиа"
+        AppLanguage.JAPANESE -> "同梱メディア"
+        AppLanguage.KOREAN -> "내장 미디어"
+    }
+
+    val galleryDeviceFolder: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "本机视频目录"
+        AppLanguage.ENGLISH -> "Device video folder"
+        AppLanguage.ARABIC -> "مجلد فيديوهات الجهاز"
+        AppLanguage.PORTUGUESE -> "Pasta de vídeos do dispositivo"
+        AppLanguage.SPANISH -> "Carpeta de vídeos del dispositivo"
+        AppLanguage.FRENCH -> "Dossier vidéo de l’appareil"
+        AppLanguage.GERMAN -> "Videoordner auf dem Gerät"
+        AppLanguage.RUSSIAN -> "Папка видео на устройстве"
+        AppLanguage.JAPANESE -> "端末の動画フォルダ"
+        AppLanguage.KOREAN -> "기기 동영상 폴더"
+    }
+
+    val galleryDeviceFolderHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "安装后在应用里选择视频目录，直接播放其中的视频。"
+        AppLanguage.ENGLISH -> "Choose a video folder in the installed app to play its files directly."
+        AppLanguage.ARABIC -> "اختر مجلد فيديوهات في التطبيق المثبّت لتشغيل ملفاته مباشرةً."
+        AppLanguage.PORTUGUESE -> "Escolha uma pasta de vídeos no app instalado para reproduzir os arquivos diretamente."
+        AppLanguage.SPANISH -> "Elige una carpeta de vídeos en la app instalada para reproducir sus archivos directamente."
+        AppLanguage.FRENCH -> "Choisissez un dossier vidéo dans l’application installée pour lire ses fichiers directement."
+        AppLanguage.GERMAN -> "Wähle in der installierten App einen Videoordner, um dessen Dateien direkt abzuspielen."
+        AppLanguage.RUSSIAN -> "Выберите папку видео в установленном приложении, чтобы воспроизводить файлы напрямую."
+        AppLanguage.JAPANESE -> "インストール後のアプリで動画フォルダを選ぶと、その中の動画を直接再生できます。"
+        AppLanguage.KOREAN -> "설치한 앱에서 동영상 폴더를 선택하면 파일을 바로 재생할 수 있습니다."
+    }
+
+    val galleryChooseFolder: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "选择文件夹"
+        AppLanguage.ENGLISH -> "Choose folder"
+        AppLanguage.ARABIC -> "اختر مجلدًا"
+        AppLanguage.PORTUGUESE -> "Escolher pasta"
+        AppLanguage.SPANISH -> "Elegir carpeta"
+        AppLanguage.FRENCH -> "Choisir un dossier"
+        AppLanguage.GERMAN -> "Ordner auswählen"
+        AppLanguage.RUSSIAN -> "Выбрать папку"
+        AppLanguage.JAPANESE -> "フォルダを選択"
+        AppLanguage.KOREAN -> "폴더 선택"
+    }
+
+    val galleryNewFolder: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "新建文件夹"
+        AppLanguage.ENGLISH -> "New folder"
+        AppLanguage.ARABIC -> "مجلد جديد"
+        AppLanguage.PORTUGUESE -> "Nova pasta"
+        AppLanguage.SPANISH -> "Nueva carpeta"
+        AppLanguage.FRENCH -> "Nouveau dossier"
+        AppLanguage.GERMAN -> "Neuer Ordner"
+        AppLanguage.RUSSIAN -> "Новая папка"
+        AppLanguage.JAPANESE -> "新しいフォルダ"
+        AppLanguage.KOREAN -> "새 폴더"
+    }
+
+    val galleryFolderName: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "文件夹名称"
+        AppLanguage.ENGLISH -> "Folder name"
+        AppLanguage.ARABIC -> "اسم المجلد"
+        AppLanguage.PORTUGUESE -> "Nome da pasta"
+        AppLanguage.SPANISH -> "Nombre de la carpeta"
+        AppLanguage.FRENCH -> "Nom du dossier"
+        AppLanguage.GERMAN -> "Ordnername"
+        AppLanguage.RUSSIAN -> "Название папки"
+        AppLanguage.JAPANESE -> "フォルダ名"
+        AppLanguage.KOREAN -> "폴더 이름"
+    }
+
+    val galleryMoveToFolder: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "移到文件夹"
+        AppLanguage.ENGLISH -> "Move to folder"
+        AppLanguage.ARABIC -> "نقل إلى مجلد"
+        AppLanguage.PORTUGUESE -> "Mover para a pasta"
+        AppLanguage.SPANISH -> "Mover a la carpeta"
+        AppLanguage.FRENCH -> "Déplacer vers un dossier"
+        AppLanguage.GERMAN -> "In Ordner verschieben"
+        AppLanguage.RUSSIAN -> "Переместить в папку"
+        AppLanguage.JAPANESE -> "フォルダに移動"
+        AppLanguage.KOREAN -> "폴더로 이동"
+    }
+
+    val galleryUnfiled: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "未归类"
+        AppLanguage.ENGLISH -> "Unfiled"
+        AppLanguage.ARABIC -> "بلا تصنيف"
+        AppLanguage.PORTUGUESE -> "Sem pasta"
+        AppLanguage.SPANISH -> "Sin carpeta"
+        AppLanguage.FRENCH -> "Non classés"
+        AppLanguage.GERMAN -> "Ohne Ordner"
+        AppLanguage.RUSSIAN -> "Без папки"
+        AppLanguage.JAPANESE -> "未分類"
+        AppLanguage.KOREAN -> "미분류"
+    }
+
+    val galleryFolderUnavailable: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "无法读取此目录，请重新选择。"
+        AppLanguage.ENGLISH -> "This folder can’t be read. Choose it again."
+        AppLanguage.ARABIC -> "يتعذّر قراءة هذا المجلد. اختره مجددًا."
+        AppLanguage.PORTUGUESE -> "Não foi possível ler esta pasta. Selecione-a novamente."
+        AppLanguage.SPANISH -> "No se puede leer esta carpeta. Selecciónala de nuevo."
+        AppLanguage.FRENCH -> "Impossible de lire ce dossier. Sélectionnez-le à nouveau."
+        AppLanguage.GERMAN -> "Dieser Ordner kann nicht gelesen werden. Wähle ihn erneut aus."
+        AppLanguage.RUSSIAN -> "Не удалось прочитать папку. Выберите её снова."
+        AppLanguage.JAPANESE -> "このフォルダを読み込めません。選び直してください。"
+        AppLanguage.KOREAN -> "이 폴더를 읽을 수 없습니다. 다시 선택하세요."
+    }
+
+    val galleryFolderEmpty: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "此目录没有视频或子文件夹。"
+        AppLanguage.ENGLISH -> "This folder has no videos or subfolders."
+        AppLanguage.ARABIC -> "لا يحتوي هذا المجلد على فيديوهات أو مجلدات فرعية."
+        AppLanguage.PORTUGUESE -> "Esta pasta não tem vídeos nem subpastas."
+        AppLanguage.SPANISH -> "Esta carpeta no tiene vídeos ni subcarpetas."
+        AppLanguage.FRENCH -> "Ce dossier ne contient ni vidéos ni sous-dossiers."
+        AppLanguage.GERMAN -> "Dieser Ordner enthält keine Videos oder Unterordner."
+        AppLanguage.RUSSIAN -> "В папке нет видео или подпапок."
+        AppLanguage.JAPANESE -> "このフォルダには動画やサブフォルダがありません。"
+        AppLanguage.KOREAN -> "이 폴더에는 동영상이나 하위 폴더가 없습니다."
+    }
+
     val galleryApp: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "媒体画廊"
         AppLanguage.ENGLISH -> "Media Gallery"
@@ -3135,6 +3265,110 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Совместим со старыми устройствами, меньший размер APK"
         AppLanguage.JAPANESE -> "旧デバイス互換、APKサイズ小"
         AppLanguage.KOREAN -> "구형 기기 호환, APK 크기 작음"
+    }
+
+    val hostsBlockedPageTitle: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "网页已被过滤规则拦截"
+        AppLanguage.ENGLISH -> "Page blocked by a filter rule"
+        AppLanguage.ARABIC -> "حجبت قاعدة تصفية هذه الصفحة"
+        AppLanguage.PORTUGUESE -> "Página bloqueada por uma regra de filtragem"
+        AppLanguage.SPANISH -> "Página bloqueada por una regla de filtrado"
+        AppLanguage.FRENCH -> "Page bloquée par une règle de filtrage"
+        AppLanguage.GERMAN -> "Seite durch eine Filterregel blockiert"
+        AppLanguage.RUSSIAN -> "Страница заблокирована правилом фильтрации"
+        AppLanguage.JAPANESE -> "フィルタールールによりページがブロックされました"
+        AppLanguage.KOREAN -> "필터 규칙에 의해 페이지가 차단되었습니다"
+    }
+
+    val hostsBlockedPageHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "请返回后选择其他链接。"
+        AppLanguage.ENGLISH -> "Go back to choose another link."
+        AppLanguage.ARABIC -> "ارجع لاختيار رابط آخر."
+        AppLanguage.PORTUGUESE -> "Volte para escolher outro link."
+        AppLanguage.SPANISH -> "Vuelve atrás para elegir otro enlace."
+        AppLanguage.FRENCH -> "Revenez en arrière pour choisir un autre lien."
+        AppLanguage.GERMAN -> "Geh zurück, um einen anderen Link zu wählen."
+        AppLanguage.RUSSIAN -> "Вернитесь назад и выберите другую ссылку."
+        AppLanguage.JAPANESE -> "戻って別のリンクを選択してください。"
+        AppLanguage.KOREAN -> "뒤로 돌아가 다른 링크를 선택하세요."
+    }
+
+    val hostsUBlockQuickFixes: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "uBlock 快速修复"
+        AppLanguage.ENGLISH -> "uBlock Quick Fixes"
+        AppLanguage.ARABIC -> "إصلاحات uBlock السريعة"
+        AppLanguage.PORTUGUESE -> "Correções rápidas do uBlock"
+        AppLanguage.SPANISH -> "Correcciones rápidas de uBlock"
+        AppLanguage.FRENCH -> "Correctifs rapides uBlock"
+        AppLanguage.GERMAN -> "uBlock-Schnellkorrekturen"
+        AppLanguage.RUSSIAN -> "Быстрые исправления uBlock"
+        AppLanguage.JAPANESE -> "uBlock クイック修正"
+        AppLanguage.KOREAN -> "uBlock 빠른 수정"
+    }
+
+    val hostsUBlockQuickFixesDesc: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "用于处理近期出现的广告拦截问题。"
+        AppLanguage.ENGLISH -> "Recent updates for ad-blocking problems."
+        AppLanguage.ARABIC -> "تحديثات حديثة لمعالجة مشكلات حظر الإعلانات."
+        AppLanguage.PORTUGUESE -> "Atualizações recentes para problemas de bloqueio de anúncios."
+        AppLanguage.SPANISH -> "Actualizaciones recientes para problemas de bloqueo de anuncios."
+        AppLanguage.FRENCH -> "Mises à jour récentes pour les problèmes de blocage des publicités."
+        AppLanguage.GERMAN -> "Aktuelle Korrekturen für Probleme bei der Werbeblockierung."
+        AppLanguage.RUSSIAN -> "Свежие обновления для устранения проблем с блокировкой рекламы."
+        AppLanguage.JAPANESE -> "最近の広告ブロックの問題に対応する更新です。"
+        AppLanguage.KOREAN -> "최근 광고 차단 문제에 대응하는 업데이트입니다."
+    }
+
+    val hostsUBlockBadware: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "uBlock 风险网站规则"
+        AppLanguage.ENGLISH -> "uBlock Badware Risks"
+        AppLanguage.ARABIC -> "قواعد uBlock للمواقع الخطرة"
+        AppLanguage.PORTUGUESE -> "Riscos de sites nocivos do uBlock"
+        AppLanguage.SPANISH -> "Sitios de riesgo de uBlock"
+        AppLanguage.FRENCH -> "Sites à risque uBlock"
+        AppLanguage.GERMAN -> "uBlock-Regeln für riskante Websites"
+        AppLanguage.RUSSIAN -> "Рискованные сайты uBlock"
+        AppLanguage.JAPANESE -> "uBlock 危険なサイトのルール"
+        AppLanguage.KOREAN -> "uBlock 위험 사이트 규칙"
+    }
+
+    val hostsUBlockBadwareDesc: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "来自 uBlock 风险网站列表的过滤规则。"
+        AppLanguage.ENGLISH -> "Filtering rules from the uBlock risky sites list."
+        AppLanguage.ARABIC -> "قواعد تصفية من قائمة مواقع uBlock الخطرة."
+        AppLanguage.PORTUGUESE -> "Regras de filtragem da lista de sites de risco do uBlock."
+        AppLanguage.SPANISH -> "Reglas de filtrado de la lista de sitios de riesgo de uBlock."
+        AppLanguage.FRENCH -> "Règles de filtrage issues de la liste des sites à risque uBlock."
+        AppLanguage.GERMAN -> "Filterregeln aus der uBlock-Liste riskanter Websites."
+        AppLanguage.RUSSIAN -> "Правила фильтрации из списка рискованных сайтов uBlock."
+        AppLanguage.JAPANESE -> "uBlock の危険なサイト一覧に由来するフィルタールールです。"
+        AppLanguage.KOREAN -> "uBlock의 위험 사이트 목록에서 제공하는 필터 규칙입니다."
+    }
+
+    val hostsUBlockUnbreak: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "uBlock 网站兼容性"
+        AppLanguage.ENGLISH -> "uBlock Unbreak"
+        AppLanguage.ARABIC -> "توافق المواقع في uBlock"
+        AppLanguage.PORTUGUESE -> "Compatibilidade de sites do uBlock"
+        AppLanguage.SPANISH -> "Compatibilidad de sitios de uBlock"
+        AppLanguage.FRENCH -> "Compatibilité des sites uBlock"
+        AppLanguage.GERMAN -> "uBlock-Websitekompatibilität"
+        AppLanguage.RUSSIAN -> "Совместимость сайтов uBlock"
+        AppLanguage.JAPANESE -> "uBlock サイト互換性"
+        AppLanguage.KOREAN -> "uBlock 사이트 호환성"
+    }
+
+    val hostsUBlockUnbreakDesc: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "过滤例外和其他网站兼容性修复。"
+        AppLanguage.ENGLISH -> "Filter exceptions and other site compatibility fixes."
+        AppLanguage.ARABIC -> "استثناءات التصفية وإصلاحات أخرى لتوافق المواقع."
+        AppLanguage.PORTUGUESE -> "Exceções de filtros e outras correções de compatibilidade de sites."
+        AppLanguage.SPANISH -> "Excepciones de filtrado y otras correcciones de compatibilidad."
+        AppLanguage.FRENCH -> "Exceptions de filtrage et autres correctifs de compatibilité."
+        AppLanguage.GERMAN -> "Filterausnahmen und weitere Korrekturen zur Websitekompatibilität."
+        AppLanguage.RUSSIAN -> "Исключения фильтрации и другие исправления совместимости сайтов."
+        AppLanguage.JAPANESE -> "フィルターの例外とサイト互換性の修正です。"
+        AppLanguage.KOREAN -> "필터 예외 및 기타 사이트 호환성 수정입니다."
     }
 
     val hostsAdGuardDesc: String get() = when (Strings.lang) {

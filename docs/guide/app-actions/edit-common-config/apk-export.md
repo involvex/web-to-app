@@ -38,6 +38,8 @@ This applies only to generated APKs, not the builder host. Export writes `com.ob
 
 ## Network trust
 
+- Enable **Trust User-installed CA** to preview HTTPS sites signed by a CA installed in Android. System WebView keeps separate cookies and browsing data for each trust policy. Reopening a project with the same policy retains its login. Anti-capture takes precedence over user CA trust. Older devices may need an Android System WebView update.
+
 - **Client Certificate Authentication (mTLS)** — when a server requests a client certificate, the generated app opens Android's system certificate picker and uses the selected device-installed identity. This is separate from trusting a server CA. The selected identity is reused for later connections to the same server.
 
 ## Build-time options (in the Build dialog)
@@ -53,3 +55,25 @@ These are chosen when you [Build APK](/guide/app-actions/build-apk):
 ## Notes
 
 - For Play Store distribution, export an AAB from [Google Play](/guide/more-features/google-play), which rewrites `targetSdk` to the Play-required level.
+
+## Public native launch content
+
+For a Web App, open APK export settings and select **Import public native launch content**. For a multi-site app, use the same option in the multi-site editor. The imported content is packaged with the APK. Use content you intend every recipient to be able to read. The native screen is available while the configured browser loads the full site.
+
+```json
+{
+  "version": 1,
+  "scenes": [
+    {
+      "entry": "https://example.com/",
+      "blocks": [
+        { "type": "heading", "text": "Welcome" },
+        { "type": "text", "text": "Read the latest project updates." },
+        { "type": "link", "text": "Project updates", "value": "/updates" }
+      ]
+    }
+  ]
+}
+```
+
+For multi-site apps, use **Import public native launch content** in the multi-site editor. The entry must match the site's configured address. Add the exported site's `siteId` when multiple enabled sites have the same address. Links must stay on that entry's origin. An `image` block uses `text` as its accessible description and `value` as base64-encoded PNG or JPEG data. Up to 16 scenes and 48 blocks per scene are supported. The total JSON file limit is 1.5 MB.

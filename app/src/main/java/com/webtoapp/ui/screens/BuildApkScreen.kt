@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -54,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -63,9 +63,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.webtoapp.WebToAppApplication
 import com.webtoapp.core.apkbuilder.ApkBuilder
+import com.webtoapp.ui.components.AppIconImage
+import com.webtoapp.ui.components.AppIconStyleSelector
 import com.webtoapp.core.apkbuilder.ApkExportPreflight
 import com.webtoapp.core.apkbuilder.BuildResult
 import com.webtoapp.core.apkbuilder.ExportRuntimeEnsure
@@ -99,12 +100,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * 独立"构建 APK"配置页。
- *
- * 从应用列表点击"构建 APK"后进入本页，可在全屏页面中调整加密 / 隔离 / 后台运行 /
- * 通知 / 浏览器引擎等构建选项，执行预检、构建，并查看构建摘要与 APK 分析。
- */
 @Composable
 fun BuildApkScreen(
     appId: Long,
@@ -116,7 +111,6 @@ fun BuildApkScreen(
 
     val app = webApp
     if (app == null) {
-        // 数据尚未加载或应用不存在
         WtaScreen(
             title = Strings.buildDialogTitle,
             onBack = onBack
@@ -143,8 +137,6 @@ private fun BuildApkContent(
     val scope = rememberCoroutineScope()
     val repository = remember { WebToAppApplication.repository }
 
-    // 双阶段渲染：先显示轻量骨架，等导航过渡动画结束（220ms）后再初始化重活，
-    // 避免 ApkBuilder 构造（mkdirs）、包名查询、引擎检查、预检等与过渡动画抢主线程导致掉帧。
     var uiReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(220L)
@@ -152,8 +144,6 @@ private fun BuildApkContent(
     }
     var apkBuilderState by remember { mutableStateOf<ApkBuilder?>(null) }
     var builderInitError by remember(webApp.id) { mutableStateOf<Throwable?>(null) }
-    // A tap that arrived before the builder (keystore open) or the runtime
-    // prefetch finished. Honored once both are done, instead of dropped.
     var buildArmed by remember(webApp.id) { mutableStateOf(false) }
     LaunchedEffect(uiReady) {
         if (!uiReady) return@LaunchedEffect
@@ -177,12 +167,14 @@ private fun BuildApkContent(
     var buildFailureReport by remember(webApp.id) { mutableStateOf<BuildFailureReport?>(null) }
     var isEnsuringRuntime by remember(webApp.id) { mutableStateOf(false) }
     var ensureRuntimeText by remember(webApp.id) { mutableStateOf<String?>(null) }
-    // Runtime downloads under the ensure step report through the shared engine;
-    // surface them so "preparing" shows real progress instead of a bare spinner.
     val depDownloadState by com.webtoapp.core.download.DependencyDownloadEngine.state
         .collectAsStateWithLifecycle()
+    var androidTvMode by remember(webApp.id) { mutableStateOf(webApp.apkExportConfig?.androidTvMode == true) }
     var forceFullRebuild by remember(webApp.id) {
         mutableStateOf(webApp.apkExportConfig?.forceFullRebuild ?: false)
+    }
+    var preserveIconShape by remember(webApp.id) {
+        mutableStateOf(webApp.apkExportConfig?.preserveIconShape == true)
     }
     var lastBuildMode by remember(webApp.id) { mutableStateOf<String?>(null) }
     var lastBuildReason by remember(webApp.id) { mutableStateOf<String?>(null) }
@@ -211,7 +203,10 @@ private fun BuildApkContent(
     }
 
     var selectedEngineType by remember(webApp.id) {
-        mutableStateOf(webApp.apkExportConfig?.engineType ?: "SYSTEM_WEBVIEW")
+        mutableStateOf(
+            com.webtoapp.core.engine.EngineType.fromString(webApp.apkExportConfig?.engineType.orEmpty())
+                .availableForDistribution().name
+        )
     }
 
     var perAppSigningEnabled by remember(webApp.id) {
@@ -220,14 +215,8 @@ private fun BuildApkContent(
     var saepEnabled by remember(webApp.id) {
         mutableStateOf(webApp.apkExportConfig?.saepEnabled ?: false)
     }
-    // Resolve the package exactly the way the builder does. That rule used to
-    // live inside ApkBuilder, so the screen could not reproduce a derived
-    // package name, never found the installed app, and never bumped the version.
     val resolvedPackageName = com.webtoapp.core.apkbuilder.ApkBuilder.resolvePackageName(webApp)
 
-    // Build history: every successful build leaves a `<name>.build.json` metadata
-    // sidecar next to the APK (BuildMetadataWriter); the card below joins sidecars
-    // with the APKs still on disk. `historyTick` re-scans after a build or a delete.
     val buildHistoryReader = remember { com.webtoapp.core.apkbuilder.BuildHistoryReader(context) }
     var historyTick by remember(webApp.id) { mutableIntStateOf(0) }
     var buildHistory by remember(webApp.id) {
@@ -247,8 +236,6 @@ private fun BuildApkContent(
     var suggestedVersion by remember(resolvedPackageName) {
         mutableStateOf<Pair<Int, String>?>(null)
     }
-    // True when this build's package is already on the device. Re-probed on
-    // resume so returning from the system installer reveals Launch (#1151).
     var targetInstalled by remember(resolvedPackageName) { mutableStateOf(false) }
     var installProbeTick by remember(resolvedPackageName) { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -291,12 +278,6 @@ private fun BuildApkContent(
         }
     }
 
-    /**
-     * The build-screen-managed slice of [com.webtoapp.data.model.ApkExportConfig]: every
-     * option this screen edits, merged onto the app's stored config so untouched fields
-     * (package name, version, permissions, …) survive. Single source for both the build
-     * call and the persist path below.
-     */
     fun buildScreenExportConfig(): com.webtoapp.data.model.ApkExportConfig {
         return (webApp.apkExportConfig ?: com.webtoapp.data.model.ApkExportConfig()).copy(
             encryptionConfig = encryptionConfig,
@@ -305,10 +286,12 @@ private fun BuildApkContent(
             backgroundRunConfig = backgroundRunConfig,
             notificationEnabled = notificationEnabled,
             notificationConfig = notificationConfig,
+            androidTvMode = androidTvMode,
             engineType = selectedEngineType,
             perAppSigningEnabled = perAppSigningEnabled,
             saepEnabled = saepEnabled,
-            forceFullRebuild = forceFullRebuild
+            forceFullRebuild = forceFullRebuild,
+            preserveIconShape = preserveIconShape
         )
     }
 
@@ -328,25 +311,20 @@ private fun BuildApkContent(
         ).withRuntimePermissionsSyncedFromFeatures()
     }
 
-    // Persist the build options onto the app row so a later visit restores them instead
-    // of resetting to defaults. The snapshot from first composition is the "clean"
-    // baseline — writes only run after the user actually changes something, and
-    // persistBuildScreenExportConfig itself skips no-op writes (updateWebApp bumps
-    // `updatedAt`, which would reshuffle the app list and re-emit into the collector).
     val exportConfigSnapshot = buildScreenExportConfig()
     val initialExportConfig = remember(webApp.id) { exportConfigSnapshot }
+    var exportConfigEdited by remember(webApp.id) { mutableStateOf(false) }
     val latestExportConfig by rememberUpdatedState(exportConfigSnapshot)
     LaunchedEffect(exportConfigSnapshot) {
-        if (exportConfigSnapshot == initialExportConfig) return@LaunchedEffect
+        if (exportConfigSnapshot != initialExportConfig) exportConfigEdited = true
+        if (!exportConfigEdited) return@LaunchedEffect
         delay(400)
         persistBuildScreenExportConfig(repository, webApp.id, exportConfigSnapshot)
     }
     DisposableEffect(webApp.id) {
         onDispose {
             val pending = latestExportConfig
-            if (pending != initialExportConfig) {
-                // The composition scope is already gone by the time onDispose runs; flush
-                // on a detached IO scope so a change made right before leaving still lands.
+            if (exportConfigEdited || pending != initialExportConfig) {
                 CoroutineScope(Dispatchers.IO).launch {
                     persistBuildScreenExportConfig(repository, webApp.id, pending)
                 }
@@ -383,9 +361,6 @@ private fun BuildApkContent(
                 neededAbis = webAppWithConfig.apkExportConfig?.architecture?.abiFilters
             )
             if (!ensureOk) {
-                // Abort here: buildApk runs the same ensure again, so falling
-                // through would burn a second full runtime download attempt
-                // before the build fails on the same missing dependency.
                 progressText = when (webAppWithConfig.appType) {
                     AppType.PYTHON_APP -> Strings.pythonRuntimeDownloadFailed
                     AppType.NODEJS_APP -> Strings.njsDownloadFailed
@@ -396,19 +371,16 @@ private fun BuildApkContent(
                 isBuilding = false
                 return@launch
             }
-            // Preflight still gates the build, but without the removed on-screen panel
-            // a silent abort would leave no feedback — blocking issues go through the
-            // same failure dialog as real build errors instead.
             val preflight = withContext(Dispatchers.IO) {
                 ApkExportPreflight.check(context, webAppWithConfig)
             }
             if (preflight.hasErrors) {
                 buildFailureReport = buildActionFailureReport(
                     title = Strings.apkExportPreflightTitle,
-                    stage = "export_preflight",
+                    action = BuildFailureAction.EXPORT_PREFLIGHT,
                     webApp = webAppWithConfig,
                     summary = Strings.apkExportPreflightBlocked.format(preflight.errors.size),
-                    extraLines = preflight.issues.map { it.summary() }
+                    preflight = preflight
                 )
                 isBuilding = false
                 return@launch
@@ -493,8 +465,6 @@ private fun BuildApkContent(
                     neededAbis = webApp.apkExportConfig?.architecture?.abiFilters
                 )
             } finally {
-                // Cancellation used to leave this true, which disabled the build
-                // button for the rest of the visit.
                 isEnsuringRuntime = false
             }
             if (!ensureOk) {
@@ -530,7 +500,7 @@ private fun BuildApkContent(
                 val error = builderInitError
                 buildFailureReport = buildActionFailureReport(
                     title = Strings.apkBuildFailed,
-                    stage = "apk_builder_init",
+                    action = BuildFailureAction.BUILDER_INIT,
                     webApp = currentBuildConfig(),
                     summary = error?.message ?: Strings.unknownError,
                     throwable = error
@@ -672,22 +642,20 @@ private fun BuildApkContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val iconPath = webApp.iconPath
                     Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(WtaRadius.IconPlate)),
+                        modifier = Modifier.size(44.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!iconPath.isNullOrBlank()) {
-                            AsyncImage(
+                            AppIconImage(
                                 model = iconPath,
                                 contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                                modifier = Modifier.fillMaxSize()
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .clip(RoundedCornerShape(WtaRadius.IconPlate))
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(
                                             alpha = com.webtoapp.ui.design.WtaAlpha.MutedContainer
@@ -757,6 +725,18 @@ private fun BuildApkContent(
                 }
             }
 
+            if (!webApp.iconPath.isNullOrBlank()) {
+                item {
+                    WtaCard {
+                        AppIconStyleSelector(
+                            preserveIconShape = preserveIconShape,
+                            onChange = { preserveIconShape = it },
+                            enabled = !isBuilding && !isEnsuringRuntime
+                        )
+                    }
+                }
+            }
+
             item {
                 EncryptionConfigCard(
                     config = encryptionConfig,
@@ -789,9 +769,9 @@ private fun BuildApkContent(
                 )
             }
 
-            // GeckoView is offered for WEB and MULTI_WEB: multi-web surfaces share
-            // one GeckoRuntime across per-site GeckoSessions (#1035).
-            if (webApp.appType == AppType.WEB || webApp.appType == AppType.MULTI_WEB) {
+            if (com.webtoapp.core.engine.EngineType.GECKOVIEW.supported &&
+                (webApp.appType == AppType.WEB || webApp.appType == AppType.MULTI_WEB)
+            ) {
                 item {
                     WtaCard {
                         EngineSelectionCard(
@@ -815,6 +795,18 @@ private fun BuildApkContent(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                            if (webApp.appType.usesWebView) {
+                                WtaSettingRow(
+                                    icon = Icons.Outlined.Tv,
+                                    title = Strings.androidTvMode,
+                                    subtitle = Strings.androidTvCompatibilityHint.ifDescriptionsShown(),
+                                    active = androidTvMode,
+                                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
+                                    onClick = { androidTvMode = !androidTvMode }
+                                ) {
+                                    WtaSwitch(checked = androidTvMode, onCheckedChange = { androidTvMode = it })
+                                }
+                            }
                             WtaSettingRow(
                                 icon = Icons.Outlined.Cached,
                                 title = Strings.forceFullRebuild,
@@ -1144,7 +1136,10 @@ private fun BuildApkContent(
             confirmButton = {
                 TextButton(onClick = {
                     showExportAabConfirm = false
-                    onExportAab()
+                    scope.launch {
+                        persistBuildScreenExportConfig(repository, webApp.id, buildScreenExportConfig())
+                        onExportAab()
+                    }
                 }) { Text(Strings.confirm) }
             },
             dismissButton = {
@@ -1197,12 +1192,6 @@ private fun resolveBuildIsolationDefault(
     return config ?: com.webtoapp.core.privacy.IsolationConfig.DISABLED
 }
 
-/**
- * Write the build screen's export config back onto the stored app row, preserving fields
- * the screen doesn't manage. Skips the update entirely when the stored row already
- * matches — [WebAppRepository.updateWebApp] bumps `updatedAt`, so even a no-op write
- * would reshuffle the app list and feed this screen's collector another emission.
- */
 internal suspend fun persistBuildScreenExportConfig(
     repository: com.webtoapp.data.repository.WebAppRepository,
     appId: Long,
@@ -1239,13 +1228,10 @@ private fun BuildSummaryCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             val iconPath = webApp.iconPath
             if (!iconPath.isNullOrBlank()) {
-                AsyncImage(
+                AppIconImage(
                     model = iconPath,
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(WtaRadius.IconPlate)),
-                    contentScale = ContentScale.Crop
+                    modifier = Modifier.size(40.dp)
                 )
             } else {
                 Box(
@@ -1500,104 +1486,15 @@ fun EngineSelectionCard(
     }
 }
 
-private fun buildBuildFailureReport(
-    webApp: WebApp,
-    error: BuildResult.Error
-): BuildFailureReport {
-    return buildActionFailureReport(
+private fun buildBuildFailureReport(webApp: WebApp, error: BuildResult.Error): BuildFailureReport =
+    buildActionFailureReport(
         title = Strings.apkBuildFailed,
-        stage = error.diagnostic?.stage?.label ?: "apk_build",
+        action = BuildFailureAction.BUILD_APK,
         webApp = webApp,
         summary = error.message,
         logPath = error.logPath,
-        extraLines = buildDiagnosticLines(error)
+        diagnostic = error.diagnostic
     )
-}
-
-internal data class BuildFailureReport(
-    val title: String,
-    val summary: String,
-    val details: String
-)
-
-internal fun readBuildLogTail(path: String?, maxChars: Int = 20000): String {
-    return try {
-        val file = path
-            ?.takeIf { it.isNotBlank() }
-            ?.let { java.io.File(it) }
-            ?.takeIf { it.exists() && it.isFile }
-            ?: return "<build log unavailable>"
-        // Build logs can reach multiple MB; read only the tail instead of loading the
-        // whole file into memory just to drop all but the last 20k chars.
-        val length = file.length()
-        if (length <= maxChars) {
-            file.readText()
-        } else {
-            val start = length - maxChars
-            java.io.RandomAccessFile(file, "r").use { raf ->
-                raf.seek(start)
-                val buffer = ByteArray(maxChars)
-                raf.readFully(buffer)
-                val tail = String(buffer, Charsets.UTF_8)
-                // Cut to the first newline so the report starts at a clean line.
-                val firstNl = tail.indexOf('\n')
-                if (firstNl >= 0 && firstNl < tail.length - 1) tail.substring(firstNl + 1) else tail
-            }
-        }
-    } catch (e: Exception) {
-        AppLogger.e("BuildApkScreen", "读取 APK 构建日志失败", e)
-        Strings.readBuildLogFailed.format(e.message ?: "Unknown error")
-    }
-}
-
-internal fun buildActionFailureReport(
-    title: String,
-    stage: String,
-    webApp: WebApp,
-    summary: String,
-    logPath: String? = null,
-    throwable: Throwable? = null,
-    extraLines: List<String> = emptyList()
-): BuildFailureReport {
-    throwable?.let { AppLogger.e("BuildApkScreen", "$title failed at $stage", it) }
-    val buildLog = readBuildLogTail(logPath)
-
-    val details = buildString {
-        appendLine(title)
-        appendLine("stage: $stage")
-        appendLine("summary: $summary")
-        appendLine()
-        appendLine("project:")
-        appendLine("name=${webApp.name}")
-        appendLine("appType=${webApp.appType}")
-        appendLine("source=${webApp.url}")
-        if (extraLines.isNotEmpty()) {
-            appendLine()
-            appendLine("context:")
-            extraLines.forEach { appendLine(it) }
-        }
-        appendLine()
-        appendLine("log_path:")
-        appendLine(logPath ?: "<unavailable>")
-        appendLine()
-        appendLine("build_log:")
-        appendLine(buildLog)
-        if (throwable != null) {
-            appendLine()
-            appendLine("exception:")
-            appendLine(android.util.Log.getStackTraceString(throwable))
-        }
-        appendLine()
-        appendLine("recent_logs:")
-        append(AppLogger.getRecentLogTail())
-    }
-
-    return BuildFailureReport(
-        title = title,
-        summary = summary,
-        details = details
-    )
-}
 
 internal fun incrementalBuildModeLabel(mode: String?): String {
     return when (mode) {
@@ -1608,23 +1505,13 @@ internal fun incrementalBuildModeLabel(mode: String?): String {
     }
 }
 
-internal fun buildDiagnosticLines(error: BuildResult.Error): List<String> {
-    val diagnostic = error.diagnostic ?: return emptyList()
-    return buildList {
-        add("failureStage=${diagnostic.stage.name}")
-        add("failureCause=${diagnostic.cause.name}")
-        diagnostic.details.forEach { (key, value) ->
-            add("$key=$value")
-        }
-    }
-}
-
 @Composable
 internal fun BuildFailureReportDialog(
     report: BuildFailureReport,
     onDismiss: () -> Unit
 ) {
     val clipboardManager = LocalClipboardManager.current
+    var showLocalDetails by remember(report) { mutableStateOf(false) }
 
     WtaAlertDialog(
         onDismissRequest = onDismiss,
@@ -1637,17 +1524,19 @@ internal fun BuildFailureReportDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { showLocalDetails = !showLocalDetails }) {
+                Text(if (showLocalDetails) Strings.publicBuildReport else Strings.logDetails)
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp),
+                    .heightIn(max = 380.dp),
                 shape = RoundedCornerShape(WtaRadius.Control),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = report.details,
+                        text = if (showLocalDetails) report.localDetails else report.publicDetails,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp)
@@ -1658,14 +1547,14 @@ internal fun BuildFailureReportDialog(
                     )
 
                     androidx.compose.material3.FilledTonalButton(
-                        onClick = { clipboardManager.setText(AnnotatedString(report.details)) },
+                        onClick = { clipboardManager.setText(AnnotatedString(report.publicDetails)) },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(12.dp)
                     ) {
                         Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(Strings.copy)
+                        Text(Strings.copyPublicBuildReport)
                     }
                 }
             }
@@ -1678,12 +1567,6 @@ internal fun BuildFailureReportDialog(
     )
 }
 
-/**
- * Per-app build history: one row per recorded build output, newest first. Rows whose
- * APK is still on disk are tappable (install) and offer share + delete; rows whose APK
- * was pruned while the `.build.json` sidecar survived render dimmed as file-removed
- * records and can only be dropped via delete.
- */
 @Composable
 private fun BuildHistoryCard(
     entries: List<com.webtoapp.core.apkbuilder.BuildHistoryEntry>,

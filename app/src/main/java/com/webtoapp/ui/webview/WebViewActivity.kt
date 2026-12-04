@@ -5,6 +5,7 @@ import com.webtoapp.core.engine.EngineViewFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.webtoapp.ui.components.PremiumButton
 import com.webtoapp.ui.components.AutoRefreshCountdownChip
+import com.webtoapp.ui.components.rememberAutoRefreshController
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -48,6 +49,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -81,6 +83,7 @@ import com.webtoapp.data.model.LongPressMenuStyle
 import com.webtoapp.data.model.HtmlLoadMode
 import com.webtoapp.data.model.SplashOrientation
 import com.webtoapp.data.model.SplashType
+import com.webtoapp.data.model.AppType
 import com.webtoapp.data.model.WebApp
 import com.webtoapp.data.model.withNotificationPolyfill
 import com.webtoapp.data.model.hasAnyToolbarItem
@@ -93,6 +96,8 @@ import com.webtoapp.ui.design.WtaFadeOut
 import com.webtoapp.ui.design.WtaLoadingIndicator
 import com.webtoapp.ui.theme.WebToAppTheme
 import com.webtoapp.util.DownloadHelper
+import com.webtoapp.util.sha256
+import com.webtoapp.core.host.fitInTransparentSquare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -102,11 +107,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import com.webtoapp.ui.shared.PageEdgeChrome
+import com.webtoapp.ui.components.StatusBarOverlay
+import com.webtoapp.ui.shared.StatusBarAppearance
 import com.webtoapp.ui.shared.WindowHelper
+import com.webtoapp.ui.shared.resolveStatusBarAppearance
 import com.webtoapp.ui.shared.effectiveBottomContentPadding
 import com.webtoapp.ui.shared.pageEdgeBands
 import com.webtoapp.ui.shared.needsPanelImePadding
 import com.webtoapp.ui.shared.parseBandColor
+import com.webtoapp.ui.shared.webViewScaffoldInsets
 import com.webtoapp.ui.shell.ConsoleLevel
 import com.webtoapp.ui.shell.ConsoleLogEntry
 import com.webtoapp.ui.shell.ConsolePanel
@@ -144,19 +153,22 @@ internal fun recentsTaskDescription(
 }
 
 private fun scaleRecentsIcon(source: Bitmap): Bitmap {
-    val longest = maxOf(source.width, source.height)
-    if (longest <= RECENTS_ICON_MAX_PX || longest <= 0) return source
-    val scale = RECENTS_ICON_MAX_PX.toFloat() / longest
-    val width = (source.width * scale).toInt().coerceAtLeast(1)
-    val height = (source.height * scale).toInt().coerceAtLeast(1)
-    val scaled = Bitmap.createScaledBitmap(source, width, height, true)
-    if (scaled !== source) source.recycle()
-    return scaled
+    val size = minOf(maxOf(source.width, source.height), RECENTS_ICON_MAX_PX)
+    val square = source.fitInTransparentSquare(size)
+    if (square !== source) source.recycle()
+    return square
 }
 
 open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptureConsentHost {
 
     companion object {
+        internal const val STATE_PREVIEW_OWNER = "wta_preview_state_owner"
+
+        internal fun browserStateForTarget(state: Bundle?, owner: String?): Bundle? =
+            if (owner != null && state?.getString(STATE_PREVIEW_OWNER) == owner) {
+                com.webtoapp.core.webview.WebViewRestoreGuard.readActivityState(state)
+            } else null
+
         private const val EXTRA_APP_ID = "app_id"
         private const val EXTRA_URL = "url"
         private const val EXTRA_TEST_URL = "test_url"
@@ -333,62 +345,19 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
     private var statusBarCustomColorDark: String? = null
     private var statusBarDarkIconsDark: Boolean? = null
     private var statusBarBackgroundTypeDark: com.webtoapp.data.model.StatusBarBackgroundType = com.webtoapp.data.model.StatusBarBackgroundType.COLOR
-    private var statusBarBackgroundAlpha: Float = 1.0f
-    private var statusBarBackgroundAlphaDark: Float = 1.0f
+    private var statusBarAppearance: StatusBarAppearance? = null
     private var statusBarAutoColor: String? = null
     private var pageBottomAutoColor: String? = null
-    private var topTabBarColor: String? = null
     internal var keyboardAdjustMode: KeyboardAdjustMode = KeyboardAdjustMode.RESIZE
     internal var displayCutoutMode: DisplayCutoutMode = DisplayCutoutMode.SHORT_EDGES
 
     private var currentIsDarkTheme: Boolean = false
 
-    private data class ResolvedStatusBarColor(
-        val mode: String,
-        val color: String?
-    )
-
-    private fun resolveStatusBarColor(
-        colorMode: com.webtoapp.data.model.StatusBarColorMode,
-        customColor: String?
-    ): ResolvedStatusBarColor {
-        return when (colorMode) {
-            com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP -> {
-                val resolvedColor = statusBarAutoColor ?: customColor
-                if (resolvedColor.isNullOrBlank()) {
-                    ResolvedStatusBarColor(com.webtoapp.data.model.StatusBarColorMode.THEME.name, null)
-                } else {
-                    ResolvedStatusBarColor(com.webtoapp.data.model.StatusBarColorMode.CUSTOM.name, resolvedColor)
-                }
-            }
-            else -> ResolvedStatusBarColor(colorMode.name, customColor)
-        }
-    }
-
     private fun refreshStatusBarAppearance() {
-        if (customView != null) return
-        if (immersiveFullscreenEnabled) {
-            applyImmersiveFullscreen(true, isDarkTheme = currentIsDarkTheme)
-            return
+        if (customView == null) {
+            if (!immersiveFullscreenEnabled || showStatusBarInFullscreen) statusBarAppearance?.applyTo(this)
+            if (!immersiveFullscreenEnabled || showNavigationBarInFullscreen) applyPageEdgeNavigation(currentIsDarkTheme)
         }
-        val effectiveColorMode = if (currentIsDarkTheme) statusBarColorModeDark else statusBarColorMode
-        val effectiveCustomColor = if (currentIsDarkTheme) statusBarCustomColorDark else statusBarCustomColor
-        val effectiveAlpha = if (currentIsDarkTheme) statusBarBackgroundAlphaDark else statusBarBackgroundAlpha
-        applyStatusBarColor(effectiveColorMode, effectiveCustomColor, resolvedStatusIcons(currentIsDarkTheme), currentIsDarkTheme, effectiveAlpha)
-        applyPageEdgeNavigation(currentIsDarkTheme)
-    }
-
-    private fun resolvedStatusIcons(isDark: Boolean): Boolean? {
-        val explicit = if (isDark) statusBarDarkIconsDark else statusBarDarkIcons
-        if (explicit != null) return explicit
-        val mode = if (isDark) statusBarColorModeDark else statusBarColorMode
-        if (mode != com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT &&
-            mode != com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP
-        ) return null
-        val hex = (if (mode == com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT) topTabBarColor else null)
-            ?: statusBarAutoColor ?: return null
-        val color = runCatching { android.graphics.Color.parseColor(hex) }.getOrNull() ?: return null
-        return WindowHelper.isColorLight(color)
     }
 
     private fun applyPageEdgeNavigation(isDark: Boolean) {
@@ -405,22 +374,10 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
         )
     }
 
-    private fun applyStatusBarColor(
-        colorMode: com.webtoapp.data.model.StatusBarColorMode,
-        customColor: String?,
-        darkIcons: Boolean?,
-        isDarkTheme: Boolean,
-        backgroundAlpha: Float = 1f
-    ) {
-        val resolved = resolveStatusBarColor(colorMode, customColor)
-        WindowHelper.applyStatusBarColor(this, resolved.mode, resolved.color, darkIcons, isDarkTheme, backgroundAlpha)
-    }
-
     private fun applyImmersiveFullscreen(enabled: Boolean, hideNavBar: Boolean? = null, isDarkTheme: Boolean = currentIsDarkTheme) {
         val shouldHideNavBar = hideNavBar ?: !showNavigationBarInFullscreen
         val effectiveColorMode = if (isDarkTheme) statusBarColorModeDark else statusBarColorMode
         val effectiveCustomColor = if (isDarkTheme) statusBarCustomColorDark else statusBarCustomColor
-        val resolved = resolveStatusBarColor(effectiveColorMode, effectiveCustomColor)
         val effectiveShowStatusBar = showStatusBarInFullscreen &&
             !(hideStatusBarInVideoFullscreen && customView != null)
         WindowHelper.applyImmersiveFullscreen(
@@ -429,13 +386,14 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
             hideNavBar = shouldHideNavBar,
             isDarkTheme = isDarkTheme,
             showStatusBar = effectiveShowStatusBar,
-            statusBarColorMode = resolved.mode,
-            statusBarCustomColor = resolved.color,
-            statusBarDarkIcons = resolvedStatusIcons(isDarkTheme),
+            statusBarColorMode = effectiveColorMode.name,
+            statusBarCustomColor = effectiveCustomColor,
+            statusBarDarkIcons = if (isDarkTheme) statusBarDarkIconsDark else statusBarDarkIcons,
             statusBarBgType = if (isDarkTheme) statusBarBackgroundTypeDark.name else statusBarBackgroundType.name,
             keyboardAdjustMode = keyboardAdjustMode,
             displayCutoutMode = displayCutoutMode,
-            tag = "WebViewActivity"
+            tag = "WebViewActivity",
+            statusBarAppearance = statusBarAppearance
         )
         if (!enabled || !shouldHideNavBar) applyPageEdgeNavigation(isDarkTheme)
     }
@@ -967,7 +925,37 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
     private var trackedAppId: Long = -1
 
     private var webViewStateBundle: Bundle? = null
-    private val resumeStore by lazy { com.webtoapp.core.webview.WebViewResumeStore(this) }
+    private val resumeStore by lazy {
+        com.webtoapp.core.webview.WebViewResumeStore(this, PreviewTrust.inProcess(this).processSuffix)
+    }
+    private var browserStateOwner: String? = null
+
+    internal var pageResume: com.webtoapp.core.webview.WebPageResume? = null
+        private set
+
+    internal fun attachPageResume(app: WebApp?, surface: BrowserSurface) {
+        val key = sessionKey ?: return
+        if (app?.appType != AppType.WEB || !app.webViewConfig.resumeLastPageOnLaunch ||
+            app.webViewConfig.clearBrowsingDataOnLaunch
+        ) {
+            pageResume?.detach()
+            pageResume = null
+            resumeStore.clearReadingPage(key)
+            return
+        }
+        val resume = pageResume ?: com.webtoapp.core.webview.WebPageResume(
+            resumeStore, key, app.url, app.webViewConfig.javaScriptEnabled
+        ).also { pageResume = it }
+        resume.attach(surface)
+    }
+
+    internal fun resolveBrowserStartUrl(url: String): String {
+        val resume = pageResume
+        if (resume == null) return consumeResumeUrl() ?: url
+        if (resumeConsumed) return url
+        markResumeConsumed()
+        return resume.startUrl(url, allowResume = normalizeWebUrlForSecurity(sessionBaseUrl()) == url)
+    }
 
     private val mouseInputCompat = com.webtoapp.core.webview.MouseInputCompat()
     private var sessionKey: String? = null
@@ -1003,6 +991,52 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
 
         super.onCreate(savedInstanceState)
         if (detachExternalLaunchIfStacked(intent)) return
+        resolveLaunch(intent) { preview, saved ->
+            showPreview(savedInstanceState, preview, saved)
+        }
+    }
+
+    private var launchJob: kotlinx.coroutines.Job? = null
+    private var previewStarted = false
+
+    private fun resolveLaunch(source: Intent, ready: (WebApp?, WebApp?) -> Unit) {
+        launchJob?.cancel()
+        launchJob = lifecycleScope.launch {
+            val preview = source.getStringExtra(EXTRA_PREVIEW_APP_JSON)?.let { json ->
+                runCatching {
+                    com.webtoapp.data.converter.Converters.gson.fromJson(json, WebApp::class.java)
+                }.onFailure { AppLogger.w("WebViewActivity", "Invalid preview project", it) }.getOrNull()
+            }
+            val id = source.getLongExtra(EXTRA_APP_ID, -1)
+            val saved = if (preview == null && id > 0 && source.getStringExtra(EXTRA_URL).isNullOrBlank()) {
+                WebToAppApplication.repository.getWebApp(id)
+            } else null
+            val policy = PreviewTrust.forApp(this@WebViewActivity, preview ?: saved)
+            val target = policy.activity(this@WebViewActivity is WebViewDocumentActivity)
+            if (policy != PreviewTrust.HOST && !PreviewTrust.supportsSeparateData(this@WebViewActivity)) {
+                Toast.makeText(this@WebViewActivity, com.webtoapp.core.i18n.StringsE.previewNeedsUpdatedWebView, Toast.LENGTH_LONG).show()
+                finish()
+            } else if (this@WebViewActivity.javaClass != target) {
+                startActivity(Intent(source).setClass(this@WebViewActivity, target))
+                finish()
+            } else {
+                ready(preview, saved)
+            }
+        }
+    }
+
+    private fun showPreview(savedInstanceState: Bundle?, previewApp: WebApp?, savedApp: WebApp?) {
+        previewStarted = true
+        if (savedApp != null) {
+            lifecycleScope.launch {
+                WebToAppApplication.repository.getWebAppById(savedApp.id).collect { current ->
+                    if (!isFinishing && (current == null ||
+                            PreviewTrust.forApp(this@WebViewActivity, current).activity(this@WebViewActivity is WebViewDocumentActivity) != this@WebViewActivity.javaClass)) {
+                        finish()
+                    }
+                }
+            }
+        }
         com.webtoapp.core.webview.DirectoryPickerRegistry.install(directoryPickerHost)
         HostPreviewMotion.install(this)
 
@@ -1027,20 +1061,14 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
         val testUrl = intent.getStringExtra(EXTRA_TEST_URL)
         val testModuleIds = intent.getStringArrayListExtra(EXTRA_TEST_MODULE_IDS)
 
-        val previewAppJson = intent.getStringExtra(EXTRA_PREVIEW_APP_JSON)
-        val previewApp: com.webtoapp.data.model.WebApp? = if (!previewAppJson.isNullOrBlank()) {
-            try {
-
-                com.webtoapp.data.converter.Converters.gson.fromJson(
-                    previewAppJson, com.webtoapp.data.model.WebApp::class.java
-                )
-            } catch (e: Exception) {
-                AppLogger.w("WebViewActivity", "Failed to parse preview WebApp JSON: ${e.message}")
-                null
-            }
-        } else null
-
-        savedInstanceState?.let { webViewStateBundle = it }
+        browserStateOwner = when {
+            previewApp != null -> "editor:${intent.getStringExtra(EXTRA_PREVIEW_APP_JSON)?.sha256()}"
+            savedApp != null -> "app:${savedApp.id}:${savedApp.url}"
+            directUrl != null -> "url:$directUrl"
+            testUrl != null -> "test:$testUrl:$testModuleIds"
+            else -> null
+        }
+        webViewStateBundle = browserStateForTarget(savedInstanceState, browserStateOwner)
         launchDirectUrl = directUrl
         launchPreviewApp = previewApp
         if (this is WebViewDocumentActivity) {
@@ -1068,45 +1096,23 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
 
                 currentIsDarkTheme = isDarkTheme
 
-                LaunchedEffect(
-                    isDarkTheme,
-                    statusBarColorMode,
-                    statusBarCustomColor,
-                    statusBarDarkIcons,
-                    statusBarColorModeDark,
-                    statusBarCustomColorDark,
-                    statusBarDarkIconsDark,
-                    statusBarAutoColor,
-                    pageBottomAutoColor
-                ) {
-                    if (!immersiveFullscreenEnabled) {
-                        val effectiveColorMode = if (isDarkTheme) statusBarColorModeDark else statusBarColorMode
-                        val effectiveCustomColor = if (isDarkTheme) statusBarCustomColorDark else statusBarCustomColor
-                        applyStatusBarColor(effectiveColorMode, effectiveCustomColor, resolvedStatusIcons(isDarkTheme), isDarkTheme)
-                        applyPageEdgeNavigation(isDarkTheme)
-                    }
-                }
-
                 WebViewScreen(
                 appId = appId,
                 directUrl = directUrl,
                 previewApp = previewApp,
+                savedApp = savedApp,
                 testUrl = testUrl,
                 testModuleIds = testModuleIds,
-                onStatusBarConfigChanged = { colorMode, customColor, darkIcons, showStatusBar, backgroundType, backgroundAlpha, colorModeDark, customColorDark, darkIconsDark, backgroundTypeDark, backgroundAlphaDark ->
-
-                    statusBarColorMode = colorMode
-                    statusBarCustomColor = customColor
-                    statusBarDarkIcons = darkIcons
-                    showStatusBarInFullscreen = showStatusBar
-                    statusBarBackgroundType = backgroundType
-                    statusBarBackgroundAlpha = backgroundAlpha
-
-                    statusBarColorModeDark = colorModeDark
-                    statusBarCustomColorDark = customColorDark
-                    statusBarDarkIconsDark = darkIconsDark
-                    statusBarBackgroundTypeDark = backgroundTypeDark
-                    statusBarBackgroundAlphaDark = backgroundAlphaDark
+                onStatusBarConfigChanged = { config ->
+                    statusBarColorMode = config.statusBarColorMode
+                    statusBarCustomColor = config.statusBarColor
+                    statusBarDarkIcons = config.statusBarDarkIcons
+                    showStatusBarInFullscreen = config.showStatusBarInFullscreen
+                    statusBarBackgroundType = config.statusBarBackgroundType
+                    statusBarColorModeDark = config.statusBarColorModeDark
+                    statusBarCustomColorDark = config.statusBarColorDark
+                    statusBarDarkIconsDark = config.statusBarDarkIconsDark
+                    statusBarBackgroundTypeDark = config.statusBarBackgroundTypeDark
                 },
                 onStatusBarAutoColorChanged = { color ->
                     if (statusBarAutoColor == color) return@WebViewScreen
@@ -1118,10 +1124,11 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
                     pageBottomAutoColor = color
                     refreshStatusBarAppearance()
                 },
-                onTopTabColor = { color ->
-                    if (topTabBarColor == color) return@WebViewScreen
-                    topTabBarColor = color
-                    refreshStatusBarAppearance()
+                onStatusBarAppearanceChanged = { appearance ->
+                    if (statusBarAppearance != appearance) {
+                        statusBarAppearance = appearance
+                        refreshStatusBarAppearance()
+                    }
                 },
                 onSavedAppLoaded = { app ->
                     resolvedSavedApp = app
@@ -1148,7 +1155,8 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
                             lifecycleScope,
                             effectiveDownloadConfig?.downloadLocationMode ?: com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD,
                             effectiveDownloadConfig?.customDownloadDirUri ?: "",
-                            effectiveDownloadConfig?.mediaAlbumName ?: ""
+                            effectiveDownloadConfig?.mediaAlbumName ?: "",
+                            currentPageUrl = { wv.url }
                         )
                         wv.addJavascriptInterface(downloadBridge, com.webtoapp.core.webview.DownloadBridge.JS_INTERFACE_NAME)
                     }
@@ -1272,6 +1280,7 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
                 }
             }
         })
+        if (this is WebViewDocumentActivity) PreviewSessions.onActivityReady(this)
     }
 
     private fun showCustomView(view: View) {
@@ -1462,15 +1471,15 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
         setIntent(intent)
         if (detachExternalLaunchIfStacked(intent)) return
         HostPreviewMotion.install(this)
-        if (this is WebViewDocumentActivity &&
-            previousKey != null &&
-            previousKey == PreviewSessions.sessionKey(intent)
-        ) {
-            PreviewSessions.onActivityReady(this)
-            return
-        }
-        if (shouldRecreateForNewIntent(intent, trackedAppId)) {
-            recreate()
+        resolveLaunch(intent) { preview, saved ->
+            if (!previewStarted) {
+                showPreview(null, preview, saved)
+            } else if (this is WebViewDocumentActivity && previousKey != null &&
+                previousKey == PreviewSessions.sessionKey(intent)) {
+                PreviewSessions.onActivityReady(this)
+            } else if (shouldRecreateForNewIntent(intent, trackedAppId)) {
+                recreate()
+            }
         }
     }
 
@@ -1513,7 +1522,12 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
     }
 
     override fun onPause() {
+        if (!previewStarted) {
+            super.onPause()
+            return
+        }
         if (trackedAppId > 0) usageTracker?.trackPause(trackedAppId)
+        pageResume?.save()
         persistResumeUrl()
         val keepMedia = backgroundMedia.onHostPause(!isFinishing && !isChangingConfigurations)
         if (!keepMedia) {
@@ -1526,7 +1540,13 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        browserSurface?.saveState(outState) ?: webView?.saveState(outState)
+        val currentView = browserSurface?.webView ?: webView
+        val restoreGuard = com.webtoapp.core.webview.WebViewRestoreGuard
+        outState.putString(STATE_PREVIEW_OWNER, browserStateOwner)
+        outState.putBundle(
+            restoreGuard.ACTIVITY_STATE_KEY,
+            if (currentView != null) restoreGuard.captureState(currentView) else webViewStateBundle
+        )
         persistResumeUrl()
     }
 
@@ -1554,13 +1574,23 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
         return bundle
     }
 
-    internal fun stashWebViewState(bundle: Bundle) {
-        webViewStateBundle = bundle
+    internal fun stashWebViewState(view: WebView) {
+        webViewStateBundle = com.webtoapp.core.webview.WebViewRestoreGuard.captureState(view)
     }
 
-    internal fun clearWebViewRefs() {
-        webView = null
-        browserSurface = null
+    internal fun clearWebViewRefs(retired: WebView? = null) {
+        if (retired == null || webView === retired) {
+            webView = null
+            nativeBridge = null
+            mediaSessionBridge?.setPlaybackActiveListener(null)
+            mediaSessionBridge?.release()
+            mediaSessionBridge = null
+            backgroundMedia.bind(null as com.webtoapp.core.webview.MediaSessionBridge?)
+        }
+        if (retired == null || browserSurface?.webView === retired) {
+            pageResume?.detach()
+            browserSurface = null
+        }
     }
 
     internal fun releaseSurfaceRefs(surface: BrowserSurface?) {
@@ -1628,6 +1658,11 @@ open class WebViewActivity : AppCompatActivity(), com.webtoapp.core.webview.Scre
     }
 
     override fun onDestroy() {
+        if (!previewStarted) {
+            super.onDestroy()
+            return
+        }
+        pageResume?.detach()
         directoryPickerHost.cancelPending()
         com.webtoapp.core.webview.DirectoryPickerRegistry.uninstall(directoryPickerHost)
 
@@ -1673,12 +1708,13 @@ fun WebViewScreen(
     appId: Long,
     directUrl: String?,
     previewApp: com.webtoapp.data.model.WebApp? = null,
+    savedApp: WebApp? = null,
     testUrl: String? = null,
     testModuleIds: List<String>? = null,
-    onStatusBarConfigChanged: ((com.webtoapp.data.model.StatusBarColorMode, String?, Boolean?, Boolean, com.webtoapp.data.model.StatusBarBackgroundType, Float, com.webtoapp.data.model.StatusBarColorMode, String?, Boolean?, com.webtoapp.data.model.StatusBarBackgroundType, Float) -> Unit)? = null,
+    onStatusBarConfigChanged: ((com.webtoapp.data.model.WebViewConfig) -> Unit)? = null,
     onStatusBarAutoColorChanged: ((String?) -> Unit)? = null,
     onPageBottomColorChanged: ((String?) -> Unit)? = null,
-    onTopTabColor: ((String?) -> Unit)? = null,
+    onStatusBarAppearanceChanged: (StatusBarAppearance) -> Unit = {},
     onSavedAppLoaded: ((WebApp) -> Unit)? = null,
     onWebViewCreated: (WebView, WebApp?) -> Unit,
     onFileChooser: (ValueCallback<Array<Uri>>?, WebChromeClient.FileChooserParams?) -> Boolean,
@@ -1800,19 +1836,11 @@ fun WebViewScreen(
     var showFindBar by remember { mutableStateOf(false) }
     var consoleMessages by remember { mutableStateOf<List<ConsoleLogEntry>>(emptyList()) }
 
-    var statusBarBackgroundType by remember { mutableStateOf("COLOR") }
-    var statusBarBackgroundColor by remember { mutableStateOf<String?>(null) }
-    var statusBarBackgroundImage by remember { mutableStateOf<String?>(null) }
-    var statusBarBackgroundAlpha by remember { mutableFloatStateOf(1.0f) }
-    var statusBarHeightDp by remember { mutableIntStateOf(0) }
     var statusBarAutoColor by remember { mutableStateOf<String?>(null) }
+    var topTabColor by remember { mutableStateOf<String?>(null) }
     var pageBottomAutoColor by remember { mutableStateOf<String?>(null) }
     var statusBarColorTracker by remember { mutableStateOf<com.webtoapp.core.webview.StatusBarPageColorTracker?>(null) }
 
-    var statusBarBackgroundTypeDarkLocal by remember { mutableStateOf("COLOR") }
-    var statusBarBackgroundColorDark by remember { mutableStateOf<String?>(null) }
-    var statusBarBackgroundImageDark by remember { mutableStateOf<String?>(null) }
-    var statusBarBackgroundAlphaDark by remember { mutableFloatStateOf(1.0f) }
 
     var wordPressPreviewState by remember { mutableStateOf<WordPressPreviewState>(WordPressPreviewState.Idle) }
     val phpRuntime = remember(webApp?.id) { WordPressPhpRuntime(context) }
@@ -1840,16 +1868,16 @@ fun WebViewScreen(
     val goHttpServer = remember(webApp?.id) { com.webtoapp.core.webview.LocalHttpServer(context) }
     var goAppRetryTrigger by remember { mutableIntStateOf(0) }
 
-    var autoRefreshController by remember { mutableStateOf<com.webtoapp.core.webview.AutoRefreshController?>(null) }
+    val autoRefreshConfig = webApp?.webViewConfig
+    val autoRefreshController = rememberAutoRefreshController(
+        enabled = autoRefreshConfig?.autoRefreshEnabled == true &&
+            (webApp?.activationEnabled != true || isActivated) &&
+            (browserSurfaceRef != null || webViewRef != null),
+        intervalSec = autoRefreshConfig?.autoRefreshIntervalSec ?: 60,
+        sessionKey = webApp?.id,
+        onReload = { reloadBrowser() }
+    )
     val autoRefreshRemaining = autoRefreshController?.remainingSeconds?.collectAsStateWithLifecycle()?.value ?: 0
-
-    fun usesPageTopStatusBarColor(app: WebApp?): Boolean {
-        val config = app?.webViewConfig ?: return false
-        return (config.statusBarBackgroundType == com.webtoapp.data.model.StatusBarBackgroundType.COLOR &&
-            config.statusBarColorMode == com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP) ||
-            (config.statusBarBackgroundTypeDark == com.webtoapp.data.model.StatusBarBackgroundType.COLOR &&
-                config.statusBarColorModeDark == com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP)
-    }
 
     fun usesPageEdgeColor(app: WebApp?): Boolean {
         val config = app?.webViewConfig ?: return false
@@ -1861,19 +1889,6 @@ fun WebViewScreen(
             config.statusBarColorMode in pageModes) ||
             (config.statusBarBackgroundTypeDark == com.webtoapp.data.model.StatusBarBackgroundType.COLOR &&
                 config.statusBarColorModeDark in pageModes)
-    }
-
-    fun resolveStatusBarOverlayColor(isDark: Boolean): String? {
-        val app = webApp ?: previewApp
-        val mode = if (isDark) app?.webViewConfig?.statusBarColorModeDark else app?.webViewConfig?.statusBarColorMode
-        val configuredColor = if (isDark) statusBarBackgroundColorDark else statusBarBackgroundColor
-        return when (mode) {
-            com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP -> statusBarAutoColor ?: configuredColor ?: if (isDark) "#1C1B1F" else "#FFFBFE"
-            com.webtoapp.data.model.StatusBarColorMode.CUSTOM -> configuredColor ?: if (isDark) "#1C1B1F" else "#FFFBFE"
-            com.webtoapp.data.model.StatusBarColorMode.THEME -> if (isDark) "#1C1B1F" else "#FFFBFE"
-            com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT -> null
-            null -> configuredColor
-        }
     }
 
     LaunchedEffect(webApp?.id, webApp?.apkExportConfig?.isolationConfig) {
@@ -1890,30 +1905,7 @@ fun WebViewScreen(
 
     LaunchedEffect(webApp) {
         webApp?.let { app ->
-            onStatusBarConfigChanged?.invoke(
-                app.webViewConfig.statusBarColorMode,
-                app.webViewConfig.statusBarColor,
-                app.webViewConfig.statusBarDarkIcons,
-                app.webViewConfig.showStatusBarInFullscreen,
-                app.webViewConfig.statusBarBackgroundType,
-                app.webViewConfig.statusBarBackgroundAlpha,
-                app.webViewConfig.statusBarColorModeDark,
-                app.webViewConfig.statusBarColorDark,
-                app.webViewConfig.statusBarDarkIconsDark,
-                app.webViewConfig.statusBarBackgroundTypeDark,
-                app.webViewConfig.statusBarBackgroundAlphaDark
-            )
-
-            statusBarBackgroundType = app.webViewConfig.statusBarBackgroundType.name
-            statusBarBackgroundColor = app.webViewConfig.statusBarColor
-            statusBarBackgroundImage = app.webViewConfig.statusBarBackgroundImage
-            statusBarBackgroundAlpha = app.webViewConfig.statusBarBackgroundAlpha
-            statusBarHeightDp = app.webViewConfig.statusBarHeightDp
-
-            statusBarBackgroundTypeDarkLocal = app.webViewConfig.statusBarBackgroundTypeDark.name
-            statusBarBackgroundColorDark = app.webViewConfig.statusBarColorDark
-            statusBarBackgroundImageDark = app.webViewConfig.statusBarBackgroundImageDark
-            statusBarBackgroundAlphaDark = app.webViewConfig.statusBarBackgroundAlphaDark
+            onStatusBarConfigChanged?.invoke(app.webViewConfig)
 
             (context as? WebViewActivity)?.let { activity ->
                 activity.showNavigationBarInFullscreen = app.webViewConfig.showNavigationBarInFullscreen
@@ -1937,24 +1929,8 @@ fun WebViewScreen(
         }
     }
 
-    LaunchedEffect(webApp?.id, webApp?.webViewConfig?.autoRefreshEnabled, webApp?.webViewConfig?.autoRefreshIntervalSec, webApp?.webViewConfig?.autoRefreshShowCountdown, isActivated) {
-        autoRefreshController?.stop()
-        autoRefreshController = null
-        val app = webApp ?: return@LaunchedEffect
-        if (!app.webViewConfig.autoRefreshEnabled) return@LaunchedEffect
-        if (app.activationEnabled && !isActivated) return@LaunchedEffect
-        val controller = com.webtoapp.core.webview.AutoRefreshController(
-            intervalSec = app.webViewConfig.autoRefreshIntervalSec.coerceAtLeast(1),
-            showCountdown = app.webViewConfig.autoRefreshShowCountdown,
-            onReload = { reloadBrowser() }
-        )
-        autoRefreshController = controller
-        controller.start()
-    }
-
     DisposableEffect(Unit) {
         onDispose {
-            autoRefreshController?.stop()
             statusBarColorTracker?.detach()
             statusBarColorTracker = null
             onStatusBarAutoColorChanged?.invoke(null)
@@ -2065,7 +2041,7 @@ fun WebViewScreen(
         }
 
         if (appId > 0) {
-            val app = repository.getWebApp(appId)
+            val app = savedApp
             if (app != null && !AdvancedAppTypes.isUsable(context, app.appType)) {
                 Toast.makeText(context, Strings.advancedFeaturesOff, Toast.LENGTH_SHORT).show()
                 activity.finish()
@@ -3071,6 +3047,7 @@ fun WebViewScreen(
             override fun onPageStarted(url: String?) {
 
                 if (url == "about:blank") return
+                (context as? WebViewActivity)?.pageResume?.onPageStarted()
                 isLoading = true
                 currentUrl = url ?: ""
                 errorMessage = null
@@ -3088,6 +3065,7 @@ fun WebViewScreen(
             }
 
             override fun onPageCommitVisible(url: String?) {
+                (context as? WebViewActivity)?.pageResume?.onPageCommitVisible(url)
                 statusBarColorTracker?.scheduleSample(48L, settle = true)
             }
 
@@ -3113,6 +3091,7 @@ fun WebViewScreen(
 
             override fun onPageFinished(url: String?) {
                 if (url == "about:blank") return
+                (context as? WebViewActivity)?.pageResume?.onPageFinished(url)
                 isLoading = false
                 isRefreshing = false
                 if (url != null && !url.startsWith("file:///")) {
@@ -3156,12 +3135,14 @@ fun WebViewScreen(
             override fun onIconReceived(icon: Bitmap?) {}
 
             override fun onError(errorCode: Int, description: String) {
+                (context as? WebViewActivity)?.pageResume?.onPageFailed()
                 errorMessage = description
                 isLoading = false
                 isRefreshing = false
             }
 
             override fun onSslError(error: String) {
+                (context as? WebViewActivity)?.pageResume?.onPageFailed()
                 errorMessage = Strings.sslError
             }
 
@@ -3232,7 +3213,8 @@ fun WebViewScreen(
                 userAgent: String,
                 contentDisposition: String,
                 mimeType: String,
-                contentLength: Long
+                contentLength: Long,
+                referrer: String?
             ) {
 
                 val effectiveApp = webApp ?: previewApp
@@ -3242,8 +3224,7 @@ fun WebViewScreen(
                     userAgent = userAgent,
                     contentDisposition = contentDisposition,
                     mimeType = mimeType,
-                    contentLength = contentLength,
-                    scope = scope,
+                    referrer = referrer,
                     downloadLocationMode = effectiveApp?.webViewConfig?.downloadLocationMode
                         ?: com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD,
                     customDownloadDirUri = effectiveApp?.webViewConfig?.customDownloadDirUri ?: "",
@@ -3434,14 +3415,21 @@ fun WebViewScreen(
                 )).takeLast(CONSOLE_LOG_CAP)
             }
 
-            override fun onRenderProcessGone(didCrash: Boolean) {
-                AppLogger.w("WebViewActivity", "Render process gone (crash=$didCrash), triggering WebView recreation")
-                webViewRef = null
+            override fun onRenderProcessGone(webView: WebView, didCrash: Boolean) {
                 errorMessage = null
+                if (webViewRef !== webView && browserSurfaceRef?.webView !== webView) return
+                AppLogger.w("WebViewActivity", "Render process gone (crash=$didCrash), triggering WebView recreation")
+                if (webViewRef === webView) webViewRef = null
+                if (browserSurfaceRef?.webView === webView) browserSurfaceRef = null
+                (context as? WebViewActivity)?.clearWebViewRefs(webView)
+                statusBarColorTracker?.detach()
+                statusBarColorTracker = null
+
+                val app = webApp
+                if (app?.appType == com.webtoapp.data.model.AppType.MULTI_WEB) return
 
                 webViewRecreationKey++
 
-                val app = webApp
                 when (app?.appType) {
                     com.webtoapp.data.model.AppType.PHP_APP -> phpAppRetryTrigger++
                     com.webtoapp.data.model.AppType.NODEJS_APP -> nodeJsAppRetryTrigger++
@@ -3476,13 +3464,8 @@ fun WebViewScreen(
                         stillCurrent = { webViewRef === wv }
                     ) {
                         AppLogger.w("WebViewActivity", "Renderer unresponsive after resume — recreating WebView")
-                        runCatching {
-                            wv.stopLoading()
-                            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                            wv.destroy()
-                        }
-                        webViewManager.discardWebView(wv)
-                        webViewCallbacks.onRenderProcessGone(false)
+                        webViewCallbacks.onRenderProcessGone(wv, false)
+                        webViewManager.destroyRetiredWebView(wv)
                     }
                 }
             }
@@ -3496,18 +3479,14 @@ fun WebViewScreen(
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
             override fun onLowMemory() {}
             override fun onTrimMemory(level: Int) {
-                if (!com.webtoapp.core.webview.WebViewMemoryTrimmer.onTrimMemory(level, context)) return
+                if (!com.webtoapp.core.webview.WebViewMemoryTrimmer.onTrimMemory(level)) return
                 if (com.webtoapp.core.webview.FileChooserLifetime.isOpen()) {
                     AppLogger.w("WebViewActivity", "WebView callback in flight — keeping the WebView through trim")
                     return
                 }
                 val wv = webViewRef ?: return
                 if (memoryTeardownPending) return
-                val bundle = android.os.Bundle()
-                runCatching { wv.saveState(bundle) }
-                if (!bundle.isEmpty) {
-                    (context as? WebViewActivity)?.stashWebViewState(bundle)
-                }
+                (context as? WebViewActivity)?.stashWebViewState(wv)
                 AppLogger.w("WebViewActivity", "TRIM_MEMORY_COMPLETE — tearing down WebView, will rebuild on resume")
                 runCatching {
                     wv.stopLoading()
@@ -3698,16 +3677,26 @@ fun WebViewScreen(
         onFullscreenModeChanged(hideToolbar)
     }
 
+    val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val previewDark = com.webtoapp.ui.theme.LocalIsDarkTheme.current
+    LaunchedEffect(systemDark, previewDark) {
+        statusBarColorTracker?.reset()
+        statusBarColorTracker?.scheduleSample(56L, settle = true)
+    }
+
+    val statusConfig = (webApp ?: previewApp)?.webViewConfig
+    val statusBarHeightDp = statusConfig?.statusBarHeightDp ?: -1
+    val previewMode = if (previewDark) statusConfig?.statusBarColorModeDark else statusConfig?.statusBarColorMode
+    val previewBgType = if (previewDark) statusConfig?.statusBarBackgroundTypeDark else statusConfig?.statusBarBackgroundType
+    val customBand = if (previewDark) statusConfig?.statusBarColorDark else statusConfig?.statusBarColor
+    val classicSystemBars = WindowHelper.isClassicKeyboardResize(statusConfig?.keyboardAdjustMode)
+
     val isMultiWeb = webApp?.appType == com.webtoapp.data.model.AppType.MULTI_WEB
     Box(modifier = Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalBrowserChromeHost provides if (shouldShowTopBar) chromeHost else null) {
     Scaffold(
 
-        contentWindowInsets = if (hideToolbar) {
-            WindowInsets(0)
-        } else {
-            ScaffoldDefaults.contentWindowInsets
-        },
+        contentWindowInsets = webViewScaffoldInsets(hideToolbar, toolbarCfg?.keyboardAdjustMode),
         modifier = (if (hideToolbar) Modifier.fillMaxSize() else Modifier).then(panelImePadding),
         topBar = {
             if (shouldShowTopBar) {
@@ -3754,8 +3743,6 @@ fun WebViewScreen(
 
         val density = LocalDensity.current
 
-        val classicSystemBars = com.webtoapp.ui.shared.WindowHelper.isClassicSystemBarsWindow(activity)
-
         val systemStatusBarHeightDp = if (classicSystemBars) {
             0.dp
         } else {
@@ -3769,18 +3756,14 @@ fun WebViewScreen(
 
         val actualStatusBarPadding = if (statusBarHeightDp >= 0) statusBarHeightDp.dp else systemStatusBarHeightDp
 
-        val previewDark = com.webtoapp.ui.theme.LocalIsDarkTheme.current
-        val effBgType = if (previewDark) statusBarBackgroundTypeDarkLocal else statusBarBackgroundType
-        val effMode = if (previewDark) webApp?.webViewConfig?.statusBarColorModeDark else webApp?.webViewConfig?.statusBarColorMode
-        val barOverlaysContent = effBgType == "IMAGE" ||
-            effMode == com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT
+        val barOverlaysContent = previewBgType?.name == "IMAGE" ||
+            previewMode == com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT
 
         val padTop = (webApp?.webViewConfig?.fullscreenPadTop ?: 0).dp
         val padStart = (webApp?.webViewConfig?.fullscreenPadStart ?: 0).dp
         val padEnd = (webApp?.webViewConfig?.fullscreenPadEnd ?: 0).dp
         val padBottom = effectiveBottomContentPadding((webApp?.webViewConfig?.fullscreenPadBottom ?: 0).dp)
-        val previewModeName = effMode?.name ?: com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT.name
-        val customBand = if (previewDark) webApp?.webViewConfig?.statusBarColorDark else webApp?.webViewConfig?.statusBarColor
+        val previewModeName = previewMode?.name ?: "TRANSPARENT"
         val topBand = parseBandColor(PageEdgeChrome.topBandHex(previewModeName, statusBarAutoColor, customBand, previewDark))
         val bottomBand = parseBandColor(
             PageEdgeChrome.bottomBandHex(previewModeName, pageBottomAutoColor, statusBarAutoColor, customBand, previewDark)
@@ -3809,7 +3792,7 @@ fun WebViewScreen(
 
         Box(modifier = contentModifier) {
 
-            if (autoRefreshRemaining > 0 && autoRefreshController?.countdownVisible == true) {
+            if (autoRefreshRemaining > 0 && autoRefreshConfig?.autoRefreshShowCountdown == true) {
                 AutoRefreshCountdownChip(
                     remainingSeconds = autoRefreshRemaining,
                     onClick = { autoRefreshController?.pauseBriefly() },
@@ -3968,10 +3951,11 @@ fun WebViewScreen(
                     ) {
                     com.webtoapp.ui.shell.MultiWebShellMode(
                         config = shellConfig,
+                        previewAppId = mwApp.id,
                         webViewConfig = mwApp.webViewConfig,
                         webViewCallbacks = webViewCallbacks,
                         webViewManager = webViewManager,
-                        onTopTabColor = { onTopTabColor?.invoke(it) },
+                        onTopTabColor = { topTabColor = it },
                         onWebViewCreated = { wv ->
                             statusBarColorTracker?.detach()
                             val tracker = com.webtoapp.core.webview.StatusBarPageColorTracker(
@@ -4065,6 +4049,7 @@ fun WebViewScreen(
                                     (context as? WebViewActivity)?.browserSurface = surface
                                     webViewRef = parked
                                     onWebViewCreated(parked, webApp)
+                                    (context as? WebViewActivity)?.attachPageResume(webApp, surface)
                                     addView(parked)
                                 }
                             }
@@ -4120,7 +4105,7 @@ fun WebViewScreen(
                                     config = previewWebViewConfig,
                                     webViewManager = webViewManager,
                                     callbacks = webViewCallbacks,
-                                    adBlocker = com.webtoapp.WebToAppApplication.adBlock,
+                                    adBlocker = { com.webtoapp.WebToAppApplication.adBlock },
                                     pluginsEnabled = pluginsEnabled,
                                     pluginEntryStyle = previewPluginEntryStyle,
                                     pluginPanelStyle = previewPluginPanelStyle,
@@ -4153,7 +4138,10 @@ fun WebViewScreen(
                                 }
                                 tag = surface
                                 browserSurfaceRef = surface
-                                (context as? WebViewActivity)?.browserSurface = surface
+                                (context as? WebViewActivity)?.let { host ->
+                                    host.browserSurface = surface
+                                    host.attachPageResume(webApp, surface)
+                                }
                                 val createdWebView = surface.webView
                                 if (createdWebView == null &&
                                     (webApp?.webViewConfig?.enableMediaSession == true ||
@@ -4309,16 +4297,18 @@ fun WebViewScreen(
                                     tracker.scheduleSample(80L, settle = true)
                                     val host = context as? WebViewActivity
                                     val savedState = host?.consumeWebViewState()
-                                    val restored = savedState?.let { restoreState(it) }
-                                    val externalJumpUrl = if (restored != null) host?.consumeExternalJump() else null
-                                    if (restored != null &&
-                                        com.webtoapp.core.webview.WebViewRestoreGuard
-                                            .isUsableRestoredUrl(restored.currentItem?.url, externalJumpUrl)
-                                    ) {
+                                    val restoreGuard = com.webtoapp.core.webview.WebViewRestoreGuard
+                                    val restored = savedState?.let { restoreGuard.restoreHistory(this, it) }
+                                    val restoredUrl = restored?.currentItem?.url ?: savedState?.let(restoreGuard::fallbackUrl)
+                                    val externalJumpUrl = if (restoredUrl != null) host?.consumeExternalJump() else null
+                                    if (restoredUrl != null && restoreGuard.isUsableRestoredUrl(restoredUrl, externalJumpUrl)) {
                                         host?.markResumeConsumed()
-                                        adBlocker.runWhenRulesInstalled { reload() }
+                                        host?.pageResume?.restoreFromHistory(restoredUrl)
+                                        adBlocker.runWhenRulesInstalled {
+                                            if (restored != null) reload() else loadUrl(restoredUrl)
+                                        }
                                     } else {
-                                        val startUrl = host?.consumeResumeUrl() ?: targetUrl
+                                        val startUrl = host?.resolveBrowserStartUrl(targetUrl) ?: targetUrl
                                         adBlocker.runWhenRulesInstalled { loadUrl(startUrl) }
                                     }
                                     }
@@ -4338,7 +4328,7 @@ fun WebViewScreen(
                                         )
                                     )
                                     if (targetUrl.isNotEmpty()) {
-                                        val startUrl = (context as? WebViewActivity)?.consumeResumeUrl() ?: targetUrl
+                                        val startUrl = (context as? WebViewActivity)?.resolveBrowserStartUrl(targetUrl) ?: targetUrl
                                         adBlocker.runWhenRulesInstalled { loadInBrowser(startUrl) }
                                     }
                                 }
@@ -4353,14 +4343,17 @@ fun WebViewScreen(
                         onRelease = { swipeLayout ->
                             val surface = swipeLayout.tag as? BrowserSurface
                             val retained = surface?.webView
-                            if (retained != null &&
+                            val retired = retained != null && webViewManager.isWebViewRetired(retained)
+                            if (!retired && retained != null &&
                                 com.webtoapp.core.webview.FileChooserLifetime.shouldRetain(retained)
                             ) {
                                 (retained.parent as? android.view.ViewGroup)?.removeView(retained)
                                 swipeLayout.removeAllViews()
                             } else {
-                                surface?.webView?.let { webViewManager.discardWebView(it) }
-                                surface?.destroy()
+                                if (!retired) {
+                                    surface?.webView?.let { webViewManager.discardWebView(it) }
+                                    surface?.destroy()
+                                }
                                 if (browserSurfaceRef === surface) browserSurfaceRef = null
                                 (context as? WebViewActivity)?.releaseSurfaceRefs(surface)
                                 swipeLayout.removeAllViews()
@@ -4591,29 +4584,23 @@ fun WebViewScreen(
     }
     }
 
-    val overlayIsDark = com.webtoapp.ui.theme.LocalIsDarkTheme.current
-    val previewStatusMode = if (overlayIsDark) {
-        webApp?.webViewConfig?.statusBarColorModeDark
-    } else {
-        webApp?.webViewConfig?.statusBarColorMode
-    }
-    val previewStatusBackgroundType = if (overlayIsDark) statusBarBackgroundTypeDarkLocal else statusBarBackgroundType
-    val previewPaintsBand = previewStatusMode != null &&
-        (previewStatusMode != com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT ||
-            (isMultiWeb && previewStatusBackgroundType == "IMAGE"))
-    if (!com.webtoapp.ui.shared.WindowHelper.isClassicSystemBarsWindow(activity) &&
-        previewPaintsBand &&
-        (hideToolbar && webApp?.webViewConfig?.showStatusBarInFullscreen == true || !hideToolbar)
-    ) {
-        com.webtoapp.ui.components.StatusBarOverlay(
-            show = true,
-            backgroundType = previewStatusBackgroundType,
-            backgroundColor = resolveStatusBarOverlayColor(overlayIsDark),
-            backgroundImagePath = if (overlayIsDark) statusBarBackgroundImageDark else statusBarBackgroundImage,
-            alpha = if (overlayIsDark) statusBarBackgroundAlphaDark else statusBarBackgroundAlpha,
-            heightDp = statusBarHeightDp,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
+    val appearance = resolveStatusBarAppearance(
+        mode = previewMode?.name ?: "TRANSPARENT",
+        customColor = customBand,
+        backgroundType = previewBgType?.name ?: "COLOR",
+        backgroundImage = if (previewDark) statusConfig?.statusBarBackgroundImageDark else statusConfig?.statusBarBackgroundImage,
+        backgroundAlpha = (if (previewDark) statusConfig?.statusBarBackgroundAlphaDark else statusConfig?.statusBarBackgroundAlpha) ?: 1f,
+        darkIcons = if (previewDark) statusConfig?.statusBarDarkIconsDark else statusConfig?.statusBarDarkIcons,
+        pageTop = statusBarAutoColor,
+        topTabColor = topTabColor,
+        themeColor = (if (shouldShowTopBar) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background).toArgb(),
+        pageBehindBar = hideToolbar && !shouldShowTopBar,
+        browserToolbarVisible = shouldShowTopBar,
+        classicWindow = classicSystemBars
+    )
+    SideEffect { onStatusBarAppearanceChanged(appearance) }
+    if (!hideToolbar || statusConfig?.showStatusBarInFullscreen == true) {
+        StatusBarOverlay(appearance, statusBarHeightDp, Modifier.align(Alignment.TopStart))
     }
 
     val previewBgm = webApp

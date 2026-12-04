@@ -24,7 +24,6 @@ private fun isLocalRuntimeShellUrl(url: String?): Boolean {
         url.startsWith("http://localhost:", ignoreCase = true)
 }
 
-/** Marker prefixes used by our own injected wrappers (userscripts, modules, bridges). */
 private fun isOwnInjectionMarker(message: String): Boolean =
     message.startsWith("[UserScript:") || message.startsWith("[WebToApp") ||
         message.startsWith("[WTA]") || message.startsWith("[wta-")
@@ -44,8 +43,7 @@ fun createShellWebViewCallbacks(
     updateProgress: (Int) -> Unit,
     updateError: (String?) -> Unit,
     updateNavigation: (canBack: Boolean, canForward: Boolean) -> Unit,
-    updateWebViewRef: (WebView?) -> Unit,
-    notifyRecreationKeyIncrement: () -> Unit,
+    onWebViewRetired: (WebView) -> Unit,
     notifyLongPressMenu: (LongPressHandler.LongPressResult, Float, Float) -> Unit,
     resetStatusBarAutoColor: () -> Unit = {},
     scheduleStatusBarAutoColorSample: () -> Unit = {},
@@ -54,12 +52,9 @@ fun createShellWebViewCallbacks(
 ): WebViewCallbacks {
     return object : WebViewCallbacks {
         override fun onPageStarted(url: String?) {
+            (context as? ShellActivity)?.pageResume?.onPageStarted()
             if (url == "about:blank") return
-            // A main-frame navigation replaces whatever failed before it. The HTTP error
-            // card is otherwise left on top of a player that recovered on retry.
             updateError(null)
-            // Issue #943: a share arriving mid-navigation must not be pushed into the document
-            // that is on its way out.
             (context as? ShellActivity)?.onShellPageStarted()
             updateLoading(true)
             updateUrl(url ?: "")
@@ -78,10 +73,6 @@ fun createShellWebViewCallbacks(
                 else -> ConsoleLevel.LOG
             }
             AppLogger.d("ShellConsole", "[$consoleLevel] $message ($sourceId:$lineNumber)")
-            // Errors thrown inside our injected wrappers (userscripts, modules, bridges)
-            // only ever reach the page console — users see "script does nothing" with no
-            // trace. Echo marker-prefixed messages into the shell log so the copied error
-            // report / log file carries them.
             if (level >= 3 && isOwnInjectionMarker(message)) {
                 val line = "[$consoleLevel] $message ($sourceId:$lineNumber)"
                 if (level >= 4) {
@@ -103,19 +94,18 @@ fun createShellWebViewCallbacks(
         }
 
         override fun onNavigationStateChanged(canGoBack: Boolean, canGoForward: Boolean) {
-            // GeckoView kernel: history state arrives as engine events because there is no
-            // WebView to poll (webViewRefProvider() stays null). Without this the toolbar
-            // back/forward buttons never enable in generated Gecko apps.
             updateNavigation(canGoBack, canGoForward)
         }
 
         override fun onPageCommitVisible(url: String?) {
+            (context as? ShellActivity)?.pageResume?.onPageCommitVisible(url)
             scheduleStatusBarAutoColorSample()
         }
 
         override fun onPageFinished(url: String?) {
             if (url == "about:blank") return
             updateLoading(false)
+            (context as? ShellActivity)?.pageResume?.onPageFinished(url)
             onRefreshFinished()
             updateUrl(url ?: "")
             com.webtoapp.core.shell.ShellLogger.logWebView("Loading complete", url ?: "")
@@ -136,11 +126,7 @@ fun createShellWebViewCallbacks(
                 }
 
             }
-            // WebViews without document-start script support lose the
-            // media-session polyfill on every navigation; re-inject it
-            // (idempotent). Runs for local runtime pages too.
             (context as? ShellActivity)?.mediaSessionBridge?.onPageFinishedFallback()
-            // Issue #943: release any share that was queued while the page was still loading.
             (context as? ShellActivity)?.onShellPageReady()
             scheduleStatusBarAutoColorSample()
         }
@@ -157,19 +143,19 @@ fun createShellWebViewCallbacks(
         override fun onIconReceived(icon: Bitmap?) {}
 
         override fun onError(errorCode: Int, description: String) {
+            (context as? ShellActivity)?.pageResume?.onPageFailed()
             updateError(description)
             updateLoading(false)
             com.webtoapp.core.shell.ShellLogger.logWebView("加载错误", currentUrlProvider(), "errorCode=$errorCode, description=$description")
         }
 
         override fun onSslError(error: String) {
+            (context as? ShellActivity)?.pageResume?.onPageFailed()
             updateError(Strings.sslError)
             com.webtoapp.core.shell.ShellLogger.logWebView("SSL错误", currentUrlProvider(), error)
         }
 
         override fun onExternalAppLaunch(url: String, sourceUrl: String?) {
-            // The page that bounced out is usually a one-shot trampoline; flag it
-            // so a post-process-death restore never reloads it (#1030).
             (context as? ShellActivity)?.noteExternalAppLaunch(sourceUrl)
         }
 
@@ -190,8 +176,6 @@ fun createShellWebViewCallbacks(
         }
 
         override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
-            // Fullscreen playback can start without another navigation. Drop a 403 card
-            // that was painted for the request the player just recovered from.
             updateError(null)
             view?.let { handleShowCustomView(it, callback) }
         }
@@ -250,11 +234,12 @@ fun createShellWebViewCallbacks(
             userAgent: String,
             contentDisposition: String,
             mimeType: String,
-            contentLength: Long
+            contentLength: Long,
+            referrer: String?
         ) {
 
             (context as? ShellActivity)?.handleDownloadWithPermission(
-                url, userAgent, contentDisposition, mimeType, contentLength
+                url, userAgent, contentDisposition, mimeType, referrer
             )
         }
 
@@ -320,11 +305,10 @@ fun createShellWebViewCallbacks(
             return LongPressHapticGate.finish(webView, hapticOnActionOnly, handled)
         }
 
-        override fun onRenderProcessGone(didCrash: Boolean) {
-            AppLogger.w("ShellActivity", "Render process gone (crash=$didCrash), triggering WebView recreation")
-            updateWebViewRef(null)
+        override fun onRenderProcessGone(webView: WebView, didCrash: Boolean) {
+            AppLogger.w("ShellActivity", "Render process gone (crash=$didCrash)")
             updateError(null)
-            notifyRecreationKeyIncrement()
+            onWebViewRetired(webView)
         }
     }
 }

@@ -14,7 +14,8 @@ Output: `app/build/outputs/apk/standard/release/app-standard-release-unsigned.ap
 | --- | --- |
 | Firebase Cloud Messaging | Omitted. Push still works through the Web Notification polyfill, HTTP polling, and WebSocket. |
 | Google Sign-In (Play Services / Credential Manager) | Omitted. `NativeBridge.googleSignIn` returns `UNAVAILABLE`. |
-| Play Services FIDO (GeckoView WebAuthn) | Excluded. Other GeckoView paths are unchanged. |
+| Browser engine | Android System WebView. |
+| Cronet | Native libraries ship in the host and are copied into exports that use HTTP/3 or ECH. |
 | Release signing | `signingConfig` is null so the APK stays unsigned. |
 | Host editor | FCM / Google Sign-In entries are hidden. Saved config fields stay in the schema so export no-ops instead of forking JSON. |
 
@@ -52,15 +53,15 @@ RepoType: git
 Repo: https://github.com/shiaho777/web-to-app.git
 
 Builds:
-  - versionName: "2.9.0"
-    versionCode: 88
-    commit: v2.9.0
+  - versionName: "2.9.8"
+    versionCode: 92
+    commit: v2.9.8
     subdir: app
     gradle:
       - standard
     gradleprops:
       - fdroid=true
-    ndk: r28c
+    ndk: 28.2.13676358
     rm:
       - app/src/google
 
@@ -69,7 +70,7 @@ UpdateCheckMode: Tags
 UpdateCheckData: app/build.gradle.kts|versionCode = (\d+)|.|versionName = "([^"]+)"
 ```
 
-Tag the same commit that GitHub Releases use (`v2.9.0`). F-Droid and GitHub then ship the same version from one tag; F-Droid's signing key is different, so the two APKs cannot update each other.
+Tag the same commit that GitHub Releases use (`v2.9.8`). Use the complete recipe in `metadata/com.webtoapp.yml`, which also removes development examples and sample archives and strips inactive Google dependencies before source scanning. Update each APK through its original channel to keep the same signing key.
 
 ## Do not mix templates
 

@@ -14,22 +14,40 @@ RepoType: git
 Repo: https://github.com/shiaho777/web-to-app.git
 
 Builds:
-  - versionName: "2.9.0"
-    versionCode: 88
-    commit: v2.9.0
+  - versionName: "2.9.8"
+    versionCode: 92
+    commit: v2.9.8
     subdir: app
     gradle:
       - standard
     gradleprops:
       - fdroid=true
-    ndk: r28c
+    ndk: 28.2.13676358
     rm:
       - app/src/google
+      - examples
+      - gradle/geckoview-repository.settings.gradle.kts
+      - sample-bundles
+    prebuild: |-
+      python3 -c '
+      from pathlib import Path
+
+      markers = (
+          "com.google.firebase:",
+          "androidx.credentials:credentials-play-services-auth:",
+          "com.google.android.libraries.identity.googleid:",
+      )
+      for path in (Path("build.gradle.kts"), Path("../shell/build.gradle.kts")):
+          lines = path.read_text().splitlines(keepends=True)
+          path.write_text("".join(line for line in lines if not any(marker in line for marker in markers)))
+      '
 
 MaintainerNotes: |-
-  One source tree. -Pfdroid=true drops Firebase, Play Services Google
-  Sign-In, and GeckoView's FIDO client, and leaves the APK
-  unsigned. Do not mix with a normal release in the same Gradle run.
+  One source tree. -Pfdroid=true uses Android System WebView, bundles the
+  Cronet native library, omits the proprietary Google SDKs and leaves the APK
+  unsigned. The preparation step strips the inactive Google dependency entries
+  before scanning the source. The root sample archives and development examples
+  are outside the APK build inputs.
   UpdateCheckData is pinned to app/build.gradle.kts because that is the
   released host version. The shell template version is kept in sync with it
   by ReleaseVersionParityTest, so either file would report the same release.
@@ -37,5 +55,5 @@ MaintainerNotes: |-
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+$
 UpdateCheckData: app/build.gradle.kts|versionCode = (\d+)|.|versionName = "([^"]+)"
-CurrentVersion: "2.9.0"
-CurrentVersionCode: 88
+CurrentVersion: "2.9.8"
+CurrentVersionCode: 92

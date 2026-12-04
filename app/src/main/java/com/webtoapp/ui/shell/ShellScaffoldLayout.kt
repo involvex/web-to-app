@@ -33,11 +33,11 @@ import com.webtoapp.ui.shared.effectiveBottomContentPadding
 import com.webtoapp.ui.shared.pageEdgeBands
 import com.webtoapp.ui.shared.needsPanelImePadding
 import com.webtoapp.ui.shared.parseBandColor
+import com.webtoapp.ui.shared.webViewScaffoldInsets
 import com.webtoapp.core.webview.WebViewCallbacks
 import com.webtoapp.data.model.WebViewConfig
-import com.webtoapp.data.model.hasAnyToolbarItem
-import com.webtoapp.data.model.isBrowserToolbarVisible
 import com.webtoapp.data.model.resolveToolbarButtons
+import com.webtoapp.ui.components.rememberAutoRefreshController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +45,7 @@ fun BoxScope.ShellScaffoldLayout(
     config: ShellConfig,
     appType: String,
     hideToolbar: Boolean,
+    showToolbar: Boolean,
 
     isLoading: Boolean,
     loadProgress: Int,
@@ -61,7 +62,7 @@ fun BoxScope.ShellScaffoldLayout(
     browserSurface: com.webtoapp.core.engine.BrowserSurface? = null,
     webViewConfig: WebViewConfig,
     webViewCallbacks: WebViewCallbacks,
-    webViewManager: com.webtoapp.core.webview.WebViewManager,
+    webViewManager: Lazy<com.webtoapp.core.webview.WebViewManager>,
     deepLinkUrl: String?,
     bgmState: BgmPlayerState,
 
@@ -92,40 +93,17 @@ fun BoxScope.ShellScaffoldLayout(
 ) {
     val context = LocalContext.current
 
-    var autoRefreshController by remember { mutableStateOf<com.webtoapp.core.webview.AutoRefreshController?>(null) }
+    val autoRefreshController = rememberAutoRefreshController(
+        enabled = webViewConfig.autoRefreshEnabled && isActivationChecked &&
+            (isActivated || !config.activationEnabled) && (browserSurface != null || webViewRef != null),
+        intervalSec = webViewConfig.autoRefreshIntervalSec,
+        sessionKey = webViewRecreationKey,
+        onReload = { browserSurface?.reload() ?: webViewRef?.reload() }
+    )
     val autoRefreshRemaining = autoRefreshController?.remainingSeconds?.collectAsStateWithLifecycle()?.value ?: 0
-
-    LaunchedEffect(webViewConfig.autoRefreshEnabled, webViewConfig.autoRefreshIntervalSec, webViewConfig.autoRefreshShowCountdown, webViewRecreationKey) {
-        autoRefreshController?.stop()
-        autoRefreshController = null
-        if (!webViewConfig.autoRefreshEnabled) return@LaunchedEffect
-        val controller = com.webtoapp.core.webview.AutoRefreshController(
-            intervalSec = webViewConfig.autoRefreshIntervalSec.coerceAtLeast(1),
-            showCountdown = webViewConfig.autoRefreshShowCountdown,
-            onReload = { browserSurface?.reload() ?: webViewRef?.reload() }
-        )
-        autoRefreshController = controller
-        controller.start()
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            autoRefreshController?.stop()
-        }
-    }
 
     val toolbarCfg = config.webViewConfig
     val toolbarEnabled = toolbarCfg.browserToolbarEnabled
-    val hasAnyItem = hasAnyToolbarItem(
-        toolbarShowTitle = toolbarCfg.toolbarShowTitle,
-        toolbarShowUrl = toolbarCfg.toolbarShowUrl,
-        toolbarShowBack = toolbarCfg.toolbarShowBack,
-        toolbarShowForward = toolbarCfg.toolbarShowForward,
-        toolbarShowRefresh = toolbarCfg.toolbarShowRefresh,
-        toolbarShowConsole = toolbarCfg.toolbarShowConsole,
-        toolbarShowFind = toolbarCfg.toolbarShowFind
-    )
-    val showToolbar = isBrowserToolbarVisible(toolbarEnabled, hasAnyItem)
     val chromeHost = remember { BrowserChromeHost() }
 
     val toolbarVisibility = resolveToolbarButtons(
@@ -148,11 +126,7 @@ fun BoxScope.ShellScaffoldLayout(
     CompositionLocalProvider(LocalBrowserChromeHost provides if (showToolbar) chromeHost else null) {
     Scaffold(
 
-        contentWindowInsets = if (hideToolbar) {
-            WindowInsets(0, 0, 0, 0)
-        } else {
-            ScaffoldDefaults.contentWindowInsets
-        },
+        contentWindowInsets = webViewScaffoldInsets(hideToolbar, webViewConfig.keyboardAdjustMode),
         modifier = panelImePadding,
         topBar = {
             if (showToolbar) {
@@ -329,7 +303,7 @@ fun BoxScope.ShellScaffoldLayout(
                 )
             }
 
-            if (autoRefreshRemaining > 0 && autoRefreshController?.countdownVisible == true) {
+            if (autoRefreshRemaining > 0 && webViewConfig.autoRefreshShowCountdown) {
                 com.webtoapp.ui.components.AutoRefreshCountdownChip(
                     remainingSeconds = autoRefreshRemaining,
                     onClick = { autoRefreshController?.pauseBriefly() },
@@ -372,7 +346,7 @@ fun BoxScope.ShellScaffoldLayout(
                 )
             }
 
-            if (config.pluginsEnabled) {
+            if (config.pluginsEnabled && (!config.androidTvMode || config.embeddedPlugins.any { it.hasPanel })) {
                 val pluginContext = LocalContext.current
                 val pluginsUnsupported = remember(config.engineType, webViewConfig.dnsConfig.echEffective) {
                     com.webtoapp.core.engine.EngineViewFactory.resolveEngineType(
@@ -464,7 +438,7 @@ private fun ShellContentArea(
     webViewRecreationKey: Int,
     webViewConfig: WebViewConfig,
     webViewCallbacks: WebViewCallbacks,
-    webViewManager: com.webtoapp.core.webview.WebViewManager,
+    webViewManager: Lazy<com.webtoapp.core.webview.WebViewManager>,
     deepLinkUrl: String?,
 
     swipeRefreshEnabled: Boolean,

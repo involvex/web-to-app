@@ -62,28 +62,28 @@
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="../assets/screenshots/01-home.jpg" width="200" alt="「我的应用」主页"><br><sub><b>主页</b> —— 应用项目一览</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/02-app-types.jpg" width="200" alt="12 种应用类型创建面板"><br><sub><b>创建</b> —— 12 种应用类型任选</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/03-app-actions.jpg" width="200" alt="单应用操作菜单"><br><sub><b>操作菜单</b> —— 构建、分享、导出等</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/04-toolbox.jpg" width="200" alt="主工具箱菜单"><br><sub><b>工具箱</b> —— Agent、模块、端口、引擎</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/01-home.jpg" width="200" alt="「我的应用」主页"><br><sub><b>我的应用</b><br>应用项目一览</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/02-app-types.jpg" width="200" alt="12 种应用类型创建面板"><br><sub><b>创建</b><br>12 种应用类型任选</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/03-app-actions.jpg" width="200" alt="单应用操作菜单"><br><sub><b>操作</b><br>构建、分享、导出等</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/04-toolbox.jpg" width="200" alt="主工具箱菜单"><br><sub><b>工具箱</b><br>Agent、模块、端口、引擎</sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="../assets/screenshots/05-editor-basic.jpg" width="200" alt="编辑器基本信息卡"><br><sub><b>编辑器</b> —— 图标、名称、URL 与站点分析</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/06-editor-activation.jpg" width="200" alt="编辑器激活码卡片"><br><sub><b>编辑器</b> —— 激活码</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/07-editor-fullscreen.jpg" width="200" alt="编辑器全屏设置"><br><sub><b>编辑器</b> —— 全屏与方向</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/08-editor-floating.jpg" width="200" alt="编辑器悬浮窗设置"><br><sub><b>编辑器</b> —— 悬浮窗</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/05-editor-basic.jpg" width="200" alt="编辑器基本信息卡"><br><sub><b>编辑器</b><br>图标、名称、URL 与站点分析</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/06-editor-activation.jpg" width="200" alt="编辑器激活码卡片"><br><sub><b>编辑器</b><br>激活码</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/07-editor-fullscreen.jpg" width="200" alt="编辑器全屏设置"><br><sub><b>编辑器</b><br>全屏与方向</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/08-editor-floating.jpg" width="200" alt="编辑器悬浮窗设置"><br><sub><b>编辑器</b><br>悬浮窗</sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="../assets/screenshots/09-editor-toggles.jpg" width="200" alt="编辑器功能开关"><br><sub><b>编辑器</b> —— 启动屏、音乐、翻译等</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/10-editor-more.jpg" width="200" alt="编辑器插件与广告拦截开关"><br><sub><b>编辑器</b> —— 插件、广告拦截等</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/11-editor-advanced.jpg" width="200" alt="编辑器高级与导出设置"><br><sub><b>编辑器</b> —— 高级与导出设置</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/12-agent.jpg" width="200" alt="Agent 界面与建议卡片"><br><sub><b>Agent</b> —— 描述需求,AI 来构建</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/09-editor-toggles.jpg" width="200" alt="编辑器功能开关"><br><sub><b>编辑器</b><br>启动屏、音乐、翻译等</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/10-editor-more.jpg" width="200" alt="编辑器插件与广告拦截开关"><br><sub><b>编辑器</b><br>插件、广告拦截等</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/11-editor-advanced.jpg" width="200" alt="编辑器高级与导出设置"><br><sub><b>编辑器</b><br>高级与导出设置</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/12-agent.jpg" width="200" alt="Agent 界面与建议卡片"><br><sub><b>Agent</b><br>描述需求,AI 来构建</sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="../assets/screenshots/13-agent-chat.jpg" width="200" alt="Agent 对话会话"><br><sub><b>Agent</b> —— 一次实际构建对话</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/14-build-environment.jpg" width="200" alt="本地构建环境"><br><sub><b>构建环境</b> —— Node、npm 与本地工具链</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/15-plugins.jpg" width="200" alt="插件列表"><br><sub><b>插件</b> —— 内置模块与模块市场</sub></td>
-    <td align="center" width="25%"><img src="../assets/screenshots/16-about.jpg" width="200" alt="关于页"><br><sub><b>关于</b> —— 版本与社区链接</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/13-agent-chat.jpg" width="200" alt="Agent 对话会话"><br><sub><b>Agent</b><br>一次实际构建对话</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/14-build-environment.jpg" width="200" alt="本地构建环境"><br><sub><b>构建环境</b><br>Node、npm 与本地工具链</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/15-plugins.jpg" width="200" alt="插件列表"><br><sub><b>插件</b><br>内置模块与模块市场</sub></td>
+    <td align="center" valign="top" width="25%"><img src="../assets/screenshots/16-about.jpg" width="200" alt="关于页"><br><sub><b>关于</b><br>版本与社区链接</sub></td>
   </tr>
 </table>
 
@@ -139,7 +139,7 @@ Node.js、PHP、Python、Go、WordPress、图片和视频的代码仍在应用�
 
 从全新安装到第一个签名 APK,大约一分钟:
 
-1. **安装打包器** —— 从 [GitHub Releases](https://github.com/shiaho777/web-to-app/releases) 下载 APK,装到 Android 7.0(API 24)或更新的设备上。
+1. **安装打包器** —— 从 [GitHub Releases](https://github.com/shiaho777/web-to-app/releases) 下载 APK，安装到 Android 7.0（API 24）或更新的设备上。在桌面找到浅灰白底、圆角 WA 标志的 WebToApp 图标并打开。
 2. **创建应用** —— 在「我的应用」点 **创建**。默认网格是网页、多站点、HTML、离线包、前端和画廊。PHP、WordPress、Node.js、Python、Go 和媒体要打开 **关于 → 高级功能** 后才出现。
 3. **填基本信息** —— 应用名、目标 URL(或项目文件)和可选图标,然后 **Save**。编辑器里其余卡片都是可选配置。
 4. **预览** —— 点应用卡片,运行在与导出产物相同的运行时代码里。
@@ -160,6 +160,9 @@ WebToApp 的开关非常多。下面按使用场景分组,并用可折叠区段�
 - **内核风味伪装** —— 对外表现为 Chrome、Edge、Samsung Internet、Firefox 或 Safari 风格,但真实引擎不变。
 - **桌面模式**、自定义 User-Agent,以及 document-start / end / idle 三种时机的 JS/CSS 注入。
 - **页面缩放** —— 为每个应用设置整页的初始缩放比例。系统 WebView 在加载网站前设置初始比例。GeckoView 通过页面视口应用缩放。
+- **网页导航** —— 启动时恢复上次页面和滚动位置，也可让点击的仪表盘链接在系统浏览器中打开。
+- **Android TV** —— 导出网页类项目时可开启「兼容 Android TV」，让手机和电视安装同一个 APK。在电视上可用遥控器方向键移动光标，也可用遥控器切换站点。[构建 APK](https://shiaho777.github.io/web-to-app/zh/guide/app-actions/build-apk)
+- **公开原生首屏** —— 网页和多站点 APK 可在浏览器加载在线页面时先显示打包的首屏内容。见 [APK 导出指南](https://shiaho777.github.io/web-to-app/zh/guide/app-actions/edit-common-config/apk-export#公开原生首屏)。
 - **弹窗处理** —— 当前窗口、外部浏览器、弹窗窗口或直接拦截。脚本打开的窗口保持为真正的子窗口,弹窗登录可以把结果交给 `window.opener`。
 - **代理** —— 静态 HTTP/HTTPS/SOCKS5、PAC、身份验证、绕过规则和本地 HTTP-to-SOCKS 桥。
 - **DNS-over-HTTPS** —— Cloudflare、Google、AdGuard、NextDNS、CleanBrowsing、Quad9、Mullvad,以及自定义 endpoint;支持 strict / automatic 模式。
@@ -177,7 +180,7 @@ WebToApp 的开关非常多。下面按使用场景分组,并用可折叠区段�
 <summary><b>🛡️ 隐私、指纹防御与加固</b></summary>
 
 - **跨 50+ 维的浏览器指纹伪装** —— User-Agent、WebGL、Canvas、AudioContext、ClientRects、时区、语言、内存、媒体设备、WebRTC、字体、电池、权限、性能、存储、通知、CSS media、iframe 传播和错误栈清理。
-- **hosts 规则广告拦截** + cosmetic MutationObserver 过滤,**内置 20 个社区过滤源**(EasyList、uBlock Origin、AdGuard、AdAway + 8 个语言列表),支持逐源启用/停用/删除,自定义导入的过滤源带名称、以卡片管理并可按应用勾选,以及打包进 APK 的自定义订阅规则。
+- **hosts 规则广告拦截**和基于 MutationObserver 的元素过滤。内置 EasyList、uBlock Origin、AdGuard、AdAway 和多种语言过滤源。可按应用选择内置列表和自定义订阅，并将规则打包进 APK。
 - **资源加密**(PBKDF2 + AES-256-GCM)覆盖打包进去的配置、HTML、媒体和 BGM;可设置自定义加密密码,比默认的包名/证书派生密钥更能抵御逆向提取。
 - **运行时加固**(开启加密后可用)—— 反调试、反 Frida、DEX 篡改检测;威胁响应可选只记录、静默退出或随机崩溃。
 - **WebView/内容隔离**覆盖存储、WebRTC、Canvas、Audio、WebGL、字体、请求头和 IP 暴露面。

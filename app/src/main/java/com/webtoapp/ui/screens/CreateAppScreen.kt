@@ -180,8 +180,10 @@ fun CreateAppScreen(
     val dnsKeywords = listOf(Strings.dnsConfigTitle, "DNS", "域名")
     val deviceDisguiseKeywords = listOf(Strings.deviceDisguiseTitle, "device", "spoof")
     val autoStartKeywords = listOf(Strings.autoStartSettings, "autostart", "boot")
-    val browserAdvancedKeywords = listOf(Strings.advancedSettings, "advanced")
-    val specialSettingsKeywords = listOf(Strings.specialSettingsTitle, Strings.audioMixingTitle, "special", "permission", "audio focus", "音频焦点")
+    val browserAdvancedKeywords = listOf(
+        Strings.advancedSettings, Strings.externalLinksSetting, Strings.openTappedLinksInBrowser, "advanced"
+    )
+    val specialSettingsKeywords = listOf(Strings.specialSettingsTitle, Strings.audioMixingTitle, Strings.resumeLastPageOnLaunchTitle, "special", "permission", "audio focus", "音频焦点")
     val exportKeywords = listOf(Strings.apkExportConfig, "export", "permission")
     val searchKeywordGroups = buildList {
         add(basicInfoKeywords)
@@ -345,6 +347,11 @@ fun CreateAppScreen(
                         onIconBackgroundColorChange = { color ->
                             viewModel.updateEditState {
                                 copy(apkExportConfig = apkExportConfig.copy(iconBackgroundColor = color))
+                            }
+                        },
+                        onPreserveIconShapeChange = { preserve ->
+                            viewModel.updateEditState {
+                                copy(apkExportConfig = apkExportConfig.copy(preserveIconShape = preserve))
                             }
                         }
                     )
@@ -718,6 +725,7 @@ fun CreateAppScreen(
             if (cardVisible(specialSettingsKeywords)) {
                 item {
                     SpecialSettingsCard(
+                        supportsReadingResume = editState.appType == AppType.WEB,
                         config = editState.webViewConfig,
                         onConfigChange = { viewModel.updateEditState { copy(webViewConfig = it) } },
                         runtimePermissions = editState.apkExportConfig?.runtimePermissions
@@ -872,7 +880,8 @@ private fun ExportAndPermissionDrawer(
                         clientCertificateAuthEnabled = webViewConfig.clientCertificateAuthEnabled,
                         onClientCertificateAuthEnabledChange = onClientCertificateAuthEnabledChange,
                         onOpenPermissionConfig = null,
-                        canOverrideTargetSdk = !appType.requiresProcessExec
+                        canOverrideTargetSdk = !appType.requiresProcessExec,
+                        supportsNativeLaunchScene = appType == AppType.WEB || appType == AppType.MULTI_WEB
                     )
 
                     WtaSection(
@@ -953,7 +962,8 @@ fun BasicInfoCard(
     onUrlChange: (String) -> Unit,
     onSelectIcon: () -> Unit,
     onSelectIconFromLibrary: (String) -> Unit = {},
-    onIconBackgroundColorChange: (String?) -> Unit = {}
+    onIconBackgroundColorChange: (String?) -> Unit = {},
+    onPreserveIconShapeChange: (Boolean) -> Unit = {}
 ) {
     WtaSettingCard {
         val coroutineScope = rememberCoroutineScope()
@@ -974,6 +984,8 @@ fun BasicInfoCard(
                     websiteUrl = if (editState.appType == AppType.WEB) editState.url else null,
                     iconBackgroundColor = editState.apkExportConfig.iconBackgroundColor,
                     onIconBackgroundColorChange = onIconBackgroundColorChange,
+                    preserveIconShape = editState.apkExportConfig.preserveIconShape,
+                    onPreserveIconShapeChange = onPreserveIconShapeChange,
                     onSelectFromGallery = onSelectIcon,
                     onSelectFromLibrary = onSelectIconFromLibrary
                 )

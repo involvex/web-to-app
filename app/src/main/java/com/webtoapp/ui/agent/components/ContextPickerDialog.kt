@@ -4,238 +4,252 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Checkbox
-import com.webtoapp.ui.design.WtaChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.webtoapp.core.i18n.Strings
-import com.webtoapp.ui.agent.ContextAppItem
-import com.webtoapp.ui.agent.ContextCategoryItem
-import com.webtoapp.ui.agent.ContextModuleItem
+import com.webtoapp.ui.agent.AgentUiState
+import com.webtoapp.ui.design.WtaAlertDialog
+import com.webtoapp.ui.design.WtaChip
+import com.webtoapp.ui.design.WtaIconButton
+import com.webtoapp.ui.design.WtaSegmentedRow
 import com.webtoapp.ui.design.WtaSpacing
+import com.webtoapp.ui.design.WtaStatusBanner
+import com.webtoapp.ui.design.WtaStatusTone
+import com.webtoapp.ui.theme.LocalShowDescriptions
+import com.webtoapp.ui.theme.ifDescriptionsShown
 
 @Composable
-fun ContextPickerDialog(
-    apps: List<ContextAppItem>,
-    modules: List<ContextModuleItem>,
-    categories: List<ContextCategoryItem>,
-    selectedAppIds: List<Long>,
-    selectedModuleIds: List<String>,
+internal fun AgentContextSheet(
+    state: AgentUiState,
+    onDismissError: () -> Unit,
     onToggleApp: (Long) -> Unit,
     onToggleModule: (String) -> Unit,
+    onToggleSkill: (String) -> Unit,
+    onImportSkill: () -> Unit,
+    onRemoveSkill: (String) -> Unit,
+    onCompact: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf(0) }
-    var selectedCategory by remember { mutableStateOf<Long?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf<Long?>(null) }
+    var removeSkillId by rememberSaveable { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(tab, category, query.trim()) { listState.scrollToItem(0) }
+    val skillToRemove = state.availableSkills.firstOrNull { it.id == removeSkillId }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(WtaSpacing.Medium)
+    AgentPanel(
+        title = Strings.agentContextPickerTitle,
+        icon = Icons.Outlined.BookmarkBorder,
+        onDismiss = onDismiss,
+        heightFraction = null
+    ) {
+        state.error?.let { message ->
+            WtaStatusBanner(
+                message = message,
+                tone = WtaStatusTone.Info,
+                actionLabel = Strings.done,
+                onAction = onDismissError
+            )
+        }
+        WtaSegmentedRow(
+            options = listOf(
+                contextTabLabel(Strings.agentContextAppsHeader, state.contextAppIds.size),
+                contextTabLabel(Strings.agentContextModulesHeader, state.contextModuleIds.size),
+                contextTabLabel(Strings.agentSkillsLabel, state.availableSkills.count { it.id in state.contextSkillIds })
+            ),
+            selectedIndex = tab,
+            onSelect = { tab = it }
+        )
+        AgentSearchField(query, { query = it })
+
+        AgentReveal(visible = tab == 0 && query.isBlank() && state.availableCategories.isNotEmpty()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
             ) {
-                Text(
-                    text = Strings.agentContextPickerTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                WtaChip(
+                    selected = category == null,
+                    onClick = { category = null },
+                    label = Strings.agentContextAllCategories
                 )
-                Spacer(Modifier.padding(top = WtaSpacing.Small))
-
-                TabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        text = { Text("${Strings.agentContextAppsHeader} (${apps.size})") }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("${Strings.agentContextModulesHeader} (${modules.size})") }
+                state.availableCategories.forEach { item ->
+                    WtaChip(
+                        selected = category == item.id,
+                        onClick = { category = item.id },
+                        label = item.name
                     )
                 }
+            }
+        }
 
-                when (selectedTab) {
-                    0 -> AppsPage(
-                        apps = apps,
-                        categories = categories,
-                        selectedCategory = selectedCategory,
-                        onSelectCategory = { selectedCategory = it },
-                        selectedAppIds = selectedAppIds,
-                        onToggleApp = onToggleApp
-                    )
-                    1 -> ModulesPage(
-                        modules = modules,
-                        selectedModuleIds = selectedModuleIds,
-                        onToggleModule = onToggleModule
-                    )
+        AgentReveal(visible = tab == 2 && query.isBlank()) {
+            TextButton(onClick = onImportSkill, enabled = !state.importingSkill) {
+                Text(if (state.importingSkill) Strings.importing else Strings.agentSkillImport)
+            }
+        }
+
+        val showDescriptions = LocalShowDescriptions.current
+        val term = query.trim()
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny)
+        ) {
+            if (query.isBlank() && (state.contextCapacity > 0 || showDescriptions)) {
+                item(key = "context-usage") {
+                    Column(
+                        modifier = Modifier.animateItem().padding(bottom = WtaSpacing.Small),
+                        verticalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
+                    ) {
+                        ContextUsage(state, onCompact)
+                        if (showDescriptions) {
+                            Text(
+                                Strings.agentContextReferencesHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
-
-                Spacer(Modifier.padding(top = WtaSpacing.Small))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(Strings.agentContextPickerDone)
+            }
+            if (state.contextLoading && tab != 2) {
+                item { ContextEmptyRow(Strings.loading) }
+            } else when (tab) {
+                0 -> {
+                    val apps = state.availableContextApps.filter {
+                        (term.isNotEmpty() || category == null || it.categoryId == category) &&
+                            it.name.contains(term, ignoreCase = true)
+                    }
+                    if (apps.isEmpty()) item {
+                        ContextEmptyRow(if (query.isBlank()) Strings.agentContextEmpty else Strings.noSearchResults)
+                    }
+                    items(apps, key = { "app-${it.id}" }) { app ->
+                        AgentSelectionRow(
+                            title = app.name,
+                            subtitle = app.appType.ifDescriptionsShown(),
+                            selected = app.id in state.contextAppIds,
+                            onClick = { onToggleApp(app.id) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+                1 -> {
+                    val modules = state.availableContextModules.filter { it.name.contains(term, ignoreCase = true) }
+                    if (modules.isEmpty()) item {
+                        ContextEmptyRow(if (query.isBlank()) Strings.agentContextEmpty else Strings.noSearchResults)
+                    }
+                    items(modules, key = { "module-${it.id}" }) { module ->
+                        AgentSelectionRow(
+                            title = module.name,
+                            subtitle = module.sourceType.ifDescriptionsShown(),
+                            selected = module.id in state.contextModuleIds,
+                            onClick = { onToggleModule(module.id) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+                }
+                else -> {
+                    val skills = state.availableSkills.filter {
+                        it.name.contains(term, ignoreCase = true) || it.description.contains(term, ignoreCase = true)
+                    }
+                    if (skills.isEmpty()) item {
+                        ContextEmptyRow(
+                            if (query.isBlank()) Strings.agentSkillsEmpty else Strings.noSearchResults
+                        )
+                    }
+                    items(skills, key = { "skill-${it.id}" }) { skill ->
+                        Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+                            AgentSelectionRow(
+                                title = skill.name,
+                                subtitle = skill.description.ifDescriptionsShown(),
+                                selected = skill.id in state.contextSkillIds,
+                                onClick = { onToggleSkill(skill.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            WtaIconButton(
+                                onClick = { removeSkillId = skill.id },
+                                icon = Icons.Outlined.DeleteOutline,
+                                contentDescription = Strings.delete
+                            )
+                        }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun AppsPage(
-    apps: List<ContextAppItem>,
-    categories: List<ContextCategoryItem>,
-    selectedCategory: Long?,
-    onSelectCategory: (Long?) -> Unit,
-    selectedAppIds: List<Long>,
-    onToggleApp: (Long) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (categories.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(vertical = WtaSpacing.Small),
-                horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
-            ) {
-                WtaChip(
-                    selected = selectedCategory == null,
-                    onClick = { onSelectCategory(null) },
-                    label = Strings.agentContextAllCategories,
-                    showSelectedCheck = false
-                )
-                categories.forEach { category ->
-                    WtaChip(
-                        selected = selectedCategory == category.id,
-                        onClick = { onSelectCategory(category.id) },
-                        label = "${category.icon} ${category.name}",
-                        showSelectedCheck = false
-                    )
-                }
+    if (skillToRemove != null) {
+        WtaAlertDialog(
+            title = Strings.agentSkillRemoveConfirm,
+            text = skillToRemove.name,
+            onDismissRequest = { removeSkillId = null },
+            dismissButton = { TextButton(onClick = { removeSkillId = null }) { Text(Strings.cancel) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemoveSkill(skillToRemove.id)
+                    removeSkillId = null
+                }) { Text(Strings.delete) }
             }
-        }
-
-        val filtered = if (selectedCategory == null) apps
-            else apps.filter { it.categoryId == selectedCategory }
-
-        if (filtered.isEmpty()) {
-            Text(
-                text = Strings.agentContextEmpty,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = WtaSpacing.Medium)
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny)
-            ) {
-                items(filtered, key = { "app-${it.id}" }) { app ->
-                    ContextRow(
-                        title = app.name,
-                        subtitle = app.appType,
-                        checked = app.id in selectedAppIds,
-                        onToggle = { onToggleApp(app.id) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModulesPage(
-    modules: List<ContextModuleItem>,
-    selectedModuleIds: List<String>,
-    onToggleModule: (String) -> Unit
-) {
-    if (modules.isEmpty()) {
-        Text(
-            text = Strings.agentContextEmpty,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = WtaSpacing.Medium)
         )
-        return
-    }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 420.dp)
-            .padding(top = WtaSpacing.Small),
-        verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny)
-    ) {
-        items(modules, key = { "mod-${it.id}" }) { module ->
-            ContextRow(
-                title = module.name,
-                subtitle = module.sourceType,
-                checked = module.id in selectedModuleIds,
-                onToggle = { onToggleModule(module.id) }
-            )
-        }
     }
 }
 
+private fun contextTabLabel(label: String, selected: Int): String =
+    if (selected == 0) label else "$label · $selected"
+
 @Composable
-private fun ContextRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onToggle: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = WtaSpacing.Tiny),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Checkbox(checked = checked, onCheckedChange = { onToggle() })
-        Spacer(Modifier.width(WtaSpacing.Small))
-        Column(modifier = Modifier.weight(1f)) {
+private fun ContextUsage(state: AgentUiState, onCompact: () -> Unit) {
+    if (state.contextCapacity <= 0) return
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny)) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
+                "${Strings.agentContextCapacity} · ${state.estimatedContextTokens} / ${state.contextCapacity}",
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            LinearProgressIndicator(
+                progress = { (state.estimatedContextTokens.toFloat() / state.contextCapacity).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                drawStopIndicator = {}
+            )
+        }
+        TextButton(
+            onClick = onCompact,
+            enabled = state.canSend && state.currentSession?.messages?.isNotEmpty() == true
+        ) {
+            Text(if (state.compacting) Strings.agentCompacting else Strings.agentCompactNow)
         }
     }
+}
+
+@Composable
+private fun ContextEmptyRow(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = WtaSpacing.Medium)
+    )
 }

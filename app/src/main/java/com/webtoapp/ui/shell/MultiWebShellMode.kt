@@ -42,15 +42,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import android.webkit.WebView
+import android.os.Bundle
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.data.model.drawerSiteBarVisible
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.webview.multiWebSiteMatchesQuery
 import com.webtoapp.core.shell.EmbeddedShellPlugin
+import com.webtoapp.core.shell.forAndroidTv
 import com.webtoapp.core.shell.MultiWebShellConfig
 import com.webtoapp.core.shell.MultiWebSiteShellConfig
 import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.core.webview.WebViewCallbacks
+import com.webtoapp.core.webview.FileChooserLifetime
+import com.webtoapp.core.webview.WebViewRestoreGuard
+import com.webtoapp.core.webview.WtaWebView
 import com.webtoapp.data.model.WebViewConfig
 import com.webtoapp.ui.design.WtaExpandIn
 import com.webtoapp.ui.design.WtaFadeIn
@@ -61,6 +66,7 @@ import com.webtoapp.ui.design.WtaRadius
 import com.webtoapp.ui.design.WtaShrinkOut
 import com.webtoapp.ui.design.performHaptic
 import com.webtoapp.ui.shared.TopTabChrome
+import com.webtoapp.ui.shared.TopTabColors
 import com.webtoapp.ui.shared.parseBandColor
 import com.webtoapp.ui.theme.LocalAnimationSettings
 import kotlin.math.roundToInt
@@ -104,6 +110,7 @@ fun MultiWebShellMode(
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit = {},
+    previewAppId: Long? = null,
     onTopTabColor: (String?) -> Unit = {}
 ) {
     val multiWebConfig = config.multiWebConfig
@@ -133,7 +140,10 @@ fun MultiWebShellMode(
         "TOP_TABS" -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, TabBarPlacement.TOP, onTopTabColor)
         "CARDS" -> CardsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
         "FEED" -> FeedMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
-        "DRAWER" -> DrawerMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
+        "DRAWER" -> DrawerMode(
+            config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated,
+            swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, previewAppId
+        )
         else -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
     }
 }
@@ -171,6 +181,7 @@ private fun SiteContent(
     webViewConfig: WebViewConfig,
     webViewCallbacks: WebViewCallbacks,
     webViewManager: com.webtoapp.core.webview.WebViewManager,
+    registry: SiteRuntimeRegistry,
     onWebViewCreated: (WebView) -> Unit,
     swipeRefreshEnabled: Boolean,
     isRefreshing: Boolean,
@@ -197,22 +208,28 @@ private fun SiteContent(
     } else {
         config.webViewConfig
     }
+    val siteWebView = baseWvConfig ?: config.webViewConfig
     val effectiveConfig = siteCfg?.copy(
-        engineType = siteCfg.engineType.takeIf { it.isNotBlank() && it != "SYSTEM_WEBVIEW" }
+        nativeLaunchScenesEnabled = config.nativeLaunchScenesEnabled,
+        androidTvMode = config.androidTvMode,
+        engineType = siteCfg.engineType.takeIf { !config.androidTvMode && it.isNotBlank() && it != "SYSTEM_WEBVIEW" }
             ?: config.engineType,
         pluginsEnabled = merged.pluginsEnabled,
         pluginIds = merged.pluginIds,
         embeddedPlugins = merged.embeddedPlugins,
         pluginEntryStyle = config.pluginEntryStyle,
         pluginPanelStyle = config.pluginPanelStyle,
-        webViewConfig = (baseWvConfig ?: config.webViewConfig).copy(
+        webViewConfig = (if (config.androidTvMode) siteWebView.forAndroidTv() else siteWebView).copy(
             injectScripts = mergedScripts
         )
     ) ?: ShellConfig(
         appName = site.name,
         appType = "WEB",
+        siteId = site.id,
+        nativeLaunchScenesEnabled = config.nativeLaunchScenesEnabled,
         targetUrl = site.url,
         packageName = config.packageName,
+        androidTvMode = config.androidTvMode,
         engineType = config.engineType,
         pluginsEnabled = merged.pluginsEnabled,
         pluginIds = merged.pluginIds,
@@ -227,28 +244,50 @@ private fun SiteContent(
 
     var recreationTick by remember(site.id) { mutableIntStateOf(0) }
     var liveWebView by remember(site.id) { mutableStateOf<WebView?>(null) }
+    var recreateOnResume by remember(site.id) { mutableStateOf(false) }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, site.id) {
+
+    val siteCallbacks = remember(site.id, lifecycleOwner, webViewCallbacks, registry) {
+        object : WebViewCallbacks by webViewCallbacks {
+            override fun onRenderProcessGone(webView: WebView, didCrash: Boolean) {
+                if (liveWebView !== webView) return
+                liveWebView = null
+                registry.removeWebView(site.id, webView)
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    recreationTick++
+                } else {
+                    recreateOnResume = true
+                }
+                webViewCallbacks.onRenderProcessGone(webView, didCrash)
+            }
+        }
+    }
+    val currentSiteCallbacks by rememberUpdatedState(siteCallbacks)
+
+    DisposableEffect(lifecycleOwner, site.id, registry) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (recreateOnResume) {
+                    recreateOnResume = false
+                    recreationTick++
+                    return@LifecycleEventObserver
+                }
                 val wv = liveWebView ?: return@LifecycleEventObserver
                 com.webtoapp.core.webview.RendererLivenessProbe.probe(
                     webView = wv,
                     stillCurrent = { liveWebView === wv }
                 ) {
-                    liveWebView = null
-                    runCatching {
-                        wv.stopLoading()
-                        (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-                        wv.destroy()
-                    }
-                    webViewManager.discardWebView(wv)
-                    recreationTick++
+                    currentSiteCallbacks.onRenderProcessGone(wv, false)
+                    webViewManager.destroyRetiredWebView(wv)
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            liveWebView?.let { registry.removeWebView(site.id, it) }
+            liveWebView = null
+        }
     }
 
     ShellContentRouter(
@@ -256,20 +295,30 @@ private fun SiteContent(
         config = effectiveConfig,
         webViewRecreationKey = site.id.hashCode() + recreationTick,
         webViewConfig = siteWvCfg,
-        webViewCallbacks = webViewCallbacks,
-        webViewManager = webViewManager,
+        webViewCallbacks = siteCallbacks,
+        webViewManager = lazyOf(webViewManager),
         deepLinkUrl = site.url.takeIf { site.appType == "WEB" && it.isNotBlank() },
         swipeRefreshEnabled = swipeRefreshEnabled,
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
         onWebViewCreated = { wv ->
-            (wv as? com.webtoapp.core.webview.WtaWebView)?.siteId = site.id
+            (wv as? WtaWebView)?.siteId = site.id
             liveWebView = wv
+            registry.webViews[site.id] = wv
+            registry.setEvictionAllowed(
+                site.id,
+                site.appType == "WEB" && !siteWvCfg.backgroundMediaPlayback &&
+                    !siteWvCfg.enableNotificationPolyfill
+            )
             onWebViewCreated(wv)
         },
         onWebViewRefUpdated = { },
         onActivityFinish = { },
-        onBrowserSurfaceCreated = onBrowserSurfaceCreated,
+        onBrowserSurfaceCreated = { surface ->
+            registry.surfaces[site.id] = surface
+            onBrowserSurfaceCreated(surface)
+        },
+        takeSuspendedPage = { registry.takeSuspendedPage(site.id) },
         webProfileName = if (config.multiWebConfig?.independentSessions == true) {
             com.webtoapp.core.webview.SiteWebProfiles.profileNameFor(site.id)
         } else {
@@ -278,9 +327,53 @@ private fun SiteContent(
     )
 }
 
-private class SiteRuntimeRegistry {
-    val webViews = mutableMapOf<String, WebView>()
+internal data class SuspendedTabPage(val url: String, val history: Bundle?)
+
+internal class SiteRuntimeRegistry {
+    val webViews = mutableStateMapOf<String, WebView>()
     val surfaces = mutableMapOf<String, com.webtoapp.core.engine.BrowserSurface>()
+    private val evictableSites = mutableSetOf<String>()
+    private val suspendedUrls = mutableMapOf<String, String>()
+    private val suspendedHistories = linkedMapOf<String, Bundle>()
+
+    fun setEvictionAllowed(siteId: String, allowed: Boolean) {
+        if (allowed) evictableSites.add(siteId) else evictableSites.remove(siteId)
+    }
+
+    fun canEvict(siteId: String): Boolean {
+        val view = webViews[siteId] as? WtaWebView ?: return false
+        return siteId in evictableSites && !view.hasOpenedEditor && !view.keepPlayingInBackground
+    }
+
+    fun suspend(siteId: String): Boolean {
+        if (FileChooserLifetime.isOpen()) return false
+        val view = webViews[siteId] ?: return false
+        val url = view.url?.takeIf {
+            it.length <= 8192 && WebViewRestoreGuard.isUsableRestoredUrl(it, null)
+        } ?: return false
+        suspendedUrls[siteId] = url
+        suspendedHistories.remove(siteId)
+        WebViewRestoreGuard.captureState(view)?.let { state ->
+            suspendedHistories[siteId] = state
+            if (suspendedHistories.size > 16) {
+                suspendedHistories.remove(suspendedHistories.keys.first())
+            }
+        }
+        return true
+    }
+
+    fun takeSuspendedPage(siteId: String): SuspendedTabPage? {
+        val url = suspendedUrls.remove(siteId) ?: return null
+        return SuspendedTabPage(url, suspendedHistories.remove(siteId))
+    }
+
+    fun removeWebView(siteId: String, webView: WebView) {
+        if (webViews[siteId] === webView) {
+            webViews.remove(siteId)
+            evictableSites.remove(siteId)
+        }
+        if (surfaces[siteId]?.webView === webView) surfaces.remove(siteId)
+    }
 
     fun pushCurrent(
         siteId: String,
@@ -290,6 +383,37 @@ private class SiteRuntimeRegistry {
         webViews[siteId]?.let(onWebViewCreated)
         surfaces[siteId]?.let(onBrowserSurfaceCreated)
     }
+}
+
+@Composable
+private fun rememberLiveSites(
+    registry: SiteRuntimeRegistry,
+    selected: String?,
+    visibleSites: Set<String>
+): List<String> {
+    val context = LocalContext.current
+    val retention = remember {
+        val manager = context.getSystemService(android.app.ActivityManager::class.java)
+        MultiWebTabRetention(if (manager?.isLowRamDevice == true) 2 else 3)
+    }
+    LaunchedEffect(selected, visibleSites) {
+        retention.update(selected, visibleSites, registry::canEvict, registry::suspend)
+    }
+    val currentlyVisible by rememberUpdatedState(visibleSites)
+    DisposableEffect(context, registry) {
+        val callback = object : android.content.ComponentCallbacks2 {
+            override fun onConfigurationChanged(config: android.content.res.Configuration) {}
+            override fun onLowMemory() {}
+            override fun onTrimMemory(level: Int) {
+                if (com.webtoapp.core.webview.WebViewMemoryTrimmer.shouldTeardownWebView(level)) {
+                    retention.trim(currentlyVisible, 1, registry::canEvict, registry::suspend)
+                }
+            }
+        }
+        context.registerComponentCallbacks(callback)
+        onDispose { context.unregisterComponentCallbacks(callback) }
+    }
+    return retention.liveSites
 }
 
 @Composable
@@ -355,14 +479,18 @@ private fun TabsMode(
             else TopTabPager.visibleRange(pager.position, maxPage)
         }
     }
+    val visibleSites = remember(sites, visibleRange) {
+        visibleRange.mapNotNull { index -> sites.getOrNull(index)?.id }.toSet()
+    }
+    val selectedSiteId = sites.getOrNull(selectedTab)?.id
+    val liveSites = rememberLiveSites(registry, selectedSiteId, visibleSites)
     val highlight by remember(paging, maxPage) {
         derivedStateOf {
             if (!paging) selectedTab
             else pager.position.roundToInt().coerceIn(0, maxPage)
         }
     }
-    var sampledTop by remember { mutableStateOf<String?>(null) }
-    var sampleGeneration by remember { mutableIntStateOf(0) }
+    val tabColors = remember { TopTabColors() }
     val tabColorTracker = remember {
         object {
             var current: com.webtoapp.core.webview.StatusBarPageColorTracker? = null
@@ -381,20 +509,18 @@ private fun TabsMode(
             }
         }
     }
-    LaunchedEffect(highlight) {
-        if (adaptive) sampledTop = null
-    }
-    val sampleSiteId = if (adaptive) sites.getOrNull(highlight)?.id else null
-    val sampleView = if (adaptive) sampleSiteId?.let { registry.webViews[it] } else null
-    DisposableEffect(adaptive, sampleSiteId, sampleView, sampleGeneration) {
-        if (!adaptive || sampleView == null) {
+    val sampleSite = if (adaptive) sites.getOrNull(highlight) else null
+    val sampleSiteId = sampleSite?.id
+    val sampleView = sampleSiteId?.let { registry.webViews[it] }
+    DisposableEffect(sampleSiteId, sampleView) {
+        if (sampleSiteId == null || sampleView == null) {
             tabColorTracker.current = null
             onDispose { }
         } else {
             val tracker = com.webtoapp.core.webview.StatusBarPageColorTracker(
                 webView = sampleView,
                 shouldSample = { true },
-                onColors = { colors -> sampledTop = colors.top }
+                onColors = { colors -> tabColors.recordSample(sampleSiteId, colors.top) }
             )
             tabColorTracker.current = tracker
             tracker.attach()
@@ -405,12 +531,9 @@ private fun TabsMode(
             }
         }
     }
-    val barHex = if (adaptive) {
-        TopTabChrome.backgroundHex(
-            sampledTop,
-            sites.getOrNull(highlight)?.themeColor,
-            androidx.compose.foundation.isSystemInDarkTheme()
-        )
+    val siteColor = tabColors.siteColor(sampleSiteId, sampleSite?.themeColor)
+    val barHex = if (adaptive && sites.size > 1) {
+        tabColors.backgroundHex(siteColor, androidx.compose.foundation.isSystemInDarkTheme())
     } else {
         null
     }
@@ -453,7 +576,10 @@ private fun TabsMode(
                 }
             }
         }
-        if (adaptive) onTopTabColor(if (sites.size > 1) barHex else null)
+        if (adaptive) {
+            if (barHex != null) tabColors.rememberDisplayedColor(siteColor)
+            onTopTabColor(barHex)
+        }
         if (paging) {
             SiteTabSwipe.handler = pager
         } else if (SiteTabSwipe.handler === pager) {
@@ -468,23 +594,14 @@ private fun TabsMode(
         }
     }
 
-    LaunchedEffect(selectedTab, visibleRange, sites.size) {
+    LaunchedEffect(selectedTab, visibleSites, sites.size) {
         val site = sites.getOrNull(selectedTab)
         if (site != null) {
-            val alive = buildSet {
-                add(site.id)
-                visibleRange.forEach { index -> sites.getOrNull(index)?.id?.let(::add) }
-            }
-            registry.webViews.forEach { (id, wv) ->
-                if (id !in alive) runCatching { wv.onPause() }
-            }
+            val alive = visibleSites + site.id
             registry.surfaces.forEach { (id, surface) ->
                 if (id !in alive) runCatching { surface.onCovered() }
             }
             if (paging) withFrameNanos { }
-            registry.webViews.forEach { (id, wv) ->
-                if (id in alive) runCatching { wv.onResume() }
-            }
             registry.surfaces.forEach { (id, surface) ->
                 if (id in alive) runCatching { surface.onResume() }
             }
@@ -500,11 +617,16 @@ private fun TabsMode(
         }
     }
 
+    TvSitePicker(config.androidTvMode, sites, selectedSiteId) { site ->
+        val index = sites.indexOf(site)
+        if (adaptive) pager.jumpTo(index) else selectedTab = index
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            if (adaptive && sites.size > 1 && barHex != null) {
+            if (barHex != null) {
                 TopTabBar(
                     sites = sites,
                     selectedTab = highlight,
@@ -598,34 +720,8 @@ private fun TabsMode(
                     }
                 )
         ) {
-            val visitedTabs = remember { mutableStateMapOf<Int, Boolean>() }
-            visitedTabs[selectedTab] = true
-            visibleRange.forEach { visitedTabs[it] = true }
-
-            val trimContext = androidx.compose.ui.platform.LocalContext.current
-            DisposableEffect(Unit) {
-                val componentCallbacks = object : android.content.ComponentCallbacks2 {
-                    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
-                    override fun onLowMemory() {}
-                    override fun onTrimMemory(level: Int) {
-                        if (!com.webtoapp.core.webview.WebViewMemoryTrimmer.shouldTeardownWebView(level)) return
-                        visitedTabs.keys.filter { !pager.isPageVisible(it) }.forEach { index ->
-                            val site = sites.getOrNull(index)
-                            visitedTabs.remove(index)
-                            if (site != null) {
-                                registry.webViews.remove(site.id)
-                                registry.surfaces.remove(site.id)
-                            }
-                        }
-                    }
-                }
-                trimContext.registerComponentCallbacks(componentCallbacks)
-                onDispose { trimContext.unregisterComponentCallbacks(componentCallbacks) }
-            }
-
             sites.forEachIndexed { index, site ->
-                val isVisited = visitedTabs.containsKey(index)
-                if (isVisited) {
+                if (site.id in visibleSites || site.id in liveSites || site.id == selectedSiteId) {
                     val onScreen = index in visibleRange
                     key(site.id) {
                         Box(
@@ -656,18 +752,16 @@ private fun TabsMode(
                                 webViewConfig = webViewConfig,
                                 webViewCallbacks = samplingCallbacks,
                                 webViewManager = webViewManager,
+                                registry = registry,
                                 onWebViewCreated = { wv ->
-                                    registry.webViews[site.id] = wv
                                     if (index == pager.settledPage) {
                                         onWebViewCreated(wv)
-                                        if (adaptive) sampleGeneration++
                                     }
                                 },
                                 swipeRefreshEnabled = swipeRefreshEnabled,
                                 isRefreshing = isRefreshing,
                                 onRefresh = onRefresh,
                                 onBrowserSurfaceCreated = { surface ->
-                                    registry.surfaces[site.id] = surface
                                     if (index == pager.settledPage) onBrowserSurfaceCreated(surface)
                                 }
                             )
@@ -810,12 +904,14 @@ private fun CardsMode(
                 else -> closeSite()
             }
         }
-        if (webViewConfig.backButtonBehavior == com.webtoapp.data.model.WebViewConfig.BACK_JS) {
-            com.webtoapp.core.webview.PageKeyEvents.dispatchBack(wv, surface) { prevented ->
-                if (!prevented) fallback()
+        withTvCursorBack(config.androidTvMode, wv) {
+            if (webViewConfig.backButtonBehavior == WebViewConfig.BACK_JS) {
+                com.webtoapp.core.webview.PageKeyEvents.dispatchBack(wv, surface) { prevented ->
+                    if (!prevented) fallback()
+                }
+            } else {
+                fallback()
             }
-        } else {
-            fallback()
         }
     }
 
@@ -827,18 +923,12 @@ private fun CardsMode(
         key(site.id) {
             MultiWebDetail(onClose = ::closeSite) {
                 SiteContent(
-                    site, config, webViewConfig, webViewCallbacks, webViewManager,
-                    onWebViewCreated = { wv ->
-                        registry.webViews[site.id] = wv
-                        onWebViewCreated(wv)
-                    },
+                    site, config, webViewConfig, webViewCallbacks, webViewManager, registry,
+                    onWebViewCreated = onWebViewCreated,
                     swipeRefreshEnabled = swipeRefreshEnabled,
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
-                    onBrowserSurfaceCreated = { surface ->
-                        registry.surfaces[site.id] = surface
-                        onBrowserSurfaceCreated(surface)
-                    }
+                    onBrowserSurfaceCreated = onBrowserSurfaceCreated
                 )
             }
         }
@@ -1146,23 +1236,23 @@ private fun FeedMode(
                 else -> closeArticle()
             }
         }
-        if (webViewConfig.backButtonBehavior == com.webtoapp.data.model.WebViewConfig.BACK_JS) {
-            com.webtoapp.core.webview.PageKeyEvents.dispatchBack(wv, surface) { prevented ->
-                if (!prevented) fallback()
+        withTvCursorBack(config.androidTvMode, wv) {
+            if (webViewConfig.backButtonBehavior == WebViewConfig.BACK_JS) {
+                com.webtoapp.core.webview.PageKeyEvents.dispatchBack(wv, surface) { prevented ->
+                    if (!prevented) fallback()
+                }
+            } else {
+                fallback()
             }
-        } else {
-            fallback()
         }
     }
 
     if (openUrl != null) {
         val urlCfg = remember(openUrl) {
-            ShellConfig(
+            (if (config.androidTvMode) config else ShellConfig(packageName = config.packageName, engineType = config.engineType)).copy(
                 appName = openTitle,
                 appType = "WEB",
-                targetUrl = openUrl ?: "",
-                packageName = config.packageName,
-                engineType = config.engineType
+                targetUrl = openUrl ?: ""
             )
         }
         LaunchedEffect(openUrl) {
@@ -1176,7 +1266,7 @@ private fun FeedMode(
                     webViewRecreationKey = (openUrl ?: "").hashCode(),
                     webViewConfig = webViewConfig,
                     webViewCallbacks = webViewCallbacks,
-                    webViewManager = webViewManager,
+                    webViewManager = lazyOf(webViewManager),
                     deepLinkUrl = openUrl,
                     swipeRefreshEnabled = swipeRefreshEnabled,
                     isRefreshing = isRefreshing,
@@ -1307,7 +1397,8 @@ private fun DrawerMode(
     swipeRefreshEnabled: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit = {}
+    onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit,
+    previewAppId: Long?
 ) {
     val (resumeStore, resumeKey) = rememberResumeStore(config)
     var selectedSiteId by rememberSaveable {
@@ -1377,6 +1468,8 @@ private fun DrawerMode(
     val drawerWindowInsets = DrawerDefaults.windowInsets.exclude(WindowInsets.ime).only(WindowInsetsSides.Horizontal)
     val toggleDrawer = { drawerVisible = !drawerVisible }
     PublishMultiWebToolbarAction(chromeHost, Icons.Filled.Menu, Strings.more, toggleDrawer)
+
+    TvSitePicker(config.androidTvMode, sites, selectedSiteId) { site -> selectedSiteId = site.id }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -1493,13 +1586,11 @@ private fun DrawerMode(
         gesturesEnabled = drawerState.isOpen
     ) {
         val currentSite = selectedSite ?: sites.firstOrNull()
+        val visibleSites = setOfNotNull(currentSite?.id)
+        val liveSites = rememberLiveSites(registry, currentSite?.id, visibleSites)
 
         LaunchedEffect(currentSite?.id) {
             currentSite?.let { site ->
-                registry.webViews.forEach { (id, wv) ->
-                    if (id != site.id) runCatching { wv.onPause() }
-                }
-                registry.webViews[site.id]?.let { wv -> runCatching { wv.onResume() } }
                 registry.surfaces.forEach { (id, surface) ->
                     if (id != site.id) runCatching { surface.onCovered() }
                 }
@@ -1531,11 +1622,9 @@ private fun DrawerMode(
             Box(
                 modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             ) {
-                val visitedSites = remember { mutableStateMapOf<String, Boolean>() }
-                currentSite?.let { visitedSites[it.id] = true }
                 var anySite = false
                 sites.forEach { site ->
-                    if (visitedSites.containsKey(site.id)) {
+                    if (site.id in visibleSites || site.id in liveSites) {
                         anySite = true
                         val isVisible = site.id == currentSite?.id
                         key(site.id) {
@@ -1551,15 +1640,14 @@ private fun DrawerMode(
                                     webViewConfig = webViewConfig,
                                     webViewCallbacks = webViewCallbacks,
                                     webViewManager = webViewManager,
+                                    registry = registry,
                                     onWebViewCreated = { wv ->
-                                        registry.webViews[site.id] = wv
                                         if (isVisible) onWebViewCreated(wv)
                                     },
                                     swipeRefreshEnabled = swipeRefreshEnabled,
                                     isRefreshing = isRefreshing,
                                     onRefresh = onRefresh,
                                     onBrowserSurfaceCreated = { surface ->
-                                        registry.surfaces[site.id] = surface
                                         if (isVisible) onBrowserSurfaceCreated(surface)
                                     }
                                 )
@@ -1575,53 +1663,15 @@ private fun DrawerMode(
                     }
                 }
                 if (showFab) {
-                    val topEnd = !multiWebConfig.drawerFabAnchor.equals("BOTTOM_START", ignoreCase = true)
-                    DrawerSiteFab(
-                        modifier = Modifier
-                            .align(if (topEnd) Alignment.TopEnd else Alignment.BottomStart)
-                            .zIndex(2f)
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.Horizontal +
-                                        if (topEnd) WindowInsetsSides.Top else WindowInsetsSides.Bottom
-                                )
-                            )
-                            .padding(12.dp),
+                    MultiWebDrawerButton(
+                        modifier = Modifier.zIndex(2f),
                         site = currentSite,
-                        contentDescription = Strings.multiWebSiteList,
+                        anchor = multiWebConfig.drawerFabAnchor,
+                        store = resumeStore,
+                        appKey = previewAppId?.let { "preview/$it" } ?: "shell",
                         onClick = { drawerVisible = true }
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DrawerSiteFab(
-    modifier: Modifier,
-    site: MultiWebSiteShellConfig?,
-    contentDescription: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.size(44.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-        shadowElevation = 6.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            val emoji = site?.iconEmoji?.takeIf { it.isNotBlank() }
-            if (emoji != null) {
-                Text(emoji, fontSize = 20.sp)
-            } else {
-                Icon(
-                    Icons.Outlined.GridView,
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(22.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
