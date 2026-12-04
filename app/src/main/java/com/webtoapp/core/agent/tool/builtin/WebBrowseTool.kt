@@ -355,7 +355,14 @@ private class WebBrowseSession(
                 override fun onExternalLink(url: String) {}
                 override fun onShowCustomView(view: android.view.View?, callback: Any?) {}
                 override fun onHideCustomView() {}
-                override fun onDownloadStart(url: String, userAgent: String, contentDisposition: String, mimeType: String, contentLength: Long) {}
+                override fun onDownloadStart(
+                    url: String,
+                    userAgent: String,
+                    contentDisposition: String,
+                    mimeType: String,
+                    contentLength: Long,
+                    referrer: String?
+                ) {}
             })
             currentUrl = url
             engine?.loadUrl(url)
