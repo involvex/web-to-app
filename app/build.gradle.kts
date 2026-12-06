@@ -558,7 +558,7 @@ val muslBridgeTask = tasks.register<BuildMuslBridgeTask>("buildMuslBridge") {
     muslSha256.set("a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4")
     patches.from(rootProject.file("scripts/patches/musl-1.2.5-wta-exec-bridge.patch"))
     x80ShimFile.set(rootProject.file("scripts/musl-bridge/wta_mulxc3.c"))
-val hostTag = when {
+    val hostTag = when {
         File.separatorChar == '\\' -> "windows-x86_64"
         System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
         else -> "linux-x86_64"
@@ -734,24 +734,35 @@ dependencies {
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }
 
-fun resolvePython3Command(): List<String> {
+fun resolvePython3Command(scriptFile: File? = null): List<String> {
     val isWindows = System.getProperty("os.name").lowercase().contains("windows")
     val candidates: List<List<String>> = if (isWindows) {
-        listOf(listOf("python3"), listOf("python"), listOf("py", "-3"))
+        listOf(listOf("py", "-3"), listOf("python"), listOf("python3"))
     } else {
         listOf(listOf("python3"), listOf("python"))
     }
     for (candidate in candidates) {
         try {
-            val probe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
-            val output = probe.inputStream.bufferedReader().readText()
-            if (probe.waitFor() == 0 && output.contains("Python 3")) {
-                return candidate
+            val versionProbe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
+            val versionOutput = versionProbe.inputStream.bufferedReader().readText()
+            if (versionProbe.waitFor() != 0 || !versionOutput.contains("Python 3")) {
+                continue
             }
+            if (isWindows && scriptFile != null) {
+                val openProbe = ProcessBuilder(candidate + scriptFile.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+                val openOutput = openProbe.inputStream.bufferedReader().readText()
+                openProbe.waitFor()
+                if (openOutput.contains("can't open file")) {
+                    continue
+                }
+            }
+            return candidate
         } catch (_: Exception) {
         }
     }
-    return listOf("python3")
+    return if (isWindows) listOf("py", "-3") else listOf("python3")
 }
 
 tasks.register("checkConfigFieldDrift") {
@@ -766,21 +777,7 @@ tasks.register("checkConfigFieldDrift") {
     inputs.files(script, payloadFile, apkConfigFile, shellConfigFile, allowlist)
     outputs.upToDateWhen { false }
     doLast {
-        val isWindows = System.getProperty("os.name").lowercase().contains("windows")
-        val candidates: List<List<String>> = if (isWindows) {
-            listOf(listOf("python3"), listOf("python"), listOf("py", "-3"))
-        } else {
-            listOf(listOf("python3"), listOf("python"))
-        }
-        val python3Cmd = candidates.firstOrNull { candidate ->
-            try {
-                val probe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
-                probe.waitFor() == 0 &&
-                    probe.inputStream.bufferedReader().readText().contains("Python 3")
-            } catch (_: Exception) {
-                false
-            }
-        } ?: listOf("python3")
+        val python3Cmd = resolvePython3Command(script)
         val pb = ProcessBuilder(python3Cmd + script.absolutePath)
         pb.directory(rootDir)
         pb.redirectErrorStream(true)

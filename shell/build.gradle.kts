@@ -336,28 +336,40 @@ abstract class GenerateShellStringsTask : DefaultTask() {
 
     @TaskAction
     fun generate() {
+        val scriptFile = script.get().asFile
         val isWindows = System.getProperty("os.name").lowercase().contains("windows")
         val candidates: List<List<String>> = if (isWindows) {
-            listOf(listOf("python3"), listOf("python"), listOf("py", "-3"))
+            listOf(listOf("py", "-3"), listOf("python"), listOf("python3"))
         } else {
             listOf(listOf("python3"), listOf("python"))
         }
-        var python = listOf("python3")
+        var python = if (isWindows) listOf("py", "-3") else listOf("python3")
         for (candidate in candidates) {
             try {
-                val probe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
-                val output = probe.inputStream.bufferedReader().readText()
-                if (probe.waitFor() == 0 && output.contains("Python 3")) {
-                    python = candidate
-                    break
+                val versionProbe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
+                val versionOutput = versionProbe.inputStream.bufferedReader().readText()
+                if (versionProbe.waitFor() != 0 || !versionOutput.contains("Python 3")) {
+                    continue
                 }
+                if (isWindows) {
+                    val openProbe = ProcessBuilder(candidate + scriptFile.absolutePath)
+                        .redirectErrorStream(true)
+                        .start()
+                    val openOutput = openProbe.inputStream.bufferedReader().readText()
+                    openProbe.waitFor()
+                    if (openOutput.contains("can't open file")) {
+                        continue
+                    }
+                }
+                python = candidate
+                break
             } catch (_: Exception) {
             }
         }
 
         val pb = ProcessBuilder(
             python + listOf(
-                script.get().asFile.absolutePath,
+                scriptFile.absolutePath,
                 "--synced-src", syncedSrcDir.get().asFile.absolutePath,
                 "--also-scan", overridesDir.get().asFile.absolutePath,
                 "--app-i18n", i18nDir.get().asFile.absolutePath,

@@ -11,31 +11,35 @@ tasks.register("clean", Delete::class) {
     delete(rootProject.layout.buildDirectory)
 }
 
-/**
- * Resolves a Python 3 interpreter command for the current platform. Windows usually exposes
- * Python as `python` (or the `py -3` launcher) rather than `python3`, so a hardcoded
- * `python3` fails there. Each candidate is verified to actually be Python 3 before use.
- * NOTE: intentionally duplicated in app/build.gradle.kts (this project has no buildSrc).
- */
-fun resolvePython3Command(): List<String> {
+fun resolvePython3Command(scriptFile: File? = null): List<String> {
     val isWindows = System.getProperty("os.name").lowercase().contains("windows")
     val candidates: List<List<String>> = if (isWindows) {
-        listOf(listOf("python3"), listOf("python"), listOf("py", "-3"))
+        listOf(listOf("py", "-3"), listOf("python"), listOf("python3"))
     } else {
         listOf(listOf("python3"), listOf("python"))
     }
     for (candidate in candidates) {
         try {
-            val probe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
-            val output = probe.inputStream.bufferedReader().readText()
-            if (probe.waitFor() == 0 && output.contains("Python 3")) {
-                return candidate
+            val versionProbe = ProcessBuilder(candidate + "--version").redirectErrorStream(true).start()
+            val versionOutput = versionProbe.inputStream.bufferedReader().readText()
+            if (versionProbe.waitFor() != 0 || !versionOutput.contains("Python 3")) {
+                continue
             }
+            if (isWindows && scriptFile != null) {
+                val openProbe = ProcessBuilder(candidate + scriptFile.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+                val openOutput = openProbe.inputStream.bufferedReader().readText()
+                openProbe.waitFor()
+                if (openOutput.contains("can't open file")) {
+                    continue
+                }
+            }
+            return candidate
         } catch (_: Exception) {
-            // Candidate unavailable; try the next one.
         }
     }
-    return listOf("python3")
+    return if (isWindows) listOf("py", "-3") else listOf("python3")
 }
 
 tasks.register<Exec>("checkUiDesignSystem") {
