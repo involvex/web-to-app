@@ -5,18 +5,19 @@
     "url": "https://github.com/shiaho777/web-to-app/blob/main/LICENSE"
   },
   "libraries": [
-    { "name": "AndroidX Core KTX", "version": "1.12.0", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/core" },
+    { "name": "AndroidX Core KTX", "version": "1.16.0", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/core" },
     { "name": "AndroidX AppCompat", "version": "1.6.1", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/appcompat" },
     { "name": "AndroidX SwipeRefreshLayout", "version": "1.1.0", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/swiperefreshlayout" },
     { "name": "AndroidX DocumentFile", "version": "1.0.1", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/documentfile" },
     { "name": "Protocol Buffers (javalite)", "version": "3.25.5", "spdx": "BSD-3-Clause", "url": "https://github.com/protocolbuffers/protobuf" },
-    { "name": "Material Components for Android", "version": "1.10.0", "spdx": "Apache-2.0", "url": "https://github.com/material-components/material-components-android" },
+    { "name": "Material Components for Android", "version": "1.14.0", "spdx": "Apache-2.0", "url": "https://github.com/material-components/material-components-android" },
     { "name": "AndroidX Activity Compose", "version": "1.8.1", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/activity" },
     { "name": "AndroidX Lifecycle", "version": "2.6.2", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle" },
     { "name": "Jetpack Compose", "version": "BOM 2026.06.01", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/compose" },
     { "name": "Jetpack Compose UI Graphics", "version": "BOM 2026.06.01", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui" },
     { "name": "Material 3", "version": "1.5.0-alpha17", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/compose-material3" },
     { "name": "Material Icons Extended", "version": "1.7.8", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/compose-material" },
+    { "name": "Material Symbols Rounded", "version": "10ecc14", "spdx": "Apache-2.0", "spdxNote": "Copyright Google. WebToApp packages a static instance trimmed to the symbol codepoints.", "url": "https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont" },
     { "name": "AndroidX Navigation Compose", "version": "2.7.5", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/navigation" },
     { "name": "AndroidX Room", "version": "2.7.2", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/room" },
     { "name": "kotlinx.coroutines", "version": "1.7.3", "spdx": "Apache-2.0", "url": "https://github.com/Kotlin/kotlinx.coroutines" },
@@ -27,7 +28,7 @@
     { "name": "Firebase Cloud Messaging (standard builds only)", "version": "BOM 33.7.0", "spdx": "Apache-2.0", "spdxNote": "SDK code is Apache-2.0; the Firebase service itself is governed by Google's terms of service.", "url": "https://firebase.google.com/docs/cloud-messaging" },
     { "name": "Bouncy Castle (bcprov / bcpkix)", "version": "1.78.1", "spdx": "MIT", "url": "https://www.bouncycastle.org/" },
     { "name": "Koin", "version": "3.5.3", "spdx": "Apache-2.0", "url": "https://github.com/InsertKoinIO/koin" },
-    { "name": "AndroidX WebKit", "version": "1.9.0", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/webkit" },
+    { "name": "AndroidX WebKit", "version": "1.15.0", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/webkit" },
     { "name": "AndroidX DataStore Preferences", "version": "1.2.1", "spdx": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/datastore" },
     { "name": "Apache Commons Compress", "version": "1.26.0", "spdx": "Apache-2.0", "url": "https://commons.apache.org/proper/commons-compress/" },
     { "name": "XZ for Java", "version": "1.9", "spdx": "Unlicense", "spdxNote": "Public domain dedication.", "url": "https://tukaani.org/xz/java.html" },
@@ -40,6 +41,7 @@
     { "name": "Kotlin Standard Library", "version": "2.x", "spdx": "Apache-2.0", "url": "https://kotlinlang.org/" }
   ],
   "runtimes": [
+    { "name": "Godot Engine Android", "version": "4.7.1", "spdx": "MIT", "spdxNote": "Downloaded for native Godot export. Bundled third-party licenses are included in godot_android/NOTICE.txt.", "url": "https://godotengine.org/license/" },
     { "name": "Node.js (nodejs-mobile)", "version": "18.20", "spdx": "MIT", "spdxNote": "Node.js is MIT; bundled components (V8, OpenSSL, npm and its dependencies) keep their own licenses.", "url": "https://github.com/nodejs-mobile/nodejs-mobile" },
     { "name": "PHP", "version": "8.4", "spdx": "PHP-3.01", "spdxNote": "The PHP License 3.01; bundled extensions and libraries keep their own licenses.", "url": "https://www.php.net/license/" },
     { "name": "Composer", "version": "2.10", "spdx": "MIT", "url": "https://github.com/composer/composer" },

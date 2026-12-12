@@ -36,6 +36,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         openExternalLinks = config.webViewConfig.openExternalLinks,
         openTappedLinksInBrowser = config.webViewConfig.openTappedLinksInBrowser,
         downloadEnabled = config.webViewConfig.downloadEnabled,
+        openDownloadedApks = config.webViewConfig.openDownloadedApks,
         downloadLocationMode = try { com.webtoapp.data.model.DownloadLocationMode.valueOf(config.webViewConfig.downloadLocationMode) } catch (e: Exception) { com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD },
         customDownloadDirUri = config.webViewConfig.customDownloadDirUri,
         hideToolbar = config.webViewConfig.hideToolbar,
@@ -91,6 +92,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
 
         initialScale = config.webViewConfig.initialScale,
         pageZoomPercent = config.webViewConfig.pageZoomPercent,
+        textZoomPercent = config.webViewConfig.textZoomPercent,
         viewportMode = try { com.webtoapp.data.model.ViewportMode.valueOf(config.webViewConfig.viewportMode) } catch (e: Exception) { com.webtoapp.data.model.ViewportMode.DEFAULT },
         customViewportWidth = config.webViewConfig.customViewportWidth,
         newWindowBehavior = try { com.webtoapp.data.model.NewWindowBehavior.valueOf(config.webViewConfig.newWindowBehavior) } catch (e: Exception) { com.webtoapp.data.model.NewWindowBehavior.SAME_WINDOW },

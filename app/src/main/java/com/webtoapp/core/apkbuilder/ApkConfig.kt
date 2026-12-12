@@ -174,6 +174,7 @@ data class ApkConfig(
     val enableMediaSession: Boolean get() = webViewBehavior.enableMediaSession
     val backgroundMediaPlayback: Boolean get() = webViewBehavior.backgroundMediaPlayback
     val downloadEnabled: Boolean get() = webView.downloadEnabled
+    val openDownloadedApks: Boolean get() = webView.openDownloadedApks
     val downloadLocationMode: String get() = webView.downloadLocationMode
     val customDownloadDirUri: String get() = webView.customDownloadDirUri
     val enableCloudflareCompat: Boolean get() = webViewBehavior.enableCloudflareCompat
@@ -531,6 +532,7 @@ data class WebViewBlock(
     val staticAssetPackMaxTotalSizeMb: Int = 50,
     val keyboardAdjustMode: String = "RESIZE",
     val downloadEnabled: Boolean = true,
+    val openDownloadedApks: Boolean = false,
     val downloadLocationMode: String = "SYSTEM_DOWNLOAD",
     val customDownloadDirUri: String = "",
     val antiCapture: Boolean = false
@@ -539,6 +541,7 @@ data class WebViewBlock(
 data class WebViewBehaviorBlock(
     val initialScale: Int = 0,
     val pageZoomPercent: Int = 100,
+    val textZoomPercent: Int? = null,
     val viewportMode: String = "DEFAULT",
     val customViewportWidth: Int = 0,
     val newWindowBehavior: String = "SAME_WINDOW",
@@ -929,8 +932,12 @@ data class MultiWebBlock(
     val projectId: String = "",
     val startTab: String = "LAST",
     val startSiteId: String = "",
-    val independentSessions: Boolean = false
-)
+    val independentSessions: Boolean = false,
+    val appearance: com.webtoapp.data.model.MultiWebAppearance? = null
+) {
+    fun pictures() = (listOfNotNull(appearance?.background) +
+        sites.flatMap { listOfNotNull(it.artwork?.icon, it.artwork?.cover) }).distinctBy { it.asset }
+}
 
 data class BackgroundRunConfig(
     val notificationTitle: String = "",

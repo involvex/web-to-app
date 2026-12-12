@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,23 +15,15 @@ import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.design.WtaAlertDialog
 import com.webtoapp.ui.design.WtaChip
 
-/** Page-zoom preset percentages offered in the overflow menu. Mirrors Chrome's stops. */
-val PAGE_ZOOM_PRESETS: List<Int> = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150)
+private val PAGE_ZOOM_PRESETS: List<Int> = listOf(50, 67, 75, 80, 90, 100, 110, 125, 150)
 
-/**
- * A dialog that lets the user pick a page-zoom preset. Selecting a value calls [onSelect]
- * with the percent; 100% is treated as "reset / no override".
- *
- * @param currentZoom the currently applied zoom percent (0 means "no override → 100%").
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZoomPresetsDialog(
-    currentZoom: Int,
-    onSelect: (Int) -> Unit,
+    currentZoom: Int?,
+    onSelect: (Int?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val selected = if (currentZoom > 0) currentZoom else 100
     WtaAlertDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Outlined.ZoomIn,
@@ -44,9 +35,8 @@ fun ZoomPresetsDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PAGE_ZOOM_PRESETS.forEach { preset ->
-                    val isSelected = preset == selected
                     WtaChip(
-                        selected = isSelected,
+                        selected = preset == currentZoom,
                         onClick = { onSelect(preset); onDismiss() },
                         label = "$preset%",
                         showSelectedCheck = false
@@ -55,7 +45,7 @@ fun ZoomPresetsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSelect(0); onDismiss() }) {
+            TextButton(onClick = { onSelect(null); onDismiss() }) {
                 Text(Strings.pageZoomReset)
             }
         },

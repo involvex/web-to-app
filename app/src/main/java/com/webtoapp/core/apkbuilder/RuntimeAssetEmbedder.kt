@@ -19,6 +19,8 @@ object RuntimeAssetEmbedder {
         val fileHook: ((zipOut: ZipOutputStream, assetPath: String, file: File) -> Boolean)? = null,
         val webEntry: String? = null,
         val encryptWebAssets: Boolean = false,
+        val excludedRootFiles: Set<String> = emptySet(),
+        val excludedRootDirs: Set<String> = emptySet(),
     )
 
     fun embedProjectFiles(
@@ -35,9 +37,11 @@ object RuntimeAssetEmbedder {
 
         fun addDirRecursive(dir: File, basePath: String) {
             dir.listFiles()?.forEach { file ->
-                if (file.isDirectory && file.name in config.excludeDirs) {
+                if (file.isDirectory && (file.name in config.excludeDirs ||
+                        (basePath.isEmpty() && file.name in config.excludedRootDirs))) {
                     return@forEach
                 }
+                if (basePath.isEmpty() && file.isFile && file.name in config.excludedRootFiles) return@forEach
                 val relativePath = "$basePath/${file.name}"
                 if (file.isDirectory) {
                     addDirRecursive(file, relativePath)
@@ -47,8 +51,10 @@ object RuntimeAssetEmbedder {
 
                         val handled = config.fileHook?.invoke(zipOut, assetPath, file) ?: false
                         if (!handled) {
-
-                            if (TextFileClassifier.isTextFile(file.name, config.runtimeType)) {
+                            val text = TextFileClassifier.isTextFile(file.name, config.runtimeType)
+                            if (webScan != null) {
+                                writePackagedWebFile(zipOut, assetPath, file, text)
+                            } else if (text) {
                                 ZipUtils.writeEntryDeflated(zipOut, assetPath, file.readBytes())
                             } else {
                                 ZipUtils.writeEntryStoredSimple(zipOut, assetPath, file.readBytes())
@@ -118,13 +124,15 @@ object RuntimeAssetEmbedder {
         runtimeName = "frontend",
         assetPrefix = "assets/frontend_app",
         excludeDirs = com.webtoapp.util.ZipProjectImporter.WEB_CONTENT_EXCLUDED_DIRS,
-        runtimeType = "nodejs"
+        runtimeType = "nodejs",
+        excludedRootFiles = setOf(com.webtoapp.core.shell.GodotAndroidRuntime.packName)
     )
 
     fun multiWebConfig(): EmbedConfig = EmbedConfig(
         runtimeName = "multiWeb",
         assetPrefix = "assets/html_projects",
         excludeDirs = com.webtoapp.util.ZipProjectImporter.WEB_CONTENT_EXCLUDED_DIRS,
+        excludedRootDirs = setOf(com.webtoapp.data.model.MultiWebPicture.DIRECTORY),
         runtimeType = "nodejs"
     )
 
@@ -165,5 +173,16 @@ object RuntimeAssetEmbedder {
         logger.logKeyValue("pythonRuntimeFiles", fileCount)
         logger.logKeyValue("pythonRuntimeSize", "${totalSize / 1024} KB")
         return fileCount to totalSize
+    }
+}
+
+internal fun writePackagedWebFile(zip: ZipOutputStream, path: String, file: File, text: Boolean) {
+    if (file.length() > 2L * 1024 * 1024) {
+        if (text) ZipUtils.writeEntryDeflatedStreaming(zip, path, file)
+        else ZipUtils.writeEntryStoredStreaming(zip, path, file)
+    } else if (text) {
+        ZipUtils.writeEntryDeflated(zip, path, file.readBytes())
+    } else {
+        ZipUtils.writeEntryStoredSimple(zip, path, file.readBytes())
     }
 }

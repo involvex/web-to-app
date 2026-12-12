@@ -34,7 +34,7 @@ class WebViewConfigBooleanCoverageTest {
             "overscrollEffectEnabled",
             "fullscreenEnabled", "performanceOptimization", "pwaOfflineEnabled",
             "staticAssetPackEnabled", "staticAssetPackIncludeImages", "staticAssetPackIncludeCdn",
-            "downloadEnabled", "antiCapture",
+            "downloadEnabled", "openDownloadedApks", "antiCapture",
             "enableKernelDisguise", "enableImageRepair", "enableScrollMemory",
             "enableBackStatePreservation", "resumeLastPageOnLaunch", "followSystemDarkMode",
             "enableClipboardPolyfill", "enableNotificationPolyfill",
@@ -184,6 +184,7 @@ class WebViewConfigBooleanCoverageTest {
                 blobInterceptThresholdMb = 10,
                 screenAwakeTimeoutMinutes = 15,
                 pageZoomPercent = 125,
+                textZoomPercent = 125,
                 fullscreenContentPaddingDp = 16,
                 fullscreenContentPaddingTopDp = 24,
                 fullscreenContentPaddingBottomDp = 8,
@@ -220,6 +221,7 @@ class WebViewConfigBooleanCoverageTest {
         readShell("blobInterceptThresholdMb", 10)
         readShell("screenAwakeTimeoutMinutes", 15)
         readShell("pageZoomPercent", 125)
+        readShell("textZoomPercent", 125)
         readShell("fullscreenContentPaddingDp", 16)
         readShell("fullscreenContentPaddingTopDp", 24)
         readShell("fullscreenContentPaddingBottomDp", 8)
@@ -476,6 +478,7 @@ class WebViewConfigBooleanCoverageTest {
             pwaOfflineEnabled = bool("pwaOfflineEnabled"),
             staticAssetPackEnabled = bool("staticAssetPackEnabled"),
             downloadEnabled = bool("downloadEnabled"),
+            openDownloadedApks = bool("openDownloadedApks"),
             antiCapture = bool("antiCapture"),
             enableKernelDisguise = bool("enableKernelDisguise"),
             enableImageRepair = bool("enableImageRepair"),

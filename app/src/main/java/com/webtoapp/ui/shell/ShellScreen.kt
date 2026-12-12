@@ -22,6 +22,7 @@ import com.webtoapp.WebToAppApplication
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.core.webview.LongPressHandler
+import com.webtoapp.core.webview.WebViewCallbacks
 import com.webtoapp.data.model.Announcement
 import com.webtoapp.data.model.hasAnyToolbarItem
 import com.webtoapp.data.model.isBrowserToolbarVisible
@@ -568,13 +569,36 @@ fun ShellScreen(
         }
     }
 
+    val prerender = remember(config.appType, config.targetUrl, config.engineType, webViewConfig.openTappedLinksInBrowser) {
+        if (config.appType == "WEB" && config.engineType == "SYSTEM_WEBVIEW" && !webViewConfig.openTappedLinksInBrowser) {
+            prerenderHttpsOrigin(config.targetUrl)?.let(::ShellPrerenderHost)
+        } else null
+    }
+    DisposableEffect(prerender) {
+        onDispose { prerender?.close() }
+    }
+    val navigationCallbacks = remember(webViewCallbacks, prerender) {
+        if (prerender == null) webViewCallbacks else object : WebViewCallbacks by webViewCallbacks {
+            override fun onPageStarted(url: String?) {
+                prerender.onNavigation(url)
+                webViewCallbacks.onPageStarted(url)
+            }
+        }
+    }
     val pageScrollCallback = androidx.compose.runtime.rememberUpdatedState(onPageScroll)
-    val handleWebViewCreated: (WebView) -> Unit = remember(onWebViewCreated, config) {
+    val sampleRenderedTop = rememberUpdatedState(
+        usesPageEdgeColor() && (!hideToolbar || showToolbar || statusConfig.showStatusBarInFullscreen ||
+            statusConfig.showNavigationBarInFullscreen || statusConfig.fullscreenPadTop > 0 ||
+            statusConfig.fullscreenPadBottom > 0 || statusConfig.fullscreenPadStart > 0 || statusConfig.fullscreenPadEnd > 0)
+    )
+    val handleWebViewCreated: (WebView) -> Unit = remember(onWebViewCreated, config, prerender) {
         { webView ->
+            prerender?.attach(webView)
             statusBarColorTracker?.detach()
             val tracker = com.webtoapp.core.webview.StatusBarPageColorTracker(
                 webView = webView,
                 shouldSample = { true },
+                shouldSampleRenderedTop = { sampleRenderedTop.value },
                 onScroll = { y -> pageScrollCallback.value?.invoke(y) },
                 onColors = { colors ->
                     com.webtoapp.ui.shared.WindowHelper.setImeGapColor(colors.page)
@@ -620,7 +644,7 @@ fun ShellScreen(
         webViewRef = webViewRef,
         browserSurface = browserSurfaceRef,
         webViewConfig = webViewConfig,
-        webViewCallbacks = webViewCallbacks,
+        webViewCallbacks = navigationCallbacks,
         webViewManager = webViewManager,
         deepLinkUrl = deepLinkUrl ?: dynamicUrl,
         bgmState = bgmState,

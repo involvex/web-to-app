@@ -17,11 +17,13 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
@@ -29,6 +31,9 @@ import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.design.WtaAlertDialog
 import com.webtoapp.ui.design.WtaIdleFloat
 import com.webtoapp.ui.design.WtaKawaiiBox
+import com.webtoapp.ui.design.WtaSectionDivider
+import com.webtoapp.ui.design.WtaSettingRow
+import com.webtoapp.ui.theme.ifDescriptionsShown
 import com.webtoapp.util.IconLibraryItem
 import com.webtoapp.util.IconLibraryStorage
 import kotlinx.coroutines.launch
@@ -37,12 +42,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun IconLibraryDialog(
     onDismiss: () -> Unit,
-    onSelectIcon: (String) -> Unit,
-    onOpenAiGenerator: () -> Unit
+    onSelectIcon: (String) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val icons by IconLibraryStorage.iconsFlow.collectAsState(initial = emptyList())
+    var showEditor by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         IconLibraryStorage.initialize(context)
@@ -56,12 +61,19 @@ fun IconLibraryDialog(
                 val item = IconLibraryStorage.saveFromUri(context, uri)
                 if (item != null) {
                     onSelectIcon(item.path)
-                    onDismiss()
                 } else {
                     Toast.makeText(context, Strings.saveFailed, Toast.LENGTH_SHORT).show()
                 }
             }
         }
+    }
+
+    if (showEditor) {
+        MaterialIconEditorDialog(
+            onBack = { showEditor = false },
+            onIconSaved = onSelectIcon
+        )
+        return
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -105,92 +117,28 @@ fun IconLibraryDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    Strings.selectIconOrGenerate,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
                 OutlinedCard(
-                    onClick = {
-                        uploadImageLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    WtaSettingRow(
+                        title = Strings.createLibraryIcon,
+                        icon = Icons.Outlined.Brush,
+                        onClick = { showEditor = true }
                     ) {
-                        Icon(
-                            Icons.Outlined.AddPhotoAlternate,
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(weight = 1f, fill = true)) {
-                            Text(
-                                Strings.uploadToLibrary,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                Strings.uploadToLibraryDesc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedCard(
-                    onClick = {
-                        onDismiss()
-                        onOpenAiGenerator()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Outlined.AutoAwesome,
-                            null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(weight = 1f, fill = true)) {
-                            Text(
-                                Strings.aiGenerateIcon,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                Strings.useAiToGenerateIcon,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                    WtaSectionDivider()
+                    WtaSettingRow(
+                        title = Strings.uploadToLibrary,
+                        subtitle = Strings.uploadToLibraryDesc.ifDescriptionsShown(),
+                        icon = Icons.Outlined.AddPhotoAlternate,
+                        onClick = {
+                            uploadImageLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         }
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    ) {
+                        Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -212,12 +160,6 @@ fun IconLibraryDialog(
                                 Strings.iconLibraryEmpty,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                Strings.iconLibraryEmptyHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
                         }
                     }
@@ -242,7 +184,7 @@ fun IconLibraryDialog(
                                 onClick = { onSelectIcon(icon.path) },
                                 onDelete = {
                                     scope.launch {
-                                        IconLibraryStorage.delete(context, icon)
+                                        IconLibraryStorage.delete(icon)
                                     }
                                 },
                                 modifier = Modifier.animateItem(),
@@ -284,33 +226,13 @@ private fun IconGridItem(
                 MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
                 RoundedCornerShape(12.dp)
             )
-            .clickable(onClick = onClick)
     ) {
         AsyncImage(
             model = icon.path,
             contentDescription = icon.name,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onClick),
             contentScale = ContentScale.Crop
         )
-
-        if (icon.isAiGenerated) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(4.dp),
-                shape = RoundedCornerShape(4.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
-            ) {
-                Icon(
-                    Icons.Outlined.AutoAwesome,
-                    null,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .padding(2.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
 
         IconButton(
             onClick = { showDeleteConfirm = true },

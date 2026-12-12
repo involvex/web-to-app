@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.webtoapp.ui.design.WtaSwitch
 
 import android.net.Uri
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -57,6 +60,8 @@ import com.webtoapp.ui.viewmodel.withBrowserToolbarEnabled
 import com.webtoapp.ui.viewmodel.MainViewModel
 import com.webtoapp.ui.viewmodel.UiState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import com.webtoapp.ui.webview.WebViewActivity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -156,60 +161,35 @@ fun CreateAppScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-    var searchQuery by remember { mutableStateOf("") }
-    val q = searchQuery.trim()
-    fun cardVisible(keywords: List<String>): Boolean =
-        q.isEmpty() || keywords.any { it.contains(q, ignoreCase = true) }
-
-    val basicInfoKeywords = listOf(Strings.labelAppName, Strings.labelIcon, Strings.labelUrl)
-    val pwaKeywords = listOf(Strings.pwaAnalyzeButton, "PWA")
-    val browserToolbarKeywords = listOf(Strings.browserToolbarLabel, "toolbar")
-    val fullscreenKeywords = listOf(Strings.fullscreenMode, "fullscreen")
-    val pipKeywords = listOf(Strings.pictureInPictureMode, "pip", "picture in picture")
-    val landscapeKeywords = listOf(Strings.orientationModeLabel, "landscape", "orientation")
-    val keepScreenOnKeywords = listOf(Strings.keepScreenOnLabel, "awake", "screen on")
-    val floatingWindowKeywords = listOf(Strings.floatingWindowTitle, "floating")
-    val longPressMenuKeywords = listOf(Strings.longPressMenuSettings, "long press")
-    val splashKeywords = listOf(Strings.splashScreen, "splash")
-    val bgmKeywords = listOf(Strings.bgmTitle, "bgm", "music")
-    val announcementKeywords = listOf(Strings.popupAnnouncement, "announcement")
-    val translateKeywords = listOf(Strings.autoTranslate, "translate")
-    val pluginKeywords = listOf(Strings.pluginsTitle, "plugin")
-    val adBlockKeywords = listOf(Strings.adBlocking, "adblock", "广告拦截")
-    val activationKeywords = listOf(Strings.activationCodeVerify, "activation", "激活码")
-    val dnsKeywords = listOf(Strings.dnsConfigTitle, "DNS", "域名")
-    val deviceDisguiseKeywords = listOf(Strings.deviceDisguiseTitle, "device", "spoof")
-    val autoStartKeywords = listOf(Strings.autoStartSettings, "autostart", "boot")
-    val browserAdvancedKeywords = listOf(
-        Strings.advancedSettings, Strings.externalLinksSetting, Strings.openTappedLinksInBrowser, "advanced"
-    )
-    val specialSettingsKeywords = listOf(Strings.specialSettingsTitle, Strings.audioMixingTitle, Strings.resumeLastPageOnLaunchTitle, "special", "permission", "audio focus", "音频焦点")
-    val exportKeywords = listOf(Strings.apkExportConfig, "export", "permission")
-    val searchKeywordGroups = buildList {
-        add(basicInfoKeywords)
-        if (editState.appType == AppType.WEB) add(pwaKeywords)
-        add(browserToolbarKeywords)
-        add(fullscreenKeywords)
-        add(pipKeywords)
-        add(landscapeKeywords)
-        add(keepScreenOnKeywords)
-        add(floatingWindowKeywords)
-        add(longPressMenuKeywords)
-        add(splashKeywords)
-        add(bgmKeywords)
-        add(announcementKeywords)
-        add(translateKeywords)
-        add(pluginKeywords)
-        add(adBlockKeywords)
-        add(activationKeywords)
-        add(dnsKeywords)
-        add(deviceDisguiseKeywords)
-        add(autoStartKeywords)
-        add(browserAdvancedKeywords)
-        add(specialSettingsKeywords)
-        add(exportKeywords)
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searching = searchQuery.isNotBlank()
+    val language = Strings.lang
+    val appType = editState.appType
+    val hasAudioMixing = appType !in listOf(AppType.IMAGE, AppType.VIDEO, AppType.GALLERY)
+    val search = remember(language, appType, hasAudioMixing) {
+        lazy(LazyThreadSafetyMode.NONE) { EditorSettingsSearch(editorSettingsCatalog(appType, hasAudioMixing)) }
     }
-    val hasResults = q.isEmpty() || searchKeywordGroups.any { cardVisible(it) }
+    val results = remember(search, searchQuery) {
+        if (searching) search.value.find(searchQuery) else emptyList()
+    }
+    var selection by remember { mutableStateOf<EditorSearchSelection?>(null) }
+    val hasError = uiState is UiState.Error
+
+    fun closeSearch() {
+        searchQuery = ""
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+
+    LaunchedEffect(selection, searching, appType, hasError) {
+        val selected = selection ?: return@LaunchedEffect
+        if (!searching && selected.setting.card.isVisible(appType)) {
+            listState.scrollToItem(selected.setting.card.listIndex(appType, hasError))
+            selected.reveal.followAnchors()
+        }
+    }
 
     var showDiscardDialog by remember { mutableStateOf(false) }
 
@@ -224,13 +204,7 @@ fun CreateAppScreen(
         showDiscardDialog = true
     }
 
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let {
-            viewModel.handleIconSelected(it)
-        }
-    }
+    BackHandler(enabled = searching, onBack = ::closeSearch)
 
     val splashImagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -279,7 +253,11 @@ fun CreateAppScreen(
         title = if (isEdit) Strings.editApp else Strings.createApp,
         snackbarHostState = snackbarHostState,
         onBack = {
-            if (hasUnsavedChanges) showDiscardDialog = true else onBack()
+            when {
+                searching -> closeSearch()
+                hasUnsavedChanges -> showDiscardDialog = true
+                else -> onBack()
+            }
         },
         actions = {
             ConfigTemplateMenuButton(
@@ -293,12 +271,15 @@ fun CreateAppScreen(
         titleContent = {
             EditorSearchField(
                 query = searchQuery,
-                onQueryChange = { searchQuery = it },
+                onQueryChange = {
+                    selection = null
+                    searchQuery = it
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         },
         bottomBar = {
-            CreateAppBottomBar(
+            if (!searching) CreateAppBottomBar(
                 canPreview = canPreview,
                 isPreviewSaving = isPreviewSaving,
                 isSaving = uiState is UiState.Loading,
@@ -307,7 +288,12 @@ fun CreateAppScreen(
             )
         }
     ) { _ ->
-        LazyColumn(
+        if (searching) {
+            EditorSettingsResults(results) { setting ->
+                selection = EditorSearchSelection(setting)
+                closeSearch()
+            }
+        } else LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
@@ -330,36 +316,31 @@ fun CreateAppScreen(
                 }
             }
 
-            if (q.isEmpty()) {
-                item { EditorSectionHeader(Strings.editorSectionBasic) }
-            }
+            item(key = EditorConfigSection.BASIC) { EditorSectionHeader(Strings.editorSectionBasic) }
 
-            if (cardVisible(basicInfoKeywords)) {
-                item {
-                    BasicInfoCard(
-                        editState = editState,
-                        onNameChange = { viewModel.updateEditState { copy(name = it) } },
-                        onUrlChange = { viewModel.updateEditState { copy(url = it) } },
-                        onSelectIcon = { imagePickerLauncher.launch("image/*") },
-                        onSelectIconFromLibrary = { path ->
-                            viewModel.updateEditState { copy(savedIconPath = path, iconUri = null) }
-                        },
-                        onIconBackgroundColorChange = { color ->
-                            viewModel.updateEditState {
-                                copy(apkExportConfig = apkExportConfig.copy(iconBackgroundColor = color))
-                            }
-                        },
-                        onPreserveIconShapeChange = { preserve ->
-                            viewModel.updateEditState {
-                                copy(apkExportConfig = apkExportConfig.copy(preserveIconShape = preserve))
-                            }
+            editorCard(EditorConfigCard.BASIC_INFO, selection) {
+                BasicInfoCard(
+                    editState = editState,
+                    onNameChange = { viewModel.updateEditState { copy(name = it) } },
+                    onUrlChange = { viewModel.updateEditState { copy(url = it) } },
+                    onSelectIconFromLibrary = { path ->
+                        viewModel.handleIconSelected(Uri.fromFile(File(path)))
+                    },
+                    onIconBackgroundColorChange = { color ->
+                        viewModel.updateEditState {
+                            copy(apkExportConfig = apkExportConfig.copy(iconBackgroundColor = color))
                         }
-                    )
-                }
+                    },
+                    onPreserveIconShapeChange = { preserve ->
+                        viewModel.updateEditState {
+                            copy(apkExportConfig = apkExportConfig.copy(preserveIconShape = preserve))
+                        }
+                    }
+                )
             }
 
-            if (editState.appType == AppType.WEB && cardVisible(pwaKeywords)) {
-                item {
+            if (EditorConfigCard.PWA.isVisible(appType)) {
+                editorCard(EditorConfigCard.PWA, selection) {
                     PwaAnalysisSection(
                         viewModel = viewModel,
                         editState = editState
@@ -367,108 +348,70 @@ fun CreateAppScreen(
                 }
             }
 
-            if (q.isEmpty()) {
-                item { EditorSectionHeader(Strings.editorSectionBrowsing) }
-            }
+            item(key = EditorConfigSection.BROWSING) { EditorSectionHeader(Strings.editorSectionBrowsing) }
 
-            if (cardVisible(browserToolbarKeywords)) {
-                item {
-                    BrowserToolbarCard(
-                        enabled = editState.webViewConfig.browserToolbarEnabled,
-                        webViewConfig = editState.webViewConfig,
-                        onEnabledChange = { enabled ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.withBrowserToolbarEnabled(enabled))
-                            }
-                        },
-                        onWebViewConfigChange = { newConfig ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = newConfig)
-                            }
+            editorCard(EditorConfigCard.BROWSER_TOOLBAR, selection) {
+                BrowserToolbarCard(
+                    enabled = editState.webViewConfig.browserToolbarEnabled,
+                    webViewConfig = editState.webViewConfig,
+                    onEnabledChange = { enabled ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.withBrowserToolbarEnabled(enabled))
                         }
-                    )
-                }
-            }
-
-            if (cardVisible(fullscreenKeywords)) {
-                item {
-                    FullscreenModeCard(
-                        enabled = editState.webViewConfig.hideToolbar,
-                        showStatusBar = editState.webViewConfig.showStatusBarInFullscreen,
-                        showNavigationBar = editState.webViewConfig.showNavigationBarInFullscreen,
-                        webViewConfig = editState.webViewConfig,
-                        onEnabledChange = {
-                            viewModel.updateEditState {
-                                copy(
-                                    webViewConfig = webViewConfig.copy(
-                                        hideToolbar = it
-                                    )
-                                )
-                            }
-                        },
-                        onShowStatusBarChange = {
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(showStatusBarInFullscreen = it))
-                            }
-                        },
-                        onShowNavigationBarChange = {
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(showNavigationBarInFullscreen = it))
-                            }
-                        },
-                        onWebViewConfigChange = { newConfig ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = newConfig)
-                            }
+                    },
+                    onWebViewConfigChange = { newConfig ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = newConfig)
                         }
-                    )
-                }
-            }
-
-            if (cardVisible(pipKeywords)) {
-                item {
-                    WtaSettingCard {
-                        WtaToggleRow(
-                            icon = Icons.Outlined.SmartDisplay,
-                            title = Strings.pictureInPictureMode,
-                            subtitle = Strings.pictureInPictureDesc.ifDescriptionsShown(),
-                            checked = editState.webViewConfig.pictureInPictureEnabled,
-                            onCheckedChange = { enabled ->
-                                viewModel.updateEditState {
-                                    copy(webViewConfig = webViewConfig.copy(
-                                        pictureInPictureEnabled = enabled,
-                                        nativeBridgeCapabilities = webViewConfig.nativeBridgeCapabilities.copy(pip = enabled)
-                                    ))
-                                }
-                            }
-                        )
                     }
-                }
+                )
             }
 
-            if (cardVisible(landscapeKeywords)) {
-                item {
-                    LandscapeModeCard(
-                        enabled = editState.webViewConfig.landscapeMode,
-                        onEnabledChange = { enabled ->
+            editorCard(EditorConfigCard.FULLSCREEN, selection) {
+                FullscreenModeCard(
+                    enabled = editState.webViewConfig.hideToolbar,
+                    showStatusBar = editState.webViewConfig.showStatusBarInFullscreen,
+                    showNavigationBar = editState.webViewConfig.showNavigationBarInFullscreen,
+                    webViewConfig = editState.webViewConfig,
+                    onEnabledChange = {
+                        viewModel.updateEditState {
+                            copy(
+                                webViewConfig = webViewConfig.copy(
+                                    hideToolbar = it
+                                )
+                            )
+                        }
+                    },
+                    onShowStatusBarChange = {
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(showStatusBarInFullscreen = it))
+                        }
+                    },
+                    onShowNavigationBarChange = {
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(showNavigationBarInFullscreen = it))
+                        }
+                    },
+                    onWebViewConfigChange = { newConfig ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = newConfig)
+                        }
+                    }
+                )
+            }
+
+            editorCard(EditorConfigCard.PICTURE_IN_PICTURE, selection) {
+                WtaSettingCard {
+                    WtaToggleRow(
+                        icon = Icons.Outlined.SmartDisplay,
+                        title = Strings.pictureInPictureMode,
+                        subtitle = Strings.pictureInPictureDesc.ifDescriptionsShown(),
+                        checked = editState.webViewConfig.pictureInPictureEnabled,
+                        onCheckedChange = { enabled ->
                             viewModel.updateEditState {
                                 copy(webViewConfig = webViewConfig.copy(
-                                    landscapeMode = enabled,
-                                    orientationMode = if (enabled) com.webtoapp.data.model.OrientationMode.LANDSCAPE
-                                    else com.webtoapp.data.model.OrientationMode.PORTRAIT
-                                ))
-                            }
-                        },
-                        orientationMode = editState.webViewConfig.orientationMode,
-                        onOrientationModeChange = { mode ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(
-                                    orientationMode = mode,
-                                    landscapeMode = mode in listOf(
-                                        com.webtoapp.data.model.OrientationMode.LANDSCAPE,
-                                        com.webtoapp.data.model.OrientationMode.REVERSE_LANDSCAPE,
-                                        com.webtoapp.data.model.OrientationMode.SENSOR_LANDSCAPE
-                                    )
+                                    pictureInPictureEnabled = enabled,
+                                    nativeBridgeCapabilities = webViewConfig.nativeBridgeCapabilities.copy(pip = enabled)
                                 ))
                             }
                         }
@@ -476,321 +419,296 @@ fun CreateAppScreen(
                 }
             }
 
-            if (cardVisible(keepScreenOnKeywords)) {
-                item {
-                    KeepScreenOnCard(
-                        screenAwakeMode = editState.webViewConfig.screenAwakeMode,
-                        onScreenAwakeModeChange = { mode ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(
-                                    screenAwakeMode = mode,
-                                    keepScreenOn = mode != com.webtoapp.data.model.ScreenAwakeMode.OFF
-                                ))
-                            }
-                        },
-                        screenAwakeTimeoutMinutes = editState.webViewConfig.screenAwakeTimeoutMinutes,
-                        onScreenAwakeTimeoutChange = { minutes ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(screenAwakeTimeoutMinutes = minutes))
-                            }
-                        },
-                        screenBrightness = editState.webViewConfig.screenBrightness,
-                        onScreenBrightnessChange = { brightness ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(screenBrightness = brightness))
-                            }
+            editorCard(EditorConfigCard.ORIENTATION, selection) {
+                LandscapeModeCard(
+                    enabled = editState.webViewConfig.landscapeMode,
+                    onEnabledChange = { enabled ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(
+                                landscapeMode = enabled,
+                                orientationMode = if (enabled) com.webtoapp.data.model.OrientationMode.LANDSCAPE
+                                else com.webtoapp.data.model.OrientationMode.PORTRAIT
+                            ))
                         }
-                    )
-                }
-            }
-
-            if (cardVisible(floatingWindowKeywords)) {
-                item {
-                    FloatingWindowConfigCard(
-                        config = editState.webViewConfig.floatingWindowConfig,
-                        onConfigChange = { newConfig ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(floatingWindowConfig = newConfig))
-                            }
+                    },
+                    orientationMode = editState.webViewConfig.orientationMode,
+                    onOrientationModeChange = { mode ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(
+                                orientationMode = mode,
+                                landscapeMode = mode in listOf(
+                                    com.webtoapp.data.model.OrientationMode.LANDSCAPE,
+                                    com.webtoapp.data.model.OrientationMode.REVERSE_LANDSCAPE,
+                                    com.webtoapp.data.model.OrientationMode.SENSOR_LANDSCAPE
+                                )
+                            ))
                         }
-                    )
-                }
+                    }
+                )
             }
 
-            if (cardVisible(longPressMenuKeywords)) {
-                item {
-                    LongPressMenuCard(
-                        style = editState.webViewConfig.longPressMenuStyle,
-                        hapticOnActionOnly = editState.webViewConfig.longPressHapticOnActionOnly,
-                        onStyleChange = {
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(
-                                    longPressMenuEnabled = it != LongPressMenuStyle.DISABLED,
-                                    longPressMenuStyle = it
-                                ))
-                            }
-                        },
-                        onHapticOnActionOnlyChange = { enabled ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(
-                                    longPressHapticOnActionOnly = enabled
-                                ))
-                            }
+            editorCard(EditorConfigCard.KEEP_SCREEN_ON, selection) {
+                KeepScreenOnCard(
+                    screenAwakeMode = editState.webViewConfig.screenAwakeMode,
+                    onScreenAwakeModeChange = { mode ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(
+                                screenAwakeMode = mode,
+                                keepScreenOn = mode != com.webtoapp.data.model.ScreenAwakeMode.OFF
+                            ))
                         }
-                    )
-                }
-            }
-
-            if (q.isEmpty()) {
-                item { EditorSectionHeader(Strings.editorSectionContent) }
-            }
-
-            if (cardVisible(splashKeywords)) {
-                item {
-                    SplashScreenCard(
-                        editState = editState,
-                        onEnabledChange = { viewModel.updateEditState { copy(splashEnabled = it) } },
-                        onSelectImage = { splashImagePickerLauncher.launch("image/*") },
-                        onSelectVideo = { splashVideoPickerLauncher.launch("video/*") },
-                        onDurationChange = {
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(duration = it))
-                            }
-                        },
-                        onClickToSkipChange = {
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(clickToSkip = it))
-                            }
-                        },
-                        onShowCountdownChange = {
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(showCountdown = it))
-                            }
-                        },
-                        onOrientationChange = {
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(orientation = it))
-                            }
-                        },
-                        onFillScreenChange = {
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(fillScreen = it))
-                            }
-                        },
-                        onEnableAudioChange = {
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(enableAudio = it))
-                            }
-                        },
-                        onVideoTrimChange = { startMs, endMs, totalDurationMs ->
-                            viewModel.updateEditState {
-                                copy(splashConfig = splashConfig.copy(
-                                    videoStartMs = startMs,
-                                    videoEndMs = endMs,
-                                    videoDurationMs = totalDurationMs
-                                ))
-                            }
-                        },
-                        onClearMedia = { viewModel.clearSplashMedia() }
-                    )
-                }
-            }
-
-            if (cardVisible(bgmKeywords)) {
-                item {
-                    BgmCard(
-                        enabled = editState.bgmEnabled,
-                        config = editState.bgmConfig,
-                        onEnabledChange = { viewModel.updateEditState { copy(bgmEnabled = it) } },
-                        onConfigChange = { viewModel.updateEditState { copy(bgmConfig = it) } }
-                    )
-                }
-            }
-
-            if (cardVisible(announcementKeywords)) {
-                item {
-                    AnnouncementCard(
-                        editState = editState,
-                        onEnabledChange = { viewModel.updateEditState { copy(announcementEnabled = it) } },
-                        onAnnouncementChange = { viewModel.updateEditState { copy(announcement = it) } }
-                    )
-                }
-            }
-
-            if (cardVisible(translateKeywords)) {
-                item {
-                    TranslateCard(
-                        enabled = editState.translateEnabled,
-                        config = editState.translateConfig,
-                        onEnabledChange = { viewModel.updateEditState { copy(translateEnabled = it) } },
-                        onConfigChange = { viewModel.updateEditState { copy(translateConfig = it) } }
-                    )
-                }
-            }
-
-            if (q.isEmpty()) {
-                item { EditorSectionHeader(Strings.editorSectionExtensions) }
-            }
-
-            if (cardVisible(pluginKeywords)) {
-                item {
-                    com.webtoapp.ui.components.PluginPickerCard(
-                        enabled = editState.pluginsEnabled,
-                        selectedPluginIds = editState.pluginIds,
-                        onEnabledChange = { viewModel.updateEditState { copy(pluginsEnabled = it) } },
-                        onPluginIdsChange = { viewModel.updateEditState { copy(pluginIds = it) } }
-                    )
-                }
-            }
-
-            if (cardVisible(adBlockKeywords)) {
-                item {
-                    AdBlockCard(
-                        editState = editState,
-                        onEnabledChange = { viewModel.updateEditState { copy(adBlockEnabled = it) } },
-                        onRulesChange = { viewModel.updateEditState { copy(adBlockRules = it) } },
-                        onSubscriptionsChange = { viewModel.updateEditState { copy(adBlockSubscriptions = it) } }
-                    )
-                }
-            }
-
-            if (cardVisible(activationKeywords)) {
-                item {
-                    ActivationCodeCard(
-                        enabled = editState.activationEnabled,
-                        activationCodes = editState.activationCodeList,
-                        requireEveryTime = editState.activationRequireEveryTime,
-                        dialogConfig = editState.activationDialogConfig,
-                        remoteConfig = editState.activationRemoteConfig ?: com.webtoapp.data.model.RemoteActivationConfig(),
-                        onEnabledChange = { viewModel.updateEditState { copy(activationEnabled = it) } },
-                        onCodesChange = { viewModel.updateEditState { copy(activationCodeList = it) } },
-                        onRequireEveryTimeChange = { viewModel.updateEditState { copy(activationRequireEveryTime = it) } },
-                        onDialogConfigChange = { viewModel.updateEditState { copy(activationDialogConfig = it) } },
-                        onRemoteConfigChange = { viewModel.updateEditState { copy(activationRemoteConfig = it) } }
-                    )
-                }
-            }
-
-            if (cardVisible(dnsKeywords)) {
-                item {
-                    com.webtoapp.ui.components.DnsConfigCard(
-                        dnsMode = editState.webViewConfig.dnsMode,
-                        dnsConfig = editState.webViewConfig.dnsConfig,
-                        onDnsModeChange = { mode ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(dnsMode = mode))
-                            }
-                        },
-                        onDnsConfigChange = { config ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(dnsConfig = config))
-                            }
-                        },
-                        engineType = editState.apkExportConfig.engineType
-                    )
-                }
-            }
-
-            if (cardVisible(deviceDisguiseKeywords)) {
-                item {
-                    DeviceDisguiseCard(
-                        config = editState.deviceDisguiseConfig,
-                        onConfigChange = { newConfig ->
-                            viewModel.updateEditState {
-                                copy(deviceDisguiseConfig = newConfig)
-                            }
+                    },
+                    screenAwakeTimeoutMinutes = editState.webViewConfig.screenAwakeTimeoutMinutes,
+                    onScreenAwakeTimeoutChange = { minutes ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(screenAwakeTimeoutMinutes = minutes))
                         }
-                    )
-                }
+                    },
+                    screenBrightness = editState.webViewConfig.screenBrightness,
+                    onScreenBrightnessChange = { brightness ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(screenBrightness = brightness))
+                        }
+                    }
+                )
             }
 
-            if (cardVisible(autoStartKeywords)) {
-                item {
-                    AutoStartCard(
-                        config = editState.autoStartConfig,
-                        onConfigChange = { viewModel.updateEditState { copy(autoStartConfig = it) } }
-                    )
-                }
+            editorCard(EditorConfigCard.FLOATING_WINDOW, selection) {
+                FloatingWindowConfigCard(
+                    config = editState.webViewConfig.floatingWindowConfig,
+                    onConfigChange = { newConfig ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(floatingWindowConfig = newConfig))
+                        }
+                    }
+                )
             }
 
-            if (cardVisible(browserAdvancedKeywords)) {
-                item {
-                    BrowserAdvancedConfigCard(
-                        config = editState.webViewConfig,
-                        onConfigChange = { viewModel.updateEditState { copy(webViewConfig = it) } }
-                    )
-                }
+            editorCard(EditorConfigCard.LONG_PRESS_MENU, selection) {
+                LongPressMenuCard(
+                    style = editState.webViewConfig.longPressMenuStyle,
+                    hapticOnActionOnly = editState.webViewConfig.longPressHapticOnActionOnly,
+                    onStyleChange = {
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(
+                                longPressMenuEnabled = it != LongPressMenuStyle.DISABLED,
+                                longPressMenuStyle = it
+                            ))
+                        }
+                    },
+                    onHapticOnActionOnlyChange = { enabled ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(
+                                longPressHapticOnActionOnly = enabled
+                            ))
+                        }
+                    }
+                )
             }
 
-            if (cardVisible(specialSettingsKeywords)) {
-                item {
-                    SpecialSettingsCard(
-                        supportsReadingResume = editState.appType == AppType.WEB,
-                        config = editState.webViewConfig,
-                        onConfigChange = { viewModel.updateEditState { copy(webViewConfig = it) } },
-                        runtimePermissions = editState.apkExportConfig?.runtimePermissions
-                            ?: com.webtoapp.data.model.ApkRuntimePermissions(),
-                        onRuntimePermissionsTransform = viewModel::updateRuntimePermissions,
-                        audioMixingEngine = when (editState.appType) {
-                            AppType.IMAGE, AppType.VIDEO, AppType.GALLERY -> null
-                            else -> com.webtoapp.core.engine.EngineType.fromString(editState.apkExportConfig.engineType)
-                        },
-                        onAudioMixingEngineSelected = { engine ->
-                            viewModel.updateEditState {
-                                copy(apkExportConfig = apkExportConfig.copy(engineType = engine.name))
-                            }
-                        },
-                        onOpenBrowserKernel = onOpenBrowserKernel
-                    )
-                }
+            item(key = EditorConfigSection.CONTENT) { EditorSectionHeader(Strings.editorSectionContent) }
+
+            editorCard(EditorConfigCard.SPLASH, selection) {
+                SplashScreenCard(
+                    editState = editState,
+                    onEnabledChange = { viewModel.updateEditState { copy(splashEnabled = it) } },
+                    onSelectImage = { splashImagePickerLauncher.launch("image/*") },
+                    onSelectVideo = { splashVideoPickerLauncher.launch("video/*") },
+                    onDurationChange = {
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(duration = it))
+                        }
+                    },
+                    onClickToSkipChange = {
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(clickToSkip = it))
+                        }
+                    },
+                    onShowCountdownChange = {
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(showCountdown = it))
+                        }
+                    },
+                    onOrientationChange = {
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(orientation = it))
+                        }
+                    },
+                    onFillScreenChange = {
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(fillScreen = it))
+                        }
+                    },
+                    onEnableAudioChange = {
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(enableAudio = it))
+                        }
+                    },
+                    onVideoTrimChange = { startMs, endMs, totalDurationMs ->
+                        viewModel.updateEditState {
+                            copy(splashConfig = splashConfig.copy(
+                                videoStartMs = startMs,
+                                videoEndMs = endMs,
+                                videoDurationMs = totalDurationMs
+                            ))
+                        }
+                    },
+                    onClearMedia = { viewModel.clearSplashMedia() }
+                )
             }
 
-            if (q.isEmpty()) {
-                item { EditorSectionHeader(Strings.editorSectionExport) }
+            editorCard(EditorConfigCard.MUSIC, selection) {
+                BgmCard(
+                    enabled = editState.bgmEnabled,
+                    config = editState.bgmConfig,
+                    onEnabledChange = { viewModel.updateEditState { copy(bgmEnabled = it) } },
+                    onConfigChange = { viewModel.updateEditState { copy(bgmConfig = it) } }
+                )
             }
 
-            if (cardVisible(exportKeywords)) {
-                item {
-                    ExportAndPermissionDrawer(
-                        exportConfig = editState.apkExportConfig,
-                        onExportConfigChange = { viewModel.updateEditState { copy(apkExportConfig = it) } },
-                        onRuntimePermissionsTransform = viewModel::updateRuntimePermissions,
-                        webViewConfig = editState.webViewConfig,
-                        onClientCertificateAuthEnabledChange = { enabled ->
-                            viewModel.updateEditState {
-                                copy(webViewConfig = webViewConfig.copy(clientCertificateAuthEnabled = enabled))
-                            }
-                        },
-                        autoStartConfig = editState.autoStartConfig,
-                        bgmEnabled = editState.bgmEnabled,
+            editorCard(EditorConfigCard.ANNOUNCEMENT, selection) {
+                AnnouncementCard(
+                    editState = editState,
+                    onEnabledChange = { viewModel.updateEditState { copy(announcementEnabled = it) } },
+                    onAnnouncementChange = { viewModel.updateEditState { copy(announcement = it) } }
+                )
+            }
+
+            editorCard(EditorConfigCard.TRANSLATION, selection) {
+                TranslateCard(
+                    enabled = editState.translateEnabled,
+                    config = editState.translateConfig,
+                    onEnabledChange = { viewModel.updateEditState { copy(translateEnabled = it) } },
+                    onConfigChange = { viewModel.updateEditState { copy(translateConfig = it) } }
+                )
+            }
+
+            item(key = EditorConfigSection.EXTENSIONS) { EditorSectionHeader(Strings.editorSectionExtensions) }
+
+            editorCard(EditorConfigCard.PLUGINS, selection) {
+                com.webtoapp.ui.components.PluginPickerCard(
+                    enabled = editState.pluginsEnabled,
+                    selectedPluginIds = editState.pluginIds,
+                    onEnabledChange = { viewModel.updateEditState { copy(pluginsEnabled = it) } },
+                    onPluginIdsChange = { viewModel.updateEditState { copy(pluginIds = it) } }
+                )
+            }
+
+            editorCard(EditorConfigCard.AD_BLOCK, selection) {
+                AdBlockCard(
+                    editState = editState,
+                    onEnabledChange = { viewModel.updateEditState { copy(adBlockEnabled = it) } },
+                    onRulesChange = { viewModel.updateEditState { copy(adBlockRules = it) } },
+                    onSubscriptionsChange = { viewModel.updateEditState { copy(adBlockSubscriptions = it) } }
+                )
+            }
+
+            editorCard(EditorConfigCard.ACTIVATION, selection) {
+                ActivationCodeCard(
+                    enabled = editState.activationEnabled,
+                    activationCodes = editState.activationCodeList,
+                    requireEveryTime = editState.activationRequireEveryTime,
+                    dialogConfig = editState.activationDialogConfig,
+                    remoteConfig = editState.activationRemoteConfig ?: com.webtoapp.data.model.RemoteActivationConfig(),
+                    onEnabledChange = { viewModel.updateEditState { copy(activationEnabled = it) } },
+                    onCodesChange = { viewModel.updateEditState { copy(activationCodeList = it) } },
+                    onRequireEveryTimeChange = { viewModel.updateEditState { copy(activationRequireEveryTime = it) } },
+                    onDialogConfigChange = { viewModel.updateEditState { copy(activationDialogConfig = it) } },
+                    onRemoteConfigChange = { viewModel.updateEditState { copy(activationRemoteConfig = it) } }
+                )
+            }
+
+            editorCard(EditorConfigCard.DNS, selection) {
+                com.webtoapp.ui.components.DnsConfigCard(
+                    dnsMode = editState.webViewConfig.dnsMode,
+                    dnsConfig = editState.webViewConfig.dnsConfig,
+                    onDnsModeChange = { mode ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(dnsMode = mode))
+                        }
+                    },
+                    onDnsConfigChange = { config ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(dnsConfig = config))
+                        }
+                    },
+                    engineType = editState.apkExportConfig.engineType
+                )
+            }
+
+            editorCard(EditorConfigCard.DEVICE_DISGUISE, selection) {
+                DeviceDisguiseCard(
+                    config = editState.deviceDisguiseConfig,
+                    onConfigChange = { newConfig ->
+                        viewModel.updateEditState {
+                            copy(deviceDisguiseConfig = newConfig)
+                        }
+                    }
+                )
+            }
+
+            editorCard(EditorConfigCard.AUTO_START, selection) {
+                AutoStartCard(
+                    config = editState.autoStartConfig,
+                    onConfigChange = { viewModel.updateEditState { copy(autoStartConfig = it) } }
+                )
+            }
+
+            editorCard(EditorConfigCard.BROWSER_ADVANCED, selection) {
+                BrowserAdvancedConfigCard(
+                    config = editState.webViewConfig,
+                    onConfigChange = { viewModel.updateEditState { copy(webViewConfig = it) } }
+                )
+            }
+
+            editorCard(EditorConfigCard.SPECIAL, selection) {
+                SpecialSettingsCard(
+                    supportsReadingResume = editState.appType == AppType.WEB,
+                    config = editState.webViewConfig,
+                    onConfigChange = { viewModel.updateEditState { copy(webViewConfig = it) } },
+                    runtimePermissions = editState.apkExportConfig?.runtimePermissions
+                        ?: com.webtoapp.data.model.ApkRuntimePermissions(),
+                    onRuntimePermissionsTransform = viewModel::updateRuntimePermissions,
+                    audioMixingEngine = when (editState.appType) {
+                        AppType.IMAGE, AppType.VIDEO, AppType.GALLERY -> null
+                        else -> com.webtoapp.core.engine.EngineType.fromString(editState.apkExportConfig.engineType)
+                    },
+                    onAudioMixingEngineSelected = { engine ->
+                        viewModel.updateEditState {
+                            copy(apkExportConfig = apkExportConfig.copy(engineType = engine.name))
+                        }
+                    },
+                    onOpenBrowserKernel = onOpenBrowserKernel
+                )
+            }
+
+            item(key = EditorConfigSection.EXPORT) { EditorSectionHeader(Strings.editorSectionExport) }
+
+            editorCard(EditorConfigCard.EXPORT, selection) {
+                ExportAndPermissionDrawer(
+                    exportConfig = editState.apkExportConfig,
+                    onExportConfigChange = { viewModel.updateEditState { copy(apkExportConfig = it) } },
+                    onRuntimePermissionsTransform = viewModel::updateRuntimePermissions,
+                    webViewConfig = editState.webViewConfig,
+                    onClientCertificateAuthEnabledChange = { enabled ->
+                        viewModel.updateEditState {
+                            copy(webViewConfig = webViewConfig.copy(clientCertificateAuthEnabled = enabled))
+                        }
+                    },
+                    autoStartConfig = editState.autoStartConfig,
+                    bgmEnabled = editState.bgmEnabled,
+                    appType = editState.appType,
+                    featureDefaults = permissionFeatureDefaults(
                         appType = editState.appType,
-                        featureDefaults = permissionFeatureDefaults(
-                            appType = editState.appType,
-                            htmlLoadMode = editState.htmlConfig?.loadMode,
-                            enableMediaSession = editState.webViewConfig.enableMediaSession,
-                            backgroundRunEnabled = editState.apkExportConfig?.backgroundRunEnabled == true,
-                            notificationEnabled = editState.apkExportConfig?.notificationEnabled == true,
-                            floatingWindowEnabled = editState.webViewConfig.floatingWindowConfig.enabled,
-                            scheduledStartEnabled = editState.autoStartConfig?.scheduledStartEnabled == true,
-                            activationEnabled = editState.activationEnabled
-                        )
+                        htmlLoadMode = editState.htmlConfig?.loadMode,
+                        enableMediaSession = editState.webViewConfig.enableMediaSession,
+                        backgroundRunEnabled = editState.apkExportConfig?.backgroundRunEnabled == true,
+                        notificationEnabled = editState.apkExportConfig?.notificationEnabled == true,
+                        floatingWindowEnabled = editState.webViewConfig.floatingWindowConfig.enabled,
+                        scheduledStartEnabled = editState.autoStartConfig?.scheduledStartEnabled == true,
+                        activationEnabled = editState.activationEnabled
                     )
-                }
-            }
-
-            if (q.isNotEmpty() && !hasResults) {
-                item {
-                    WtaFullEmptyState(
-                        title = Strings.editorSearchNoResults,
-                        message = Strings.editorSearchNoResultsHint,
-                        art = {
-                            WtaIdleFloat {
-                                WtaKawaiiCloud(modifier = Modifier.size(96.dp))
-                            }
-                        },
-                        fillMaxSize = false
-                    )
-                }
+                )
             }
 
             item {
@@ -828,6 +746,53 @@ fun CreateAppScreen(
 
 }
 
+private class EditorSearchSelection(val setting: EditorSetting) {
+    val reveal = WtaSettingReveal(setting.path)
+}
+
+private fun LazyListScope.editorCard(
+    card: EditorConfigCard,
+    selection: EditorSearchSelection?,
+    content: @Composable () -> Unit
+) {
+    item(key = card) {
+        val reveal = selection?.takeIf { it.setting.card == card }?.reveal
+        CompositionLocalProvider(LocalWtaSettingReveal provides reveal, content = content)
+    }
+}
+
+@Composable
+private fun EditorSettingsResults(results: List<EditorSetting>, onSelect: (EditorSetting) -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            horizontal = WtaSpacing.ScreenHorizontal,
+            vertical = WtaSpacing.Small
+        ),
+        verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny)
+    ) {
+        if (results.isEmpty()) {
+            item {
+                WtaFullEmptyState(
+                    title = Strings.editorSearchNoResults,
+                    message = Strings.editorSearchNoResultsHint,
+                    art = { WtaIdleFloat { WtaKawaiiCloud(modifier = Modifier.size(96.dp)) } },
+                    fillMaxSize = false
+                )
+            }
+        }
+        items(results, key = { it.key }) { setting ->
+            WtaSettingCard {
+                WtaSettingRow(
+                    title = setting.title,
+                    subtitle = (listOf(setting.card.section.title) + setting.path.dropLast(1)).joinToString(" › "),
+                    onClick = { onSelect(setting) }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ExportAndPermissionDrawer(
     exportConfig: ApkExportConfig,
@@ -840,7 +805,7 @@ private fun ExportAndPermissionDrawer(
     appType: AppType,
     featureDefaults: PermissionFeatureDefaults
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberWtaSettingExpansion(Strings.apkExportConfig)
     val featureReasons = remember(
         exportConfig,
         webViewConfig,
@@ -960,7 +925,6 @@ fun BasicInfoCard(
     editState: EditState,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
-    onSelectIcon: () -> Unit,
     onSelectIconFromLibrary: (String) -> Unit = {},
     onIconBackgroundColorChange: (String?) -> Unit = {},
     onPreserveIconShapeChange: (Boolean) -> Unit = {}
@@ -986,7 +950,6 @@ fun BasicInfoCard(
                     onIconBackgroundColorChange = onIconBackgroundColorChange,
                     preserveIconShape = editState.apkExportConfig.preserveIconShape,
                     onPreserveIconShapeChange = onPreserveIconShapeChange,
-                    onSelectFromGallery = onSelectIcon,
                     onSelectFromLibrary = onSelectIconFromLibrary
                 )
 
@@ -995,6 +958,7 @@ fun BasicInfoCard(
                     onValueChange = onNameChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .wtaSettingAnchor(Strings.labelAppName)
                         .bringIntoViewRequester(appNameBringIntoViewRequester)
                         .onFocusEvent { focusState ->
                             if (focusState.isFocused) {
@@ -1011,7 +975,7 @@ fun BasicInfoCard(
                         PremiumTextField(
                             value = editState.url,
                             onValueChange = onUrlChange,
-                            label = { Text(Strings.labelUrl) },
+                            label = { Text(Strings.labelUrl, modifier = Modifier.wtaSettingAnchor(Strings.labelUrl)) },
                             placeholder = { Text("https://example.com") },
                             leadingIcon = { Icon(Icons.Outlined.Link, null) },
                             singleLine = true,
@@ -1098,7 +1062,7 @@ fun BasicInfoCard(
                         PremiumTextField(
                             value = editState.url,
                             onValueChange = onUrlChange,
-                            label = { Text(Strings.labelUrl) },
+                            label = { Text(Strings.labelUrl, modifier = Modifier.wtaSettingAnchor(Strings.labelUrl)) },
                             placeholder = { Text("https://example.com") },
                             leadingIcon = { Icon(Icons.Outlined.Link, null) },
                             singleLine = true,
@@ -1173,7 +1137,7 @@ fun PwaAnalysisSection(
             } else {
                 Icon(Icons.Outlined.TravelExplore, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(Strings.pwaAnalyzeButton)
+                Text(Strings.pwaAnalyzeButton, modifier = Modifier.wtaSettingAnchor(Strings.pwaAnalyzeButton))
             }
         }
 
@@ -1342,7 +1306,7 @@ private fun PwaResultCard(
             ) {
                 Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(Strings.pwaApplyAll)
+                Text(Strings.pwaApplyAll, modifier = Modifier.wtaSettingAnchor(Strings.pwaApplyAll))
             }
         }
     }
@@ -1392,7 +1356,7 @@ fun TranslateCard(
         )
 
         AnimatedVisibility(
-            visible = enabled,
+            visible = wtaSettingChildrenVisible(Strings.autoTranslate, enabled),
             enter = CardExpandTransition,
             exit = CardCollapseTransition
         ) {
@@ -1421,7 +1385,7 @@ fun TranslateCard(
                         value = "${config.targetLanguage.displayName} (${config.targetLanguage.code})",
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(Strings.translateTargetLanguage) },
+                        label = { Text(Strings.translateTargetLanguage, modifier = Modifier.wtaSettingAnchor(Strings.translateTargetLanguage)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = langExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1473,7 +1437,7 @@ fun TranslateCard(
                         value = config.preferredEngine.displayName,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text(Strings.translateEngine) },
+                        label = { Text(Strings.translateEngine, modifier = Modifier.wtaSettingAnchor(Strings.translateEngine)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = engineExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()

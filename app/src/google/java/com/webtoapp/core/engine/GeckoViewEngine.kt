@@ -6,8 +6,14 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.security.KeyChain
+import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
+import com.webtoapp.core.errorpage.ErrorPageFile
+import com.webtoapp.core.errorpage.ErrorPageManager
+import com.webtoapp.core.errorpage.HttpErrorPolicy
+import com.webtoapp.core.errorpage.TlsFailure
 import com.webtoapp.core.logging.AppLogger
+import com.webtoapp.core.webview.ExternalAppNavigation
 import com.webtoapp.core.webview.addHttpAuthPasswordField
 import android.view.View
 import com.webtoapp.data.model.UserAgentMode
@@ -52,6 +58,8 @@ class GeckoViewEngine(
         private const val TAG = "GeckoViewEngine"
 
         private const val UPLOAD_CACHE_DIR = "gecko_uploads"
+
+        private const val HTTP_STATUS_READY_TIMEOUT_MS = 8_000L
 
         @Volatile
         private var sharedRuntime: GeckoRuntime? = null
@@ -669,6 +677,9 @@ class GeckoViewEngine(
 
     private var nativeBridgeReady = false
     private var tappedLinksReady = true
+    private var textZoomReady = true
+    private var httpStatusReady = true
+    private val navigationReady get() = nativeBridgeReady && tappedLinksReady && textZoomReady && httpStatusReady
     private var pendingLoadUrl: String? = null
     private var pluginsEnabled = false
     private var pluginPayloads: List<com.webtoapp.core.plugin.PluginSession.Resolved> = emptyList()
@@ -1672,6 +1683,46 @@ class GeckoViewEngine(
         return current as? Activity
     }
 
+    private fun handleMainFrameHttpStatus(session: GeckoSession, report: GeckoHttpStatusReport) {
+        onMain { applyMainFrameHttpErrorPage(session, report) }
+    }
+
+    private fun applyMainFrameHttpErrorPage(session: GeckoSession, report: GeckoHttpStatusReport) {
+        if (this.session !== session) return
+        val reason = HttpErrorPolicy.reasonPhrase(report.statusLine)
+        AppLogger.w(
+            TAG,
+            "Main-frame HTTP error: url=${report.url} code=${report.statusCode} reason=${reason ?: "HTTP Error"}"
+        )
+        val errorPageConfig = lastConfig?.errorPageConfig
+        if (errorPageConfig != null && !HttpErrorPolicy.errorUiEnabled(errorPageConfig, report.statusCode)) {
+            AppLogger.d(TAG, "HTTP error UI suppressed by config: code=${report.statusCode}")
+            return
+        }
+        if (HttpErrorPolicy.keepsServerResponse(report.statusCode, report.url, reason, report.headers)) {
+            AppLogger.d(TAG, "Keeping Cloudflare HTTP response visible for: ${report.url}")
+            return
+        }
+
+        val description = HttpErrorPolicy.describe(report.statusCode, reason)
+        val errorHtml = errorPageConfig?.let { config ->
+            ErrorPageManager(
+                config.copy(language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name)
+            ).generateErrorPage(report.statusCode, description, report.url)
+        }
+        val errorPageUri = errorHtml
+            ?.takeIf { it.isNotBlank() }
+            ?.let { ErrorPageFile.write(context.cacheDir, it) }
+        if (errorPageUri == null) {
+            callback?.onError(report.statusCode, description)
+            return
+        }
+
+        AppLogger.d(TAG, "Custom HTTP error page loaded for: ${report.url}")
+        session.loadUri(errorPageUri)
+        callback?.onError(report.statusCode, description)
+    }
+
     private fun setupNavigationDelegate(session: GeckoSession, callback: BrowserEngineCallback) {
         session.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(
@@ -1705,12 +1756,45 @@ class GeckoViewEngine(
             ): GeckoResult<String>? {
                 val description = describeWebRequestError(error)
                 AppLogger.w(TAG, "Main-frame load error: uri=$uri category=${error.category} code=${error.code}")
-                if (error.category == WebRequestError.ERROR_CATEGORY_SECURITY) {
-                    callback.onSslError(description)
-                } else {
-                    callback.onError(error.code, description)
+                if (ErrorPageFile.isOwnPage(uri, context.cacheDir)) {
+                    AppLogger.w(TAG, "Error page itself failed to load, aborting: $uri")
+                    return GeckoResult.fromValue(null)
                 }
-                return GeckoResult.fromValue(null)
+                if (error.category == WebRequestError.ERROR_CATEGORY_SECURITY) {
+                    if (lastConfig?.errorPageConfig?.showSslErrorUi != false) {
+                        val failure = if (error.code == WebRequestError.ERROR_SECURITY_SSL) {
+                            TlsFailure.HANDSHAKE
+                        } else {
+                            TlsFailure.INVALID_CERTIFICATE
+                        }
+                        callback.onSslError(failure.message())
+                    }
+                    return GeckoResult.fromValue(null)
+                }
+
+                val errorCode = webViewErrorCode(error)
+                val errorPageConfig = lastConfig?.errorPageConfig
+                if (errorPageConfig != null && !errorPageConfig.showNetworkErrorUi) {
+                    AppLogger.d(TAG, "Network error UI suppressed by config: code=${error.code}")
+                    return GeckoResult.fromValue(null)
+                }
+
+                val errorHtml = errorPageConfig?.let { config ->
+                    ErrorPageManager(
+                        config.copy(language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name)
+                    ).generateErrorPage(errorCode, description, description, uri)
+                }
+                val errorPageUri = errorHtml
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { ErrorPageFile.write(context.cacheDir, it) }
+                if (errorPageUri == null) {
+                    callback.onError(errorCode, description)
+                    return GeckoResult.fromValue(null)
+                }
+
+                AppLogger.d(TAG, "Custom error page loaded for: $uri")
+                callback.onError(errorCode, description)
+                return GeckoResult.fromValue(errorPageUri)
             }
 
             override fun onLoadRequest(
@@ -1719,7 +1803,8 @@ class GeckoViewEngine(
             ): GeckoResult<AllowOrDeny>? {
                 val uri = request.uri
 
-                if (uri.startsWith("tel:") || uri.startsWith("mailto:") || uri.startsWith("intent:")) {
+                if (handleExternalAppLink(session, uri, callback)) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                if (uri.startsWith("tel:") || uri.startsWith("mailto:")) {
                     callback.onExternalLink(uri)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
@@ -1755,13 +1840,27 @@ class GeckoViewEngine(
                 session: GeckoSession,
                 uri: String
             ): GeckoResult<GeckoSession>? {
-                return openScriptPopup(uri)
+                if (handleExternalAppLink(session, uri, callback)) return null
+                return openScriptPopup(uri, callback)
             }
         }
     }
 
-    private fun openScriptPopup(uri: String): GeckoResult<GeckoSession>? {
-        if (!ScriptPopupHost.canShow(context)) {
+    private fun handleExternalAppLink(
+        session: GeckoSession,
+        uri: String,
+        callback: BrowserEngineCallback
+    ): Boolean = ExternalAppNavigation.isPaymentOrIntentLink(uri) && ExternalAppNavigation.dispatch(
+        context = context,
+        url = uri,
+        paymentSchemesEnabled = lastConfig?.enablePaymentSchemes ?: true,
+        onLaunch = { callback.onExternalAppLaunch(uri, currentUrl) },
+        onFallback = { session.loadUri(it) }
+    )
+
+    private fun openScriptPopup(uri: String, callback: BrowserEngineCallback): GeckoResult<GeckoSession>? {
+        val popupContext = geckoView?.context
+        if (popupContext == null || !ScriptPopupHost.canShow(popupContext)) {
             if (uri.isNotBlank() && uri != "about:blank") loadUrl(uri)
             return null
         }
@@ -1777,7 +1876,7 @@ class GeckoViewEngine(
             GeckoShareExtension.attach(popupSession)
         }
         lastUserAgentOverride?.let { popupSession.settings.userAgentOverride = it }
-        val popupView = GeckoView(context)
+        val popupView = GeckoView(popupContext)
         var canGoBack = false
         var closed = false
         var attached = false
@@ -1795,7 +1894,7 @@ class GeckoViewEngine(
                 popupView.setSession(popupSession)
                 attached = true
                 ScriptPopupHost.show(
-                    context = context,
+                    context = popupContext,
                     content = popupView,
                     onBack = {
                         if (!canGoBack) return@show false
@@ -1822,11 +1921,20 @@ class GeckoViewEngine(
                 canGoBack = value
             }
 
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<AllowOrDeny>? {
+                if (handleExternalAppLink(session, request.uri, callback)) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                return null
+            }
+
             override fun onNewSession(
                 session: GeckoSession,
                 nextUri: String
             ): GeckoResult<GeckoSession>? {
-                return openScriptPopup(nextUri)
+                if (handleExternalAppLink(session, nextUri, callback)) return null
+                return openScriptPopup(nextUri, callback)
             }
         }
         popupSession.progressDelegate = object : GeckoSession.ProgressDelegate {
@@ -1836,7 +1944,21 @@ class GeckoViewEngine(
         }
         liveSessions.add(popupSession)
         AppLogger.d(TAG, "Script popup session created for $uri")
-        return GeckoResult.fromValue(popupSession)
+        val percent = com.webtoapp.core.webview.supportedTextZoom(lastConfig?.textZoomPercent)
+            ?: return GeckoResult.fromValue(popupSession)
+        val prepared = GeckoResult<GeckoSession>()
+        GeckoTextZoomExtension.prepare(getRuntime(context), popupSession, percent) { !closed }
+            .accept(
+                { applied ->
+                    if (applied != true) AppLogger.w(TAG, "Unable to prepare popup text zoom")
+                    prepared.complete(popupSession)
+                },
+                { error ->
+                    AppLogger.w(TAG, "Unable to initialize popup text zoom: ${error?.message}")
+                    prepared.complete(popupSession)
+                }
+            )
+        return prepared
     }
 
     private fun isLoopbackHost(host: String): Boolean {
@@ -1863,6 +1985,20 @@ class GeckoViewEngine(
         WebRequestError.ERROR_PROXY_CONNECTION_REFUSED -> "net::ERR_PROXY_CONNECTION_FAILED"
         WebRequestError.ERROR_UNKNOWN_PROXY_HOST -> "net::ERR_PROXY_NAME_NOT_RESOLVED"
         else -> error.message ?: "net::ERR_FAILED"
+    }
+
+    private fun webViewErrorCode(error: WebRequestError): Int = when (error.code) {
+        WebRequestError.ERROR_UNKNOWN_HOST,
+        WebRequestError.ERROR_OFFLINE -> WebViewClient.ERROR_HOST_LOOKUP
+        WebRequestError.ERROR_CONNECTION_REFUSED,
+        WebRequestError.ERROR_NET_INTERRUPT,
+        WebRequestError.ERROR_NET_RESET -> WebViewClient.ERROR_CONNECT
+        WebRequestError.ERROR_NET_TIMEOUT -> WebViewClient.ERROR_TIMEOUT
+        WebRequestError.ERROR_REDIRECT_LOOP -> WebViewClient.ERROR_REDIRECT_LOOP
+        WebRequestError.ERROR_UNKNOWN_PROTOCOL -> WebViewClient.ERROR_UNSUPPORTED_SCHEME
+        WebRequestError.ERROR_FILE_NOT_FOUND -> WebViewClient.ERROR_FILE_NOT_FOUND
+        WebRequestError.ERROR_MALFORMED_URI -> WebViewClient.ERROR_BAD_URL
+        else -> WebViewClient.ERROR_UNKNOWN
     }
 
     private fun injectBackgroundMediaScript(url: String?) {
@@ -2062,7 +2198,7 @@ class GeckoViewEngine(
     }
 
     override fun loadUrl(url: String) {
-        if (!nativeBridgeReady || !tappedLinksReady) {
+        if (!navigationReady) {
             pendingLoadUrl = url
             return
         }
@@ -2074,6 +2210,37 @@ class GeckoViewEngine(
         nativeBridgeReady = nativeBridge == null
         val config = lastConfig
         tappedLinksReady = config?.openTappedLinksInBrowser != true
+        val textZoom = com.webtoapp.core.webview.supportedTextZoom(config?.textZoomPercent)
+        textZoomReady = textZoom == null
+        httpStatusReady = false
+        run {
+            fun ready() {
+                if (session !== target) return
+                httpStatusReady = true
+                loadPendingUrl(target)
+            }
+            GeckoHttpStatusExtension.prepare(
+                runtime,
+                target,
+                { session === target },
+                { report -> handleMainFrameHttpStatus(target, report) }
+            ).accept(
+                { applied ->
+                    if (applied != true) AppLogger.w(TAG, "Unable to prepare main-frame HTTP status reporting")
+                    ready()
+                },
+                { error ->
+                    AppLogger.w(TAG, "Unable to initialize main-frame HTTP status reporting: ${error?.message}")
+                    ready()
+                }
+            )
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (session === target && !httpStatusReady) {
+                    AppLogger.w(TAG, "Main-frame HTTP status reporting not ready in time")
+                    ready()
+                }
+            }, HTTP_STATUS_READY_TIMEOUT_MS)
+        }
         nativeBridge?.let {
             bindNativeBridge(target, it)
             whenNativeBridgeReady(target) {
@@ -2089,7 +2256,10 @@ class GeckoViewEngine(
                 tappedLinksReady = true
                 loadPendingUrl(target)
             }
-            GeckoTappedLinkExtension.prepare(runtime, target, context, allowNewWindow) { session === target }
+            val allowScriptTabs = allowNewWindow && config.javaScriptEnabled && config.javaScriptCanOpenWindows &&
+                config.jsOpenWindowsPolicy != com.webtoapp.data.model.JsOpenWindowsPolicy.BLOCK &&
+                !config.popupBlockerEnabled
+            GeckoTappedLinkExtension.prepare(runtime, target, context, allowNewWindow, allowScriptTabs) { session === target }
                 .accept(
                     { ready() },
                     { error ->
@@ -2098,10 +2268,28 @@ class GeckoViewEngine(
                     }
                 )
         }
+        if (textZoom != null) {
+            fun ready() {
+                if (session !== target) return
+                textZoomReady = true
+                loadPendingUrl(target)
+            }
+            GeckoTextZoomExtension.prepare(runtime, target, textZoom) { session === target }
+                .accept(
+                    { applied ->
+                        if (applied != true) AppLogger.w(TAG, "Unable to prepare session text zoom")
+                        ready()
+                    },
+                    { error ->
+                        AppLogger.w(TAG, "Unable to initialize session text zoom: ${error?.message}")
+                        ready()
+                    }
+                )
+        }
     }
 
     private fun loadPendingUrl(target: GeckoSession) {
-        if (!nativeBridgeReady || !tappedLinksReady) return
+        if (!navigationReady) return
         val url = pendingLoadUrl
         pendingLoadUrl = null
         if (!url.isNullOrEmpty()) target.loadUri(url)

@@ -43,8 +43,8 @@ android {
         minSdk = 23
 
         targetSdk = 35
-        versionCode = 92
-        versionName = "2.9.8"
+        versionCode = 94
+        versionName = "3.0.0"
 
         buildConfigField("boolean", "SHELL_RUNTIME_ONLY", "true")
         buildConfigField("boolean", "FDROID", isFdroidBuild.toString())
@@ -84,7 +84,8 @@ android {
             signingConfig = if (isFdroidBuild) null else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                "../app/src/godot/godot-proguard.pro"
             )
         }
     }
@@ -95,6 +96,7 @@ android {
 
             java.srcDirs(
                 "src/main/java-overrides",
+                "../app/src/godot/java",
                 "build/generated/shellRuntimeSrc",
                 "build/generated/shellStrings",
             )
@@ -181,6 +183,7 @@ android {
             excludes += "**/libstatic_exec.so"
 
             excludes += "**/libc++_shared.so"
+            excludes += "**/libgodot_android.so"
 
             excludes += "**/libcronet*.so"
         }
@@ -533,7 +536,7 @@ androidComponents {
 
 dependencies {
 
-    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
@@ -544,7 +547,7 @@ dependencies {
         implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     }
 
-    implementation("com.google.android.material:material:1.10.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.activity:activity-compose:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.6.2")
@@ -576,7 +579,7 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.78.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
 
-    implementation("androidx.webkit:webkit:1.9.0")
+    implementation("androidx.webkit:webkit:1.15.0")
 
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
@@ -588,4 +591,5 @@ dependencies {
     implementation("org.chromium.net:cronet-embedded:143.7445.0")
 
     implementation("androidx.media:media:1.7.0")
+    implementation("org.godotengine:godot:4.7.1.stable")
 }

@@ -79,8 +79,8 @@ android {
         minSdk = 24
 
         targetSdk = 36
-        versionCode = 92
-        versionName = "2.9.8"
+        versionCode = 94
+        versionName = "3.0.0"
         buildConfigField("boolean", "SHELL_RUNTIME_ONLY", "false")
         buildConfigField("boolean", "FDROID", isFdroidBuild.toString())
 
@@ -102,6 +102,7 @@ android {
     flavorDimensions += "distribution"
     productFlavors {
         create("standard") {
+            proguardFile("proguard-standard.pro")
         }
         create("gplay") {
             applicationId = "shiaho.webtoapp"
@@ -273,7 +274,7 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     }
 }
 
-val cloneHostAar = rootProject.layout.projectDirectory.file("clone-host/build/outputs/aar/clone-host-release.aar")
+val cloneHostAar = project(":clone-host").layout.buildDirectory.file("outputs/aar/clone-host-release.aar")
 val androidSdkDir = android.sdkDirectory
 
 tasks.register<Copy>("syncCloneHostDex") {
@@ -556,8 +557,8 @@ val muslBridgeTask = tasks.register<BuildMuslBridgeTask>("buildMuslBridge") {
     description = "Builds the patched musl dynamic linker (libmusl-linker.so) with the W^X exec bridge into generated jniLibs."
     muslVersion.set("1.2.5")
     muslSha256.set("a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4")
-    patches.from(rootProject.file("scripts/patches/musl-1.2.5-wta-exec-bridge.patch"))
-    x80ShimFile.set(rootProject.file("scripts/musl-bridge/wta_mulxc3.c"))
+    patches.from(file("src/main/cpp/musl/musl-1.2.5-wta-exec-bridge.patch"))
+    x80ShimFile.set(file("src/main/cpp/musl/wta_mulxc3.c"))
     val hostTag = when {
         File.separatorChar == '\\' -> "windows-x86_64"
         System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
@@ -565,7 +566,7 @@ val muslBridgeTask = tasks.register<BuildMuslBridgeTask>("buildMuslBridge") {
     }
     if (hostTag == "windows-x86_64") {
         windowsMake.set(File(android.ndkDirectory, "prebuilt/$hostTag/bin/make.exe"))
-        patches.from(rootProject.file("scripts/patches/musl-1.2.5-windows-link.patch"))
+        patches.from(file("src/main/cpp/musl/musl-1.2.5-windows-link.patch"))
     }
     ndkToolchainDir.set(File(android.ndkDirectory, "toolchains/llvm/prebuilt/$hostTag"))
     workDir.set(layout.buildDirectory.dir("musl-bridge"))
@@ -654,14 +655,14 @@ protobuf {
 
 dependencies {
 
-    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
     implementation("com.google.protobuf:protobuf-javalite:3.25.5")
 
-    implementation("com.google.android.material:material:1.10.0")
+    implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.activity:activity-compose:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.6.2")
@@ -702,7 +703,7 @@ dependencies {
     implementation("io.insert-koin:koin-android:3.5.3")
     implementation("io.insert-koin:koin-androidx-compose:3.5.3")
 
-    implementation("androidx.webkit:webkit:1.9.0")
+    implementation("androidx.webkit:webkit:1.15.0")
 
     implementation("androidx.datastore:datastore-preferences:1.2.1")
     implementation("androidx.datastore:datastore-preferences-proto:1.2.1")

@@ -10,6 +10,8 @@ import android.webkit.JavascriptInterface
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import com.webtoapp.core.i18n.Strings
+import com.webtoapp.util.DownloadArtifact
+import com.webtoapp.util.ApkDownloadHandoff
 import com.webtoapp.util.DownloadNotificationManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +26,7 @@ class DownloadBridge(
     private val downloadLocationMode: DownloadLocationMode = DownloadLocationMode.SYSTEM_DOWNLOAD,
     private val customDownloadDirUri: String = "",
     private val mediaAlbumName: String = "",
+    private val openDownloadedApks: Boolean = false,
     private val currentPageUrl: () -> String? = { null }
 ) {
     private val notificationManager = DownloadNotificationManager.getInstance(context)
@@ -35,6 +38,7 @@ class DownloadBridge(
         val outputStream: java.io.OutputStream,
         val file: File,
         val notificationId: Int,
+        val handoff: ApkDownloadHandoff?,
         var receivedChunks: Int = 0,
         var totalChunks: Int = 0
     )
@@ -50,8 +54,6 @@ class DownloadBridge(
                 window._wtaBlobCacheHooked = true;
                 const blobUrlMap = window.__wtaBlobMap || (window.__wtaBlobMap = new Map());
                 const blobNameMap = window.__wtaBlobNameMap || (window.__wtaBlobNameMap = new Map());
-                // Blob handles pin real memory and most pages never revoke. Cap the cache
-                // (insertion-ordered LRU) so blob-heavy pages cannot grow it without bound.
                 const BLOB_CACHE_CAP = 200;
                 const blobCachePut = function(url, blob) {
                     if (blobUrlMap.has(url)) blobUrlMap.delete(url);
@@ -86,13 +88,6 @@ class DownloadBridge(
                     if (dl) blobNameMap.set(href, dl);
                 }, true);
 
-                // ---- Cross-context blob resolution ----
-                // blob:null/... URLs are created in opaque-origin contexts (sandboxed
-                // iframe, file:/data: document, opaque Worker). fetch() on them only
-                // works inside the creating context, and the map above is per-realm —
-                // so a blob URL clicked in a different frame resolves to nothing.
-                // Blob objects survive structured clone, though: every hooked frame
-                // answers blob queries and relays them to its own descendant frames.
                 const blobSeenQueries = new Set();
                 window.addEventListener('message', function(e) {
                     const d = e && e.data;
@@ -151,14 +146,6 @@ class DownloadBridge(
                     }
                 };
 
-                // ---- Worker-created blobs ----
-                // URL.createObjectURL inside a Worker lives in the worker's own global —
-                // the page-side patch above never sees it, and blobs minted by opaque
-                // workers come out as blob:null which the page cannot fetch either.
-                // Wrap the constructor: prepend a preamble that reports every created
-                // blob back through postMessage (structured clone yields a live Blob
-                // handle the page can read), and filter those internal reports out of
-                // the page-facing message channel.
                 if (window.Worker && !window.__wtaWorkerPatched) {
                     window.__wtaWorkerPatched = true;
                     const OriginalWorker = window.Worker;
@@ -169,15 +156,9 @@ class DownloadBridge(
                         "return u;};})();\n";
                     window.Worker = function(scriptURL, options) {
                         try {
-                            // Module workers cannot importScripts; run them unpatched
-                            // rather than break them (their blob URLs stay untracked).
                             if (options && options.type === 'module') {
                                 return new OriginalWorker(scriptURL, options);
                             }
-                            // importScripts in a bootstrap blob keeps worker creation
-                            // off the synchronous-XHR path: no JS-thread stall while
-                            // the script downloads. importScripts runs it in the same
-                            // worker, so preamble and page script share one context.
                             var absUrl = new URL(String(scriptURL),
                                 (document.baseURI || location.href)).href;
                             var wrapped = new Blob(
@@ -325,9 +306,6 @@ class DownloadBridge(
                     }
                 }, true);
 
-                // window.open(blobUrl) bypasses click interception entirely. Route it
-                // through the download pipeline when the blob is resolvable; fall back
-                // to the original open so unresolvable URLs keep their preview chance.
                 const originalWindowOpen = window.open;
                 if (originalWindowOpen) {
                     window.open = function(url, target, features) {
@@ -620,7 +598,8 @@ class DownloadBridge(
                 totalSize = totalSize,
                 outputStream = outputStream,
                 file = tempFile,
-                notificationId = notificationId
+                notificationId = notificationId,
+                handoff = ApkDownloadHandoff.capture(context, openDownloadedApks)
             )
 
             AppLogger.d("DownloadBridge", "Starting chunked download: id=$downloadId, file=$safeFilename, size=$totalSize")
@@ -685,8 +664,9 @@ class DownloadBridge(
                 persistDownloadedFile(
                     file = download.file,
                     filename = download.filename,
-                    mimeType = download.mimeType,
-                    notificationId = download.notificationId
+                    mimeType = DownloadArtifact.resolvedMimeType(download.filename, download.mimeType),
+                    notificationId = download.notificationId,
+                    handoff = download.handoff
                 ) {
                     cleanupChunkedDownload(downloadId, true)
                 }
@@ -703,6 +683,7 @@ class DownloadBridge(
 
     fun saveExternalDownload(input: java.io.InputStream, filename: String, mimeType: String) {
         val safeFilename = sanitizeFilename(filename)
+        val handoff = ApkDownloadHandoff.capture(context, openDownloadedApks)
         scope.launch(Dispatchers.IO) {
             val notificationId = notificationManager.showIndeterminateProgress(safeFilename)
             val tempFile = File(context.cacheDir, "download_${java.util.UUID.randomUUID()}_$safeFilename")
@@ -713,7 +694,7 @@ class DownloadBridge(
                     }
                 }
                 AppLogger.d("DownloadBridge", "Engine download buffered, saving file: $safeFilename")
-                persistDownloadedFile(tempFile, safeFilename, mimeType, notificationId) {
+                persistDownloadedFile(tempFile, safeFilename, DownloadArtifact.resolvedMimeType(safeFilename, mimeType), notificationId, handoff) {
                     tempFile.delete()
                 }
             } catch (e: Exception) {
@@ -732,13 +713,18 @@ class DownloadBridge(
         filename: String,
         mimeType: String,
         notificationId: Int,
+        handoff: ApkDownloadHandoff?,
         onConsumed: () -> Unit
     ) {
+        if (file.length() == 0L && DownloadArtifact.isApk(filename, mimeType)) {
+            throw java.io.EOFException(Strings.notifDownloadEmptyResponse)
+        }
         if (downloadLocationMode == DownloadLocationMode.ASK) {
             saveViaSystemPicker(
                 filename = filename,
                 mimeType = mimeType,
                 progressNotificationId = notificationId,
+                handoff = handoff,
                 onFinished = onConsumed
             ) { output ->
                 java.io.FileInputStream(file).use { input ->
@@ -785,9 +771,11 @@ class DownloadBridge(
                     Toast.makeText(context, Strings.savedTo.replace("%s", savedFile.name), Toast.LENGTH_LONG).show()
                     notificationManager.showSaveComplete(
                         fileName = savedFile.name,
-                        filePath = savedFile.absolutePath,
+                        filePath = savedFile.path,
                         mimeType = mimeType,
-                        progressNotificationId = notificationId
+                        progressNotificationId = notificationId,
+                        contentUri = savedFile.uri?.toString(),
+                        handoff = handoff
                     )
                 } else {
                     Toast.makeText(context, Strings.saveFailed, Toast.LENGTH_SHORT).show()
@@ -815,6 +803,7 @@ class DownloadBridge(
 
     @JavascriptInterface
     fun saveBase64File(base64Data: String, filename: String, mimeType: String) {
+        val handoff = ApkDownloadHandoff.capture(context, openDownloadedApks)
         scope.launch(Dispatchers.IO) {
 
             val progressNotificationId = notificationManager.showIndeterminateProgress(filename)
@@ -824,9 +813,13 @@ class DownloadBridge(
                 val decodedBytes = Base64.decode(base64Data, Base64.DEFAULT)
 
                 val safeFilename = sanitizeFilename(filename)
+                val savedMime = DownloadArtifact.resolvedMimeType(safeFilename, mimeType)
+                if (decodedBytes.isEmpty() && savedMime == DownloadArtifact.APK_MIME) {
+                    throw java.io.EOFException(Strings.notifDownloadEmptyResponse)
+                }
 
                 if (downloadLocationMode == DownloadLocationMode.ASK) {
-                    saveViaSystemPicker(safeFilename, mimeType, progressNotificationId) { output ->
+                    saveViaSystemPicker(safeFilename, savedMime, progressNotificationId, handoff) { output ->
                         output.write(decodedBytes)
                     }
                     return@launch
@@ -871,9 +864,11 @@ class DownloadBridge(
 
                             notificationManager.showSaveComplete(
                                 fileName = savedFile.name,
-                                filePath = savedFile.absolutePath,
-                                mimeType = mimeType,
-                                progressNotificationId = progressNotificationId
+                                filePath = savedFile.path,
+                                mimeType = savedMime,
+                                progressNotificationId = progressNotificationId,
+                                contentUri = savedFile.uri?.toString(),
+                                handoff = handoff
                             )
                         } else {
                             Toast.makeText(context, Strings.saveFailed, Toast.LENGTH_SHORT).show()
@@ -896,6 +891,7 @@ class DownloadBridge(
         filename: String,
         mimeType: String,
         progressNotificationId: Int,
+        handoff: ApkDownloadHandoff?,
         onFinished: () -> Unit = {},
         write: (java.io.OutputStream) -> Unit
     ) {
@@ -912,14 +908,16 @@ class DownloadBridge(
                     val output = context.contentResolver.openOutputStream(uri)
                         ?: throw java.io.IOException("Cannot write file")
                     output.use { write(it) }
+                    val saved = DownloadArtifact.fromUri(context, uri, filename)
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, Strings.savedTo.replace("%s", filename), Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, Strings.savedTo.replace("%s", saved.name), Toast.LENGTH_LONG).show()
                         notificationManager.showSaveComplete(
-                            fileName = filename,
-                            filePath = uri.toString(),
+                            fileName = saved.name,
+                            filePath = saved.path,
                             mimeType = mime,
                             progressNotificationId = progressNotificationId,
-                            contentUri = uri.toString()
+                            contentUri = uri.toString(),
+                            handoff = handoff
                         )
                     }
                 } catch (e: Exception) {
@@ -935,7 +933,7 @@ class DownloadBridge(
         }
     }
 
-    private fun saveToDownloadsInternal(bytes: ByteArray, filename: String): File? {
+    private fun saveToDownloadsInternal(bytes: ByteArray, filename: String): DownloadArtifact? {
         return when (downloadLocationMode) {
             DownloadLocationMode.APP_PRIVATE -> saveToAppPrivateDir(bytes, filename)
             DownloadLocationMode.ASK -> null
@@ -955,7 +953,7 @@ class DownloadBridge(
         }
     }
 
-    private fun saveToDownloadsInternalFromFile(sourceFile: File, filename: String): File? {
+    private fun saveToDownloadsInternalFromFile(sourceFile: File, filename: String): DownloadArtifact? {
         return when (downloadLocationMode) {
             DownloadLocationMode.APP_PRIVATE -> saveToAppPrivateDirFromFile(sourceFile, filename)
             DownloadLocationMode.ASK -> null
@@ -976,40 +974,22 @@ class DownloadBridge(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun saveToDownloadsMediaStoreFromFile(sourceFile: File, filename: String): File? {
+    private fun saveToDownloadsMediaStoreFromFile(sourceFile: File, filename: String): DownloadArtifact? {
         try {
-            val contentValues = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename)
-                put(android.provider.MediaStore.Downloads.MIME_TYPE, getMimeType(filename))
-                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-            }
-
-            val uri = context.contentResolver.insert(
-                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                contentValues
-            ) ?: return null
-
-            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                java.io.FileInputStream(sourceFile).use { input ->
-                    input.copyTo(outputStream, bufferSize = 64 * 1024)
+            val saved = DownloadArtifact.saveToDownloads(context, filename, getMimeType(filename)) { output ->
+                sourceFile.inputStream().use { input ->
+                    input.copyTo(output, bufferSize = 64 * 1024)
                 }
-            } ?: return null
-
-            contentValues.clear()
-            contentValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-            context.contentResolver.update(uri, contentValues, null, null)
-
-            val downloadDir = getPublicDownloadsDir()
-            AppLogger.d("DownloadBridge", "流式保存到公共下载目录: ${downloadDir.absolutePath}/$filename")
-            return File(downloadDir, filename)
+            }
+            AppLogger.d("DownloadBridge", "流式保存到公共下载目录: ${saved.uri}, ${saved.name}")
+            return saved
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "MediaStore 流式保存失败，尝试备用方案", e)
             return saveToAppPrivateDirFromFile(sourceFile, filename)
         }
     }
 
-    private fun saveToDownloadsLegacyFromFile(sourceFile: File, filename: String): File? {
+    private fun saveToDownloadsLegacyFromFile(sourceFile: File, filename: String): DownloadArtifact? {
         val downloadDir = getPublicDownloadsDir()
         if (!downloadDir.exists()) downloadDir.mkdirs()
 
@@ -1029,14 +1009,14 @@ class DownloadBridge(
                 }
             }
             AppLogger.d("DownloadBridge", "流式保存完成: ${targetFile.absolutePath}")
-            targetFile
+            DownloadArtifact.fromFile(targetFile)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "流式写入失败", e)
             null
         }
     }
 
-    private fun saveToAppPrivateDirFromFile(sourceFile: File, filename: String): File? {
+    private fun saveToAppPrivateDirFromFile(sourceFile: File, filename: String): DownloadArtifact? {
         val downloadDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
         if (!downloadDir.exists()) downloadDir.mkdirs()
 
@@ -1056,7 +1036,7 @@ class DownloadBridge(
                 }
             }
             AppLogger.d("DownloadBridge", "流式保存到应用目录: ${targetFile.absolutePath}")
-            targetFile
+            DownloadArtifact.fromFile(targetFile)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "应用目录流式写入失败", e)
             null
@@ -1064,31 +1044,13 @@ class DownloadBridge(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun saveToDownloadsMediaStore(bytes: ByteArray, filename: String): File? {
+    private fun saveToDownloadsMediaStore(bytes: ByteArray, filename: String): DownloadArtifact? {
         try {
-            val contentValues = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename)
-                put(android.provider.MediaStore.Downloads.MIME_TYPE, getMimeType(filename))
-                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+            val saved = DownloadArtifact.saveToDownloads(context, filename, getMimeType(filename)) { output ->
+                output.write(bytes)
             }
-
-            val uri = context.contentResolver.insert(
-                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                contentValues
-            ) ?: return null
-
-            context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                outputStream.write(bytes)
-            }
-
-            contentValues.clear()
-            contentValues.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-            context.contentResolver.update(uri, contentValues, null, null)
-
-            val downloadDir = getPublicDownloadsDir()
-            AppLogger.d("DownloadBridge", "文件已保存到公共下载目录: ${downloadDir.absolutePath}/$filename")
-            return File(downloadDir, filename)
+            AppLogger.d("DownloadBridge", "文件已保存到公共下载目录: ${saved.uri}, ${saved.name}")
+            return saved
 
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "MediaStore 保存失败，尝试备用方案", e)
@@ -1097,7 +1059,7 @@ class DownloadBridge(
         }
     }
 
-    private fun saveToDownloadsLegacy(bytes: ByteArray, filename: String): File? {
+    private fun saveToDownloadsLegacy(bytes: ByteArray, filename: String): DownloadArtifact? {
         val downloadDir = getPublicDownloadsDir()
 
         if (!downloadDir.exists()) {
@@ -1119,14 +1081,14 @@ class DownloadBridge(
                 fos.write(bytes)
             }
             AppLogger.d("DownloadBridge", "文件已保存: ${targetFile.absolutePath}")
-            targetFile
+            DownloadArtifact.fromFile(targetFile)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "Failed to write file", e)
             null
         }
     }
 
-    private fun saveToAppPrivateDir(bytes: ByteArray, filename: String): File? {
+    private fun saveToAppPrivateDir(bytes: ByteArray, filename: String): DownloadArtifact? {
         val downloadDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: context.filesDir
 
@@ -1149,7 +1111,7 @@ class DownloadBridge(
                 fos.write(bytes)
             }
             AppLogger.d("DownloadBridge", "文件已保存到应用目录: ${targetFile.absolutePath}")
-            targetFile
+            DownloadArtifact.fromFile(targetFile)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "Failed to write file", e)
             null
@@ -1168,6 +1130,7 @@ class DownloadBridge(
             "csv" -> "text/csv"
             "pdf" -> "application/pdf"
             "zip" -> "application/zip"
+            "apk" -> DownloadArtifact.APK_MIME
             "png" -> "image/png"
             "jpg", "jpeg" -> "image/jpeg"
             "gif" -> "image/gif"
@@ -1211,7 +1174,8 @@ class DownloadBridge(
                 referrer = WebDownloadReferrer.fromPage(url, currentPageUrl(), referrerPolicy),
                 downloadLocationMode = downloadLocationMode,
                 customDownloadDirUri = customDownloadDirUri,
-                albumName = mediaAlbumName
+                albumName = mediaAlbumName,
+                openDownloadedApks = openDownloadedApks
             )
         }
     }
@@ -1256,11 +1220,9 @@ class DownloadBridge(
         return targetFile
     }
 
-    private fun saveToCustomDir(bytes: ByteArray, filename: String): File? {
+    private fun saveToCustomDir(bytes: ByteArray, filename: String): DownloadArtifact? {
         if (customDownloadDirUri.startsWith("content://")) {
-            return if (saveToCustomTreeUri(filename, getMimeType(filename)) { out -> out.write(bytes) }) {
-                java.io.File(customDownloadDirUri, filename)
-            } else null
+            return saveToCustomTreeUri(filename, getMimeType(filename)) { out -> out.write(bytes) }
         }
         val dir = getCustomDir() ?: return null
         val targetFile = resolveUniqueFile(dir, filename)
@@ -1268,21 +1230,20 @@ class DownloadBridge(
             FileOutputStream(targetFile).use { fos -> fos.write(bytes) }
             com.webtoapp.util.MediaSaver.scanIntoGallery(context, targetFile, getMimeType(filename))
             AppLogger.d("DownloadBridge", "文件已保存到自定义目录: ${targetFile.absolutePath}")
-            targetFile
+            DownloadArtifact.fromFile(targetFile)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "自定义目录写入失败", e)
             null
         }
     }
 
-    private fun saveToCustomDirFromFile(sourceFile: File, filename: String): File? {
+    private fun saveToCustomDirFromFile(sourceFile: File, filename: String): DownloadArtifact? {
         if (customDownloadDirUri.startsWith("content://")) {
-            val ok = saveToCustomTreeUri(filename, getMimeType(filename)) { out ->
+            return saveToCustomTreeUri(filename, getMimeType(filename)) { out ->
                 java.io.FileInputStream(sourceFile).use { input ->
                     input.copyTo(out, bufferSize = 64 * 1024)
                 }
             }
-            return if (ok) java.io.File(customDownloadDirUri, filename) else null
         }
         val dir = getCustomDir() ?: return null
         val targetFile = resolveUniqueFile(dir, filename)
@@ -1294,7 +1255,7 @@ class DownloadBridge(
             }
             com.webtoapp.util.MediaSaver.scanIntoGallery(context, targetFile, getMimeType(filename))
             AppLogger.d("DownloadBridge", "流式保存到自定义目录: ${targetFile.absolutePath}")
-            targetFile
+            DownloadArtifact.fromFile(targetFile)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "自定义目录流式写入失败", e)
             null
@@ -1316,12 +1277,12 @@ class DownloadBridge(
         filename: String,
         mime: String,
         write: (java.io.OutputStream) -> Unit
-    ): Boolean {
+    ): DownloadArtifact? {
         return try {
             val tree = androidx.documentfile.provider.DocumentFile.fromTreeUri(
                 context, android.net.Uri.parse(customDownloadDirUri)
-            ) ?: return false
-            if (!tree.exists() || !tree.canWrite()) return false
+            ) ?: return null
+            if (!tree.exists() || !tree.canWrite()) return null
             val baseName = filename.substringBeforeLast(".")
             val ext = filename.substringAfterLast(".", "")
             var candidate = filename
@@ -1330,13 +1291,13 @@ class DownloadBridge(
                 candidate = if (ext.isNotEmpty()) "${baseName}_$counter.$ext" else "${baseName}_$counter"
                 counter++
             }
-            val doc = tree.createFile(mime.ifBlank { "application/octet-stream" }, candidate) ?: return false
-            context.contentResolver.openOutputStream(doc.uri)?.use(write) ?: return false
+            val doc = tree.createFile(mime.ifBlank { "application/octet-stream" }, candidate) ?: return null
+            context.contentResolver.openOutputStream(doc.uri)?.use(write) ?: return null
             AppLogger.d("DownloadBridge", "文件已通过 SAF 保存到自定义目录: ${doc.uri}")
-            true
+            DownloadArtifact.fromUri(context, doc.uri, candidate)
         } catch (e: Exception) {
             AppLogger.e("DownloadBridge", "SAF 自定义目录写入失败", e)
-            false
+            null
         }
     }
 

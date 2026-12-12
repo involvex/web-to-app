@@ -1,5 +1,6 @@
 package com.webtoapp.ui.components
 
+import com.webtoapp.ui.design.wtaSettingAnchor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.design.WtaSegmentedRow
 import com.webtoapp.ui.design.WtaSpacing
 import com.webtoapp.ui.icons.WtaAppTypeIcon
+import com.webtoapp.ui.theme.ifDescriptionsShown
 
 @Composable
 fun WtaAppIcon(
@@ -78,6 +80,7 @@ fun AppIconStyleSelector(
     Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)) {
         Text(
             text = Strings.appIconStyle,
+            modifier = Modifier.wtaSettingAnchor(Strings.appIconStyle),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary
         )
@@ -87,5 +90,12 @@ fun AppIconStyleSelector(
             onSelect = { onChange(it == 1) },
             enabled = enabled
         )
+        Strings.appIconStyleHint.ifDescriptionsShown()?.let { hint ->
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

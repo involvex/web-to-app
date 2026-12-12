@@ -283,6 +283,7 @@ data class WebViewConfig(
     val autoRefreshShowCountdown: Boolean = true,
     val fullscreenEnabled: Boolean = true,
     val downloadEnabled: Boolean = true,
+    val openDownloadedApks: Boolean = false,
     val downloadLocationMode: DownloadLocationMode = DownloadLocationMode.SYSTEM_DOWNLOAD,
     val customDownloadDirUri: String = "",
     val openExternalLinks: Boolean = false,
@@ -333,6 +334,7 @@ data class WebViewConfig(
 
     val initialScale: Int = 0,
     val pageZoomPercent: Int = 100,
+    val textZoomPercent: Int? = null,
     val viewportMode: ViewportMode = ViewportMode.DEFAULT,
     val customViewportWidth: Int = 0,
     val newWindowBehavior: NewWindowBehavior = NewWindowBehavior.SAME_WINDOW,
@@ -924,7 +926,8 @@ data class MultiWebConfig(
     val projectId: String = "",
     val startTab: String = "LAST",
     val startSiteId: String = "",
-    val independentSessions: Boolean = false
+    val independentSessions: Boolean = false,
+    val appearance: MultiWebAppearance? = null
 )
 
 data class MultiWebSite(
@@ -954,7 +957,8 @@ data class MultiWebSite(
     val pythonAppConfig: PythonAppConfig? = null,
     val goAppConfig: GoAppConfig? = null,
     val wordpressConfig: WordPressConfig? = null,
-    val siteProjectId: String = ""
+    val siteProjectId: String = "",
+    val artwork: MultiWebSiteArtwork? = null
 ) {
 
     fun getEffectiveUrl(localBaseUrl: String = ""): String {

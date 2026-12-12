@@ -81,11 +81,17 @@ Update the builder to 2.9.7 or later, rebuild the original project, and install 
 
 In WebToApp 2.9.8 or later, install the CA in Android and turn on **Trust User-installed CA** in the project’s APK export settings. Open the project with System WebView using its usual HTTPS address. Other projects keep their own trust settings, and the certificate must still be valid for the site’s hostname. [Network trust settings](/guide/app-actions/edit-common-config/apk-export#network-trust)
 
+### Why does my exported APK reject my private HTTPS site?
+
+With **System WebView**, use **APK Export → Network Trust → Import Custom CA** to import the root CA that issued the site’s certificate, then rebuild the APK. The server should send its leaf certificate and any intermediates. The URL must match a Subject Alternative Name (SAN) in the leaf certificate. For `https://192.168.1.20`, the SAN must contain `192.168.1.20` as an IP address entry. Check the certificate validity and the device clock as well. [Network trust settings](/guide/app-actions/edit-common-config/apk-export#network-trust)
+
+For **GeckoView**, install the root CA in Android and enable **Trust User-installed CA** in the project before rebuilding. [Browser kernel support](/guide/more-features/browser-kernel)
+
 ## Runtimes
 
 ### Why does my Node/PHP/Python/Go app download something on first use?
 
-The runtime binaries aren't bundled into the base app to keep it small; they're downloaded once on first use and cached. Manage them in [Runtime Management](/guide/more-features/runtime-management) and the [Linux Environment](/guide/more-features/linux-environment).
+The runtime binaries aren't bundled into the base app to keep it small; they're downloaded once on first use and cached. Manage them in [Runtime Manager](/guide/more-features/runtime-management) and the [Local Build Environment](/guide/more-features/linux-environment).
 
 ### My Node.js app fails with a `loadNode` / `loadJniBridge` error. Why?
 
@@ -107,7 +113,7 @@ Use [Fullscreen Mode](/guide/app-actions/edit-common-config/fullscreen) — it c
 
 ### How does ad blocking work in exported apps?
 
-The host ad blocker serves preview, and the compiled rule set ships inside the exported APK. Configure rules/subscriptions per app under [Ad Blocking](/guide/app-actions/edit-common-config/ad-blocking); manage lists in [Hosts Ad Blocking](/guide/more-features/hosts-adblock).
+The host ad blocker serves preview, and the compiled rule set ships inside the exported APK. Configure rules/subscriptions per app under [Ad Blocking](/guide/app-actions/edit-common-config/ad-blocking); manage lists in [Hosts Blocking](/guide/more-features/hosts-adblock).
 
 ### How do I use a custom DNS or DNS-over-HTTPS?
 

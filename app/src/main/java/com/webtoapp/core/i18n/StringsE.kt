@@ -3937,29 +3937,42 @@ object StringsE {
     }
 
     val startupPermissionNotificationsMessage: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "通知用于显示构建进度和运行时下载状态。不授权也不影响任何功能，只是看不到进度通知。"
-        AppLanguage.ENGLISH -> "Notifications show build progress and runtime download status. Declining breaks nothing — you just won't see progress notifications."
-        AppLanguage.ARABIC -> "تعرض الإشعارات تقدم البناء وحالة تنزيل بيئات التشغيل. الرفض لا يعطل أي وظيفة، لكنك لن ترى إشعارات التقدم."
-        AppLanguage.PORTUGUESE -> "As notificações mostram o progresso da compilação e o status dos downloads de runtime. Recusar não quebra nada — você apenas não verá notificações de progresso."
-        AppLanguage.SPANISH -> "Las notificaciones muestran el progreso de compilación y el estado de las descargas de runtimes. Rechazar no rompe nada: solo no verás notificaciones de progreso."
-        AppLanguage.FRENCH -> "Les notifications affichent la progression des builds et l'état des téléchargements de runtimes. Refuser ne casse rien — vous ne verrez simplement pas les notifications de progression."
-        AppLanguage.GERMAN -> "Benachrichtigungen zeigen Build-Fortschritt und Download-Status von Laufzeiten. Eine Ablehnung schränkt keine Funktion ein — du siehst nur keine Fortschrittsbenachrichtigungen."
-        AppLanguage.RUSSIAN -> "Уведомления показывают ход сборки и статус загрузки сред выполнения. Отказ ничего не ломает — просто не будет уведомлений о прогрессе."
-        AppLanguage.JAPANESE -> "通知はビルドの進捗とランタイムのダウンロード状況を表示します。拒否しても機能は損なわれず、進捗通知が見えなくなるだけです。"
-        AppLanguage.KOREAN -> "알림은 빌드 진행 상황과 런타임 다운로드 상태를 표시합니다. 거부해도 기능에는 영향이 없으며, 진행 알림만 보이지 않습니다."
+        AppLanguage.CHINESE -> "通知用于显示构建进度和运行时下载状态。"
+        AppLanguage.ENGLISH -> "Notifications show build progress and runtime download status."
+        AppLanguage.ARABIC -> "تعرض الإشعارات تقدّم البناء وحالة تنزيل بيئات التشغيل."
+        AppLanguage.PORTUGUESE -> "As notificações mostram o progresso da compilação e dos downloads de ambientes de execução."
+        AppLanguage.SPANISH -> "Las notificaciones muestran el progreso de la compilación y de las descargas de entornos de ejecución."
+        AppLanguage.FRENCH -> "Les notifications indiquent la progression de la compilation et des téléchargements des environnements d’exécution."
+        AppLanguage.GERMAN -> "Benachrichtigungen zeigen den Fortschritt beim Erstellen von Apps und beim Herunterladen von Laufzeitumgebungen."
+        AppLanguage.RUSSIAN -> "Уведомления показывают ход сборки и загрузки сред выполнения."
+        AppLanguage.JAPANESE -> "通知には、ビルドの進捗とランタイムのダウンロード状況が表示されます。"
+        AppLanguage.KOREAN -> "알림은 빌드 진행 상황과 런타임 다운로드 상태를 표시합니다."
     }
 
     val startupPermissionStorageMessage: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "存储权限用于在旧版 Android 上把导出的 APK 和下载的文件保存到公共目录。不授权时，应用内功能仍可正常使用。"
-        AppLanguage.ENGLISH -> "Storage permission lets older Android versions save exported APKs and downloaded files to public folders. Without it, in-app features still work."
-        AppLanguage.ARABIC -> "يتيح إذن التخزين لإصدارات Android القديمة حفظ ملفات APK المصدّرة والملفات المنزّلة في المجلدات العامة. بدونه تظل ميزات التطبيق تعمل."
-        AppLanguage.PORTUGUESE -> "A permissão de armazenamento permite que versões antigas do Android salvem APKs exportados e arquivos baixados em pastas públicas. Sem ela, os recursos do app continuam funcionando."
-        AppLanguage.SPANISH -> "El permiso de almacenamiento permite que versiones antiguas de Android guarden APKs exportados y archivos descargados en carpetas públicas. Sin él, las funciones de la app siguen funcionando."
-        AppLanguage.FRENCH -> "L'autorisation de stockage permet aux anciennes versions d'Android d'enregistrer les APK exportés et les fichiers téléchargés dans des dossiers publics. Sans elle, les fonctions de l'application restent opérationnelles."
-        AppLanguage.GERMAN -> "Die Speicherberechtigung erlaubt älteren Android-Versionen, exportierte APKs und heruntergeladene Dateien in öffentlichen Ordnern zu speichern. Ohne sie funktionieren die App-Funktionen weiterhin."
-        AppLanguage.RUSSIAN -> "Разрешение на хранилище позволяет старым версиям Android сохранять экспортированные APK и загруженные файлы в общие папки. Без него функции приложения продолжают работать."
-        AppLanguage.JAPANESE -> "ストレージ権限は、古い Android でエクスポートした APK やダウンロードファイルを公開フォルダに保存するために使います。拒否してもアプリ内機能は使えます。"
-        AppLanguage.KOREAN -> "저장소 권한은 이전 Android 버전에서 내보낸 APK와 다운로드 파일을 공용 폴더에 저장하는 데 사용됩니다. 거부해도 앱 내 기능은 계속 사용할 수 있습니다."
+        AppLanguage.CHINESE -> "存储权限用于在旧版 Android 上访问共享文件和保存下载。"
+        AppLanguage.ENGLISH -> "Storage access lets WebToApp access shared files and save downloads on older Android versions."
+        AppLanguage.ARABIC -> "يتيح إذن التخزين لـ WebToApp الوصول إلى الملفات المشتركة وحفظ التنزيلات على إصدارات Android القديمة."
+        AppLanguage.PORTUGUESE -> "O acesso ao armazenamento permite ao WebToApp abrir arquivos compartilhados e salvar downloads em versões antigas do Android."
+        AppLanguage.SPANISH -> "El acceso al almacenamiento permite a WebToApp abrir archivos compartidos y guardar descargas en versiones anteriores de Android."
+        AppLanguage.FRENCH -> "L’accès au stockage permet à WebToApp d’ouvrir les fichiers partagés et d’enregistrer les téléchargements sur les anciennes versions d’Android."
+        AppLanguage.GERMAN -> "Der Speicherzugriff erlaubt WebToApp auf älteren Android-Versionen, freigegebene Dateien zu öffnen und Downloads zu speichern."
+        AppLanguage.RUSSIAN -> "Доступ к хранилищу позволяет WebToApp открывать общие файлы и сохранять загрузки на старых версиях Android."
+        AppLanguage.JAPANESE -> "ストレージへのアクセスは、古いバージョンの Android で共有ファイルを開いたり、ダウンロードを保存したりするために使われます。"
+        AppLanguage.KOREAN -> "저장소 접근 권한은 이전 버전의 Android에서 공유 파일을 열고 다운로드를 저장하는 데 사용됩니다."
+    }
+
+    val startupPermissionManageLater: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "可以稍后在「${Strings.about} → $hostPermissionsTitle」中管理。"
+        AppLanguage.ENGLISH -> "You can manage this permission later in ${Strings.about} → $hostPermissionsTitle."
+        AppLanguage.ARABIC -> "يمكنك إدارة هذا الإذن لاحقًا من «${Strings.about} ← $hostPermissionsTitle»."
+        AppLanguage.PORTUGUESE -> "Você pode gerenciar esta permissão mais tarde em ${Strings.about} → $hostPermissionsTitle."
+        AppLanguage.SPANISH -> "Puedes gestionar este permiso más adelante en ${Strings.about} → $hostPermissionsTitle."
+        AppLanguage.FRENCH -> "Vous pourrez gérer cette autorisation plus tard dans ${Strings.about} → $hostPermissionsTitle."
+        AppLanguage.GERMAN -> "Du kannst diese Berechtigung später unter ${Strings.about} → $hostPermissionsTitle verwalten."
+        AppLanguage.RUSSIAN -> "Управлять этим разрешением можно позже в разделе «${Strings.about} → $hostPermissionsTitle»."
+        AppLanguage.JAPANESE -> "後から「${Strings.about} → $hostPermissionsTitle」で変更できます。"
+        AppLanguage.KOREAN -> "나중에 「${Strings.about} → $hostPermissionsTitle」에서 이 권한을 관리할 수 있습니다."
     }
 
     val startupPermissionContinue: String get() = when (Strings.lang) {
@@ -3975,30 +3988,69 @@ object StringsE {
         AppLanguage.KOREAN -> "계속"
     }
 
-    val permissionDeniedTitle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "权限未授予"
-        AppLanguage.ENGLISH -> "Permission not granted"
-        AppLanguage.ARABIC -> "لم يُمنح الإذن"
-        AppLanguage.PORTUGUESE -> "Permissão não concedida"
-        AppLanguage.SPANISH -> "Permiso no concedido"
-        AppLanguage.FRENCH -> "Autorisation non accordée"
-        AppLanguage.GERMAN -> "Berechtigung nicht erteilt"
-        AppLanguage.RUSSIAN -> "Разрешение не предоставлено"
-        AppLanguage.JAPANESE -> "権限が許可されていません"
-        AppLanguage.KOREAN -> "권한이 허용되지 않았습니다"
+    val hostPermissionsTitle: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "应用权限"
+        AppLanguage.ENGLISH -> "App permissions"
+        AppLanguage.ARABIC -> "أذونات التطبيق"
+        AppLanguage.PORTUGUESE -> "Permissões do app"
+        AppLanguage.SPANISH -> "Permisos de la app"
+        AppLanguage.FRENCH -> "Autorisations de l’application"
+        AppLanguage.GERMAN -> "App-Berechtigungen"
+        AppLanguage.RUSSIAN -> "Разрешения приложения"
+        AppLanguage.JAPANESE -> "アプリの権限"
+        AppLanguage.KOREAN -> "앱 권한"
     }
 
-    val permissionDeniedMessage: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "没关系，所有功能仍可正常使用，只是少了进度通知或公共目录保存。随时可以在系统设置中重新授权。"
-        AppLanguage.ENGLISH -> "That's fine — everything still works, just without progress notifications or saving to public folders. You can grant the permission anytime in system settings."
-        AppLanguage.ARABIC -> "لا بأس — كل شيء يعمل، فقط بدون إشعارات التقدم أو الحفظ في المجلدات العامة. يمكنك منح الإذن في أي وقت من إعدادات النظام."
-        AppLanguage.PORTUGUESE -> "Tudo bem — tudo continua funcionando, apenas sem notificações de progresso ou salvamento em pastas públicas. Você pode conceder a permissão a qualquer momento nas configurações do sistema."
-        AppLanguage.SPANISH -> "No pasa nada: todo sigue funcionando, solo sin notificaciones de progreso ni guardado en carpetas públicas. Puedes conceder el permiso en cualquier momento en los ajustes del sistema."
-        AppLanguage.FRENCH -> "Pas de souci — tout fonctionne toujours, simplement sans notifications de progression ni enregistrement dans les dossiers publics. Vous pouvez accorder l'autorisation à tout moment dans les réglages système."
-        AppLanguage.GERMAN -> "Kein Problem — alles funktioniert weiter, nur ohne Fortschrittsbenachrichtigungen oder Speichern in öffentlichen Ordnern. Du kannst die Berechtigung jederzeit in den Systemeinstellungen erteilen."
-        AppLanguage.RUSSIAN -> "Ничего страшного — всё продолжает работать, просто без уведомлений о прогрессе и сохранения в общие папки. Разрешение можно выдать в любой момент в системных настройках."
-        AppLanguage.JAPANESE -> "問題ありません。進捗通知や公開フォルダへの保存が使えないだけで、すべての機能はそのまま使えます。システム設定からいつでも許可できます。"
-        AppLanguage.KOREAN -> "괜찮습니다. 진행 알림이나 공용 폴더 저장만 없을 뿐 모든 기능은 그대로 사용할 수 있습니다. 시스템 설정에서 언제든지 권한을 허용할 수 있습니다."
+    val hostPermissionNotifications: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "通知权限"
+        AppLanguage.ENGLISH -> "Notifications"
+        AppLanguage.ARABIC -> "الإشعارات"
+        AppLanguage.PORTUGUESE -> "Notificações"
+        AppLanguage.SPANISH -> "Notificaciones"
+        AppLanguage.FRENCH -> "Notifications"
+        AppLanguage.GERMAN -> "Benachrichtigungen"
+        AppLanguage.RUSSIAN -> "Уведомления"
+        AppLanguage.JAPANESE -> "通知"
+        AppLanguage.KOREAN -> "알림"
+    }
+
+    val hostPermissionStorage: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "存储权限"
+        AppLanguage.ENGLISH -> "Storage"
+        AppLanguage.ARABIC -> "التخزين"
+        AppLanguage.PORTUGUESE -> "Armazenamento"
+        AppLanguage.SPANISH -> "Almacenamiento"
+        AppLanguage.FRENCH -> "Stockage"
+        AppLanguage.GERMAN -> "Speicher"
+        AppLanguage.RUSSIAN -> "Хранилище"
+        AppLanguage.JAPANESE -> "ストレージ"
+        AppLanguage.KOREAN -> "저장소"
+    }
+
+    val hostPermissionNotGranted: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "未授权"
+        AppLanguage.ENGLISH -> "Not granted"
+        AppLanguage.ARABIC -> "غير ممنوح"
+        AppLanguage.PORTUGUESE -> "Não concedido"
+        AppLanguage.SPANISH -> "No concedido"
+        AppLanguage.FRENCH -> "Non accordée"
+        AppLanguage.GERMAN -> "Nicht gewährt"
+        AppLanguage.RUSSIAN -> "Не предоставлено"
+        AppLanguage.JAPANESE -> "未許可"
+        AppLanguage.KOREAN -> "허용 안 됨"
+    }
+
+    val hostPermissionSettingsUnavailable: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "无法打开应用的系统设置。"
+        AppLanguage.ENGLISH -> "Could not open Android settings for WebToApp."
+        AppLanguage.ARABIC -> "تعذّر فتح إعدادات Android لتطبيق WebToApp."
+        AppLanguage.PORTUGUESE -> "Não foi possível abrir as configurações do Android para o WebToApp."
+        AppLanguage.SPANISH -> "No se pudieron abrir los ajustes de Android para WebToApp."
+        AppLanguage.FRENCH -> "Impossible d’ouvrir les réglages Android de WebToApp."
+        AppLanguage.GERMAN -> "Die Android-Einstellungen für WebToApp konnten nicht geöffnet werden."
+        AppLanguage.RUSSIAN -> "Не удалось открыть настройки Android для WebToApp."
+        AppLanguage.JAPANESE -> "WebToApp の Android 設定を開けませんでした。"
+        AppLanguage.KOREAN -> "WebToApp의 Android 설정을 열 수 없습니다."
     }
 
     val emptyStateHint: String get() = when (Strings.lang) {
@@ -4170,19 +4222,6 @@ object StringsE {
         AppLanguage.KOREAN -> "Shiaho가 사랑을 담아 제작"
     }
 
-    val shortcutPermissionTitle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "需要快捷方式权限"
-        AppLanguage.ENGLISH -> "Shortcut Permission Required"
-        AppLanguage.ARABIC -> "مطلوب إذن الاختصار"
-        AppLanguage.PORTUGUESE -> "Permissão de Atalho Necessária"
-        AppLanguage.SPANISH -> "Se Requiere Permiso de Acceso Directo"
-        AppLanguage.FRENCH -> "Autorisation de Raccourci Requise"
-        AppLanguage.GERMAN -> "Verknüpfungsberechtigung erforderlich"
-        AppLanguage.RUSSIAN -> "Требуется разрешение на ярлык"
-        AppLanguage.JAPANESE -> "ショートカット権限が必要です"
-        AppLanguage.KOREAN -> "바로가기 권한 필요"
-    }
-
     val shortcutPermissionGoToSettings: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "去设置"
         AppLanguage.ENGLISH -> "Go to Settings"
@@ -4196,7 +4235,7 @@ object StringsE {
         AppLanguage.KOREAN -> "설정으로 이동"
     }
 
-    val shortcutPermissionLater: String get() = when (Strings.lang) {
+    val startupPermissionLater: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "稍后再说"
         AppLanguage.ENGLISH -> "Later"
         AppLanguage.ARABIC -> "لاحقاً"
@@ -4208,27 +4247,6 @@ object StringsE {
         AppLanguage.JAPANESE -> "後で"
         AppLanguage.KOREAN -> "나중에"
     }
-
-    val shortcutPermissionXiaomi: String
-        get() = "Detected Xiaomi/Redmi phone. You need to enable 'Desktop Shortcut' permission to create app shortcuts.\n\nGo to: Settings > App Settings > App Management > WebToApp > Permission Management > Desktop Shortcut"
-
-    val shortcutPermissionHuawei: String
-        get() = "Detected Huawei/Honor phone. You need to enable 'Create Desktop Shortcut' permission.\n\nGo to: Settings > Apps > App Management > WebToApp > Permissions > Create Desktop Shortcut"
-
-    val shortcutPermissionOppo: String
-        get() = "Detected OPPO phone. You need to enable 'Desktop Shortcut' permission.\n\nGo to: Settings > App Management > WebToApp > Permissions > Desktop Shortcut"
-
-    val shortcutPermissionVivo: String
-        get() = "Detected vivo phone. You need to enable 'Desktop Shortcut' permission.\n\nGo to: i Manager > App Management > Permission Management > WebToApp > Desktop Shortcut"
-
-    val shortcutPermissionMeizu: String
-        get() = "Detected Meizu phone. You need to enable 'Desktop Shortcut' permission.\n\nGo to: Phone Manager > Permission Management > WebToApp > Desktop Shortcut"
-
-    val shortcutPermissionSamsung: String
-        get() = "Detected Samsung phone. Please ensure the home screen is unlocked for editing.\n\nYou can also long-press the app icon and select 'Add to Home Screen' to create a shortcut."
-
-    val shortcutPermissionGeneric: String
-        get() = "The current launcher may not support creating shortcuts. Please check home screen settings or app permissions.\n\nClick 'Go to Settings' to open the app details page and check for relevant permission options."
 
     val errorUiSectionTitle: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "错误提示"
@@ -8336,18 +8354,6 @@ object StringsE {
         AppLanguage.JAPANESE -> "モデルリストの取得に失敗しました: %s - %s"
         AppLanguage.KOREAN -> "모델 목록을 가져오지 못했습니다: %s - %s"
     }
-    val aiGenerateFailed: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "生成失败: %s"
-        AppLanguage.ENGLISH -> "Generation failed: %s"
-        AppLanguage.ARABIC -> "فشل التوليد: %s"
-        AppLanguage.PORTUGUESE -> "Falha na geração: %s"
-        AppLanguage.SPANISH -> "Error en la generación: %s"
-        AppLanguage.FRENCH -> "Échec de la génération : %s"
-        AppLanguage.GERMAN -> "Generierung fehlgeschlagen: %s"
-        AppLanguage.RUSSIAN -> "Ошибка генерации: %s"
-        AppLanguage.JAPANESE -> "生成に失敗しました: %s"
-        AppLanguage.KOREAN -> "생성 실패: %s"
-    }
     val aiImageGenerationFailed: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "图像生成失败: %s - %s"
         AppLanguage.ENGLISH -> "Image generation failed: %s - %s"
@@ -10111,6 +10117,149 @@ object StringsE {
     val downloadLocationSystem: String get() = when (Strings.lang) { AppLanguage.CHINESE -> "系统下载文件夹"; AppLanguage.ENGLISH -> "System Downloads"; AppLanguage.ARABIC -> "تنزيلات النظام"; AppLanguage.PORTUGUESE -> "Downloads do Sistema"; AppLanguage.SPANISH -> "Descargas del Sistema"; AppLanguage.FRENCH -> "Téléchargements système"; AppLanguage.GERMAN -> "System-Downloads"; AppLanguage.RUSSIAN -> "Системные загрузки"; AppLanguage.JAPANESE -> "システムのダウンロード"; AppLanguage.KOREAN -> "시스템 다운로드"; }
     val downloadLocationAppPrivate: String get() = when (Strings.lang) { AppLanguage.CHINESE -> "应用私有目录"; AppLanguage.ENGLISH -> "App Private Folder"; AppLanguage.ARABIC -> "مجلد التطبيق الخاص"; AppLanguage.PORTUGUESE -> "Pasta Privada do App"; AppLanguage.SPANISH -> "Carpeta Privada de la App"; AppLanguage.FRENCH -> "Dossier privé de l'app"; AppLanguage.GERMAN -> "Privater App-Ordner"; AppLanguage.RUSSIAN -> "Частная папка приложения"; AppLanguage.JAPANESE -> "アプリ非公開フォルダ"; AppLanguage.KOREAN -> "앱 전용 폴더"; }
     val downloadLocationCustom: String get() = when (Strings.lang) { AppLanguage.CHINESE -> "自定义文件夹"; AppLanguage.ENGLISH -> "Custom Folder"; AppLanguage.ARABIC -> "مجلد مخصص"; AppLanguage.PORTUGUESE -> "Pasta Personalizada"; AppLanguage.SPANISH -> "Carpeta Personalizada"; AppLanguage.FRENCH -> "Dossier personnalisé"; AppLanguage.GERMAN -> "Benutzerdefinierter Ordner"; AppLanguage.RUSSIAN -> "Своя папка"; AppLanguage.JAPANESE -> "カスタムフォルダ"; AppLanguage.KOREAN -> "사용자 지정 폴더"; }
+    val multiWebAppearance: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "外观"
+        AppLanguage.ENGLISH -> "Appearance"
+        AppLanguage.ARABIC -> "المظهر"
+        AppLanguage.PORTUGUESE -> "Aparência"
+        AppLanguage.SPANISH -> "Apariencia"
+        AppLanguage.FRENCH -> "Apparence"
+        AppLanguage.GERMAN -> "Darstellung"
+        AppLanguage.RUSSIAN -> "Оформление"
+        AppLanguage.JAPANESE -> "外観"
+        AppLanguage.KOREAN -> "모양"
+    }
+
+    val multiWebBackground: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "应用背景"
+        AppLanguage.ENGLISH -> "App background"
+        AppLanguage.ARABIC -> "خلفية التطبيق"
+        AppLanguage.PORTUGUESE -> "Fundo do app"
+        AppLanguage.SPANISH -> "Fondo de la aplicación"
+        AppLanguage.FRENCH -> "Arrière-plan de l’application"
+        AppLanguage.GERMAN -> "App-Hintergrund"
+        AppLanguage.RUSSIAN -> "Фон приложения"
+        AppLanguage.JAPANESE -> "アプリの背景"
+        AppLanguage.KOREAN -> "앱 배경"
+    }
+
+    val multiWebCover: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "站点封面"
+        AppLanguage.ENGLISH -> "Site cover"
+        AppLanguage.ARABIC -> "غلاف الموقع"
+        AppLanguage.PORTUGUESE -> "Capa do site"
+        AppLanguage.SPANISH -> "Portada del sitio"
+        AppLanguage.FRENCH -> "Couverture du site"
+        AppLanguage.GERMAN -> "Website-Titelbild"
+        AppLanguage.RUSSIAN -> "Обложка сайта"
+        AppLanguage.JAPANESE -> "サイトのカバー"
+        AppLanguage.KOREAN -> "사이트 커버"
+    }
+
+    val multiWebAccent: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "站点强调色"
+        AppLanguage.ENGLISH -> "Site accent color"
+        AppLanguage.ARABIC -> "لون تمييز الموقع"
+        AppLanguage.PORTUGUESE -> "Cor de destaque do site"
+        AppLanguage.SPANISH -> "Color de acento del sitio"
+        AppLanguage.FRENCH -> "Couleur d’accent du site"
+        AppLanguage.GERMAN -> "Akzentfarbe der Website"
+        AppLanguage.RUSSIAN -> "Акцентный цвет сайта"
+        AppLanguage.JAPANESE -> "サイトのアクセントカラー"
+        AppLanguage.KOREAN -> "사이트 강조 색상"
+    }
+
+    val multiWebShowDomains: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "显示域名"
+        AppLanguage.ENGLISH -> "Show domains"
+        AppLanguage.ARABIC -> "عرض أسماء النطاقات"
+        AppLanguage.PORTUGUESE -> "Mostrar domínios"
+        AppLanguage.SPANISH -> "Mostrar dominios"
+        AppLanguage.FRENCH -> "Afficher les domaines"
+        AppLanguage.GERMAN -> "Domainnamen anzeigen"
+        AppLanguage.RUSSIAN -> "Показывать домены"
+        AppLanguage.JAPANESE -> "ドメインを表示"
+        AppLanguage.KOREAN -> "도메인 표시"
+    }
+
+    val multiWebFollowPage: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "标签栏跟随网页颜色"
+        AppLanguage.ENGLISH -> "Match the tab bar to the page color"
+        AppLanguage.ARABIC -> "مطابقة لون شريط التبويب مع الصفحة"
+        AppLanguage.PORTUGUESE -> "Usar a cor da página na barra de abas"
+        AppLanguage.SPANISH -> "Usar el color de la página en las pestañas"
+        AppLanguage.FRENCH -> "Adapter la barre d’onglets à la couleur de la page"
+        AppLanguage.GERMAN -> "Tableiste an die Seitenfarbe anpassen"
+        AppLanguage.RUSSIAN -> "Использовать цвет страницы для панели вкладок"
+        AppLanguage.JAPANESE -> "タブバーをページの色に合わせる"
+        AppLanguage.KOREAN -> "탭 표시줄에 페이지 색상 사용"
+    }
+
+    val multiWebBehavior: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "运行行为"
+        AppLanguage.ENGLISH -> "Behavior"
+        AppLanguage.ARABIC -> "السلوك"
+        AppLanguage.PORTUGUESE -> "Comportamento"
+        AppLanguage.SPANISH -> "Comportamiento"
+        AppLanguage.FRENCH -> "Comportement"
+        AppLanguage.GERMAN -> "Verhalten"
+        AppLanguage.RUSSIAN -> "Поведение"
+        AppLanguage.JAPANESE -> "動作"
+        AppLanguage.KOREAN -> "동작"
+    }
+
+    val multiWebFocusX: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "水平裁切位置"
+        AppLanguage.ENGLISH -> "Horizontal crop position"
+        AppLanguage.ARABIC -> "موضع القص الأفقي"
+        AppLanguage.PORTUGUESE -> "Posição horizontal do recorte"
+        AppLanguage.SPANISH -> "Posición horizontal del recorte"
+        AppLanguage.FRENCH -> "Position horizontale du recadrage"
+        AppLanguage.GERMAN -> "Horizontaler Bildausschnitt"
+        AppLanguage.RUSSIAN -> "Горизонтальное положение кадра"
+        AppLanguage.JAPANESE -> "切り抜きの水平位置"
+        AppLanguage.KOREAN -> "가로 자르기 위치"
+    }
+
+    val multiWebFocusY: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "垂直裁切位置"
+        AppLanguage.ENGLISH -> "Vertical crop position"
+        AppLanguage.ARABIC -> "موضع القص العمودي"
+        AppLanguage.PORTUGUESE -> "Posição vertical do recorte"
+        AppLanguage.SPANISH -> "Posición vertical del recorte"
+        AppLanguage.FRENCH -> "Position verticale du recadrage"
+        AppLanguage.GERMAN -> "Vertikaler Bildausschnitt"
+        AppLanguage.RUSSIAN -> "Вертикальное положение кадра"
+        AppLanguage.JAPANESE -> "切り抜きの垂直位置"
+        AppLanguage.KOREAN -> "세로 자르기 위치"
+    }
+
+    val multiWebLandscapePreview: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "横屏预览"
+        AppLanguage.ENGLISH -> "Landscape preview"
+        AppLanguage.ARABIC -> "معاينة أفقية"
+        AppLanguage.PORTUGUESE -> "Prévia na horizontal"
+        AppLanguage.SPANISH -> "Vista previa horizontal"
+        AppLanguage.FRENCH -> "Aperçu en paysage"
+        AppLanguage.GERMAN -> "Vorschau im Querformat"
+        AppLanguage.RUSSIAN -> "Альбомный предпросмотр"
+        AppLanguage.JAPANESE -> "横画面プレビュー"
+        AppLanguage.KOREAN -> "가로 모드 미리보기"
+    }
+
+    val openDownloadedApks: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "下载 APK 后打开安装界面"
+        AppLanguage.ENGLISH -> "Open the installer after downloading an APK"
+        AppLanguage.ARABIC -> "فتح شاشة التثبيت بعد تنزيل ملف APK"
+        AppLanguage.PORTUGUESE -> "Abrir o instalador após baixar um APK"
+        AppLanguage.SPANISH -> "Abrir el instalador después de descargar un APK"
+        AppLanguage.FRENCH -> "Ouvrir le programme d’installation après le téléchargement d’un APK"
+        AppLanguage.GERMAN -> "Nach dem APK-Download den Installer öffnen"
+        AppLanguage.RUSSIAN -> "Открывать установщик после скачивания APK"
+        AppLanguage.JAPANESE -> "APK のダウンロード後にインストール画面を開く"
+        AppLanguage.KOREAN -> "APK 다운로드 후 설치 화면 열기"
+    }
+
     val downloadLocationAsk: String get() = when (Strings.lang) { AppLanguage.CHINESE -> "每次选择位置"; AppLanguage.ENGLISH -> "Choose each time"; AppLanguage.ARABIC -> "الاختيار في كل مرة"; AppLanguage.PORTUGUESE -> "Escolher sempre"; AppLanguage.SPANISH -> "Elegir cada vez"; AppLanguage.FRENCH -> "Choisir à chaque fois"; AppLanguage.GERMAN -> "Jedes Mal wählen"; AppLanguage.RUSSIAN -> "Выбирать каждый раз"; AppLanguage.JAPANESE -> "毎回場所を選ぶ"; AppLanguage.KOREAN -> "매번 위치 선택"; }
     val downloadLocationAskHint: String get() = when (Strings.lang) { AppLanguage.CHINESE -> "每次下载都弹出系统保存对话框，由你选择文件夹。"; AppLanguage.ENGLISH -> "Every download opens the system save dialog so you can pick the folder."; AppLanguage.ARABIC -> "يفتح كل تنزيل مربع حفظ النظام لتختار المجلد."; AppLanguage.PORTUGUESE -> "Cada download abre a caixa de salvamento do sistema para você escolher a pasta."; AppLanguage.SPANISH -> "Cada descarga abre el diálogo de guardado del sistema para que elijas la carpeta."; AppLanguage.FRENCH -> "Chaque téléchargement ouvre la boîte d'enregistrement du système pour choisir le dossier."; AppLanguage.GERMAN -> "Jeder Download öffnet den Systemdialog, damit du den Ordner wählen kannst."; AppLanguage.RUSSIAN -> "Каждая загрузка открывает системный диалог сохранения, чтобы вы выбрали папку."; AppLanguage.JAPANESE -> "ダウンロードのたびにシステムの保存ダイアログが開き、フォルダを選べます。"; AppLanguage.KOREAN -> "다운로드할 때마다 시스템 저장 대화상자가 열려 폴더를 고릅니다."; }
     val downloadLocationCustomPick: String get() = when (Strings.lang) { AppLanguage.CHINESE -> "选择文件夹"; AppLanguage.ENGLISH -> "Pick Folder"; AppLanguage.ARABIC -> "اختر مجلدًا"; AppLanguage.PORTUGUESE -> "Escolher Pasta"; AppLanguage.SPANISH -> "Elegir Carpeta"; AppLanguage.FRENCH -> "Choisir un dossier"; AppLanguage.GERMAN -> "Ordner wählen"; AppLanguage.RUSSIAN -> "Выбрать папку"; AppLanguage.JAPANESE -> "フォルダを選択"; AppLanguage.KOREAN -> "폴더 선택"; }
@@ -10147,6 +10296,198 @@ object StringsE {
         AppLanguage.RUSSIAN -> "Файловый менеджер"
         AppLanguage.JAPANESE -> "ファイルマネージャー"
         AppLanguage.KOREAN -> "파일 관리자"
+    }
+    val fileLibraryShowFolder: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "显示所在文件夹"
+        AppLanguage.ENGLISH -> "Show containing folder"
+        AppLanguage.ARABIC -> "عرض المجلد الذي يحتويه"
+        AppLanguage.PORTUGUESE -> "Mostrar pasta do arquivo"
+        AppLanguage.SPANISH -> "Mostrar carpeta contenedora"
+        AppLanguage.FRENCH -> "Afficher le dossier parent"
+        AppLanguage.GERMAN -> "Übergeordneten Ordner anzeigen"
+        AppLanguage.RUSSIAN -> "Показать папку файла"
+        AppLanguage.JAPANESE -> "保存先のフォルダを表示"
+        AppLanguage.KOREAN -> "파일이 있는 폴더 보기"
+    }
+    val fileLibraryOpenManager: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "在文件管理器中打开"
+        AppLanguage.ENGLISH -> "Open in file manager"
+        AppLanguage.ARABIC -> "فتح في مدير الملفات"
+        AppLanguage.PORTUGUESE -> "Abrir no gerenciador de arquivos"
+        AppLanguage.SPANISH -> "Abrir en el gestor de archivos"
+        AppLanguage.FRENCH -> "Ouvrir dans le gestionnaire de fichiers"
+        AppLanguage.GERMAN -> "Im Dateimanager öffnen"
+        AppLanguage.RUSSIAN -> "Открыть в файловом менеджере"
+        AppLanguage.JAPANESE -> "ファイルマネージャーで開く"
+        AppLanguage.KOREAN -> "파일 관리자에서 열기"
+    }
+    fun fileLibraryFileCount(count: Int): String = when (Strings.lang) {
+        AppLanguage.CHINESE -> "${count} 个文件"
+        AppLanguage.ENGLISH -> if (count == 1) "1 file" else "$count files"
+        AppLanguage.ARABIC -> "عدد الملفات $count"
+        AppLanguage.PORTUGUESE -> if (count == 1) "1 arquivo" else "$count arquivos"
+        AppLanguage.SPANISH -> if (count == 1) "1 archivo" else "$count archivos"
+        AppLanguage.FRENCH -> if (count < 2) "$count fichier" else "$count fichiers"
+        AppLanguage.GERMAN -> if (count == 1) "1 Datei" else "$count Dateien"
+        AppLanguage.RUSSIAN -> "Файлов: $count"
+        AppLanguage.JAPANESE -> "ファイル ${count} 件"
+        AppLanguage.KOREAN -> "파일 ${count}개"
+    }
+    fun fileLibraryItemCount(count: Int): String = when (Strings.lang) {
+        AppLanguage.CHINESE -> "${count} 项"
+        AppLanguage.ENGLISH -> if (count == 1) "1 item" else "$count items"
+        AppLanguage.ARABIC -> "عدد العناصر $count"
+        AppLanguage.PORTUGUESE -> if (count == 1) "1 item" else "$count itens"
+        AppLanguage.SPANISH -> if (count == 1) "1 elemento" else "$count elementos"
+        AppLanguage.FRENCH -> if (count < 2) "$count élément" else "$count éléments"
+        AppLanguage.GERMAN -> if (count == 1) "1 Eintrag" else "$count Einträge"
+        AppLanguage.RUSSIAN -> "Всего: $count"
+        AppLanguage.JAPANESE -> "${count} 件"
+        AppLanguage.KOREAN -> "${count}개 항목"
+    }
+    val fileLibraryCopyTo: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "复制到文件夹"
+        AppLanguage.ENGLISH -> "Copy to folder"
+        AppLanguage.ARABIC -> "نسخ إلى مجلد"
+        AppLanguage.PORTUGUESE -> "Copiar para pasta"
+        AppLanguage.SPANISH -> "Copiar a carpeta"
+        AppLanguage.FRENCH -> "Copier vers un dossier"
+        AppLanguage.GERMAN -> "In Ordner kopieren"
+        AppLanguage.RUSSIAN -> "Копировать в папку"
+        AppLanguage.JAPANESE -> "フォルダにコピー"
+        AppLanguage.KOREAN -> "폴더로 복사"
+    }
+    val fileLibrarySaveAs: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "另存为…"
+        AppLanguage.ENGLISH -> "Save as…"
+        AppLanguage.ARABIC -> "حفظ باسم…"
+        AppLanguage.PORTUGUESE -> "Salvar como…"
+        AppLanguage.SPANISH -> "Guardar como…"
+        AppLanguage.FRENCH -> "Enregistrer sous…"
+        AppLanguage.GERMAN -> "Speichern unter…"
+        AppLanguage.RUSSIAN -> "Сохранить как…"
+        AppLanguage.JAPANESE -> "名前を付けて保存…"
+        AppLanguage.KOREAN -> "다른 이름으로 저장…"
+    }
+    val fileLibraryImport: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "导入文件"
+        AppLanguage.ENGLISH -> "Import files"
+        AppLanguage.ARABIC -> "استيراد ملفات"
+        AppLanguage.PORTUGUESE -> "Importar arquivos"
+        AppLanguage.SPANISH -> "Importar archivos"
+        AppLanguage.FRENCH -> "Importer des fichiers"
+        AppLanguage.GERMAN -> "Dateien importieren"
+        AppLanguage.RUSSIAN -> "Импортировать файлы"
+        AppLanguage.JAPANESE -> "ファイルを読み込む"
+        AppLanguage.KOREAN -> "파일 가져오기"
+    }
+    val fileLibraryFolderEmpty: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "此文件夹为空"
+        AppLanguage.ENGLISH -> "This folder is empty"
+        AppLanguage.ARABIC -> "هذا المجلد فارغ"
+        AppLanguage.PORTUGUESE -> "Esta pasta está vazia"
+        AppLanguage.SPANISH -> "Esta carpeta está vacía"
+        AppLanguage.FRENCH -> "Ce dossier est vide"
+        AppLanguage.GERMAN -> "Dieser Ordner ist leer"
+        AppLanguage.RUSSIAN -> "Папка пуста"
+        AppLanguage.JAPANESE -> "このフォルダは空です"
+        AppLanguage.KOREAN -> "비어 있는 폴더입니다"
+    }
+    val fileLibraryPersonalHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "可从设备导入文件，或把构建产物复制到这里。"
+        AppLanguage.ENGLISH -> "Import files from your device or copy build outputs here."
+        AppLanguage.ARABIC -> "استورد ملفات من جهازك أو انسخ نواتج البناء هنا."
+        AppLanguage.PORTUGUESE -> "Importe arquivos do dispositivo ou copie os resultados da compilação para cá."
+        AppLanguage.SPANISH -> "Importa archivos del dispositivo o copia aquí los archivos compilados."
+        AppLanguage.FRENCH -> "Importez des fichiers de votre appareil ou copiez ici vos compilations."
+        AppLanguage.GERMAN -> "Importiere Dateien vom Gerät oder kopiere Build-Ausgaben hierher."
+        AppLanguage.RUSSIAN -> "Импортируйте файлы с устройства или скопируйте сюда результаты сборки."
+        AppLanguage.JAPANESE -> "端末からファイルを読み込むか、ビルドしたファイルをここにコピーできます。"
+        AppLanguage.KOREAN -> "기기에서 파일을 가져오거나 빌드 결과물을 여기에 복사하세요."
+    }
+    val fileLibraryConflict: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "已存在同名文件或文件夹"
+        AppLanguage.ENGLISH -> "A file or folder with this name already exists"
+        AppLanguage.ARABIC -> "يوجد ملف أو مجلد بهذا الاسم"
+        AppLanguage.PORTUGUESE -> "Já existe um arquivo ou pasta com este nome"
+        AppLanguage.SPANISH -> "Ya existe un archivo o carpeta con este nombre"
+        AppLanguage.FRENCH -> "Un fichier ou dossier porte déjà ce nom"
+        AppLanguage.GERMAN -> "Eine Datei oder ein Ordner mit diesem Namen existiert bereits"
+        AppLanguage.RUSSIAN -> "Файл или папка с таким именем уже существует"
+        AppLanguage.JAPANESE -> "同名のファイルまたはフォルダがあります"
+        AppLanguage.KOREAN -> "같은 이름의 파일 또는 폴더가 이미 있습니다"
+    }
+    val fileLibraryInvalidName: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "请输入有效的文件名"
+        AppLanguage.ENGLISH -> "Enter a valid file name"
+        AppLanguage.ARABIC -> "أدخل اسم ملف صالحًا"
+        AppLanguage.PORTUGUESE -> "Insira um nome de arquivo válido"
+        AppLanguage.SPANISH -> "Introduce un nombre de archivo válido"
+        AppLanguage.FRENCH -> "Saisissez un nom de fichier valide"
+        AppLanguage.GERMAN -> "Gib einen gültigen Dateinamen ein"
+        AppLanguage.RUSSIAN -> "Введите допустимое имя файла"
+        AppLanguage.JAPANESE -> "有効なファイル名を入力してください"
+        AppLanguage.KOREAN -> "올바른 파일 이름을 입력하세요"
+    }
+    val fileLibraryInvalidLocation: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "无法对此位置执行该操作"
+        AppLanguage.ENGLISH -> "This operation is unavailable at this location"
+        AppLanguage.ARABIC -> "العملية غير متاحة في هذا الموقع"
+        AppLanguage.PORTUGUESE -> "Esta operação não está disponível neste local"
+        AppLanguage.SPANISH -> "Esta operación no está disponible en esta ubicación"
+        AppLanguage.FRENCH -> "Cette opération est indisponible à cet emplacement"
+        AppLanguage.GERMAN -> "Dieser Vorgang ist an diesem Ort nicht verfügbar"
+        AppLanguage.RUSSIAN -> "Операция недоступна в этой папке"
+        AppLanguage.JAPANESE -> "この場所では操作できません"
+        AppLanguage.KOREAN -> "이 위치에서는 작업을 수행할 수 없습니다"
+    }
+    val fileLibraryIoError: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "无法访问文件"
+        AppLanguage.ENGLISH -> "Could not access the file"
+        AppLanguage.ARABIC -> "تعذر الوصول إلى الملف"
+        AppLanguage.PORTUGUESE -> "Não foi possível acessar o arquivo"
+        AppLanguage.SPANISH -> "No se pudo acceder al archivo"
+        AppLanguage.FRENCH -> "Impossible d’accéder au fichier"
+        AppLanguage.GERMAN -> "Zugriff auf die Datei fehlgeschlagen"
+        AppLanguage.RUSSIAN -> "Не удалось получить доступ к файлу"
+        AppLanguage.JAPANESE -> "ファイルにアクセスできません"
+        AppLanguage.KOREAN -> "파일에 접근할 수 없습니다"
+    }
+    val fileLibraryResult: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "已完成 %1\$d 项，共 %2\$d 项"
+        AppLanguage.ENGLISH -> "Completed %1\$d of %2\$d"
+        AppLanguage.ARABIC -> "اكتمل %1\$d من %2\$d"
+        AppLanguage.PORTUGUESE -> "Concluídos %1\$d de %2\$d"
+        AppLanguage.SPANISH -> "Completados %1\$d de %2\$d"
+        AppLanguage.FRENCH -> "%1\$d sur %2\$d effectués"
+        AppLanguage.GERMAN -> "%1\$d von %2\$d abgeschlossen"
+        AppLanguage.RUSSIAN -> "Выполнено %1\$d из %2\$d"
+        AppLanguage.JAPANESE -> "%2\$d 件中 %1\$d 件完了"
+        AppLanguage.KOREAN -> "%2\$d개 중 %1\$d개 완료"
+    }
+    val fileLibraryProjectDelete: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "所选内容包括项目源文件。删除后，使用这些文件的应用可能无法再预览或构建。"
+        AppLanguage.ENGLISH -> "Your selection includes project sources. Apps that use them may no longer preview or build after deletion."
+        AppLanguage.ARABIC -> "يتضمن التحديد مصادر مشاريع. قد تتوقف معاينة التطبيقات التي تستخدمها أو بناؤها بعد الحذف."
+        AppLanguage.PORTUGUESE -> "A seleção inclui fontes de projetos. Após a exclusão, apps que as usam podem deixar de abrir na prévia ou de compilar."
+        AppLanguage.SPANISH -> "La selección incluye archivos fuente. Al eliminarlos, las apps que los usan podrían dejar de previsualizarse o compilarse."
+        AppLanguage.FRENCH -> "La sélection inclut des sources de projet. Leur suppression peut empêcher l’aperçu ou la compilation des applications concernées."
+        AppLanguage.GERMAN -> "Die Auswahl enthält Projektquellen. Nach dem Löschen können betroffene Apps möglicherweise nicht mehr in der Vorschau geöffnet oder gebaut werden."
+        AppLanguage.RUSSIAN -> "Выбраны исходные файлы проектов. После удаления предпросмотр или сборка приложений могут стать недоступны."
+        AppLanguage.JAPANESE -> "選択項目にはプロジェクトのソースが含まれます。削除すると、それらを使うアプリのプレビューやビルドができなくなることがあります。"
+        AppLanguage.KOREAN -> "선택 항목에 프로젝트 소스가 포함되어 있습니다. 삭제하면 해당 앱을 미리 보거나 빌드하지 못할 수 있습니다."
+    }
+    val fileLibraryTruncated: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "仅显示文件开头。分享或另存可获取完整文件。"
+        AppLanguage.ENGLISH -> "Showing the beginning of the file. Share or save a copy for the full contents."
+        AppLanguage.ARABIC -> "يظهر أول الملف فقط. شاركه أو احفظ نسخة لعرضه بالكامل."
+        AppLanguage.PORTUGUESE -> "Mostrando o início do arquivo. Compartilhe ou salve uma cópia para obter o conteúdo completo."
+        AppLanguage.SPANISH -> "Se muestra el inicio del archivo. Compártelo o guarda una copia para obtener todo el contenido."
+        AppLanguage.FRENCH -> "Seul le début du fichier est affiché. Partagez-le ou enregistrez une copie pour obtenir le contenu complet."
+        AppLanguage.GERMAN -> "Der Dateianfang wird angezeigt. Teile oder speichere die Datei für den vollständigen Inhalt."
+        AppLanguage.RUSSIAN -> "Показано начало файла. Поделитесь файлом или сохраните копию, чтобы получить его целиком."
+        AppLanguage.JAPANESE -> "ファイルの先頭を表示しています。全文は共有または保存で取得できます。"
+        AppLanguage.KOREAN -> "파일 앞부분을 표시합니다. 전체 내용은 공유하거나 사본으로 저장하세요."
     }
     val fileManagerTitle: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "文件管理"
@@ -13447,19 +13788,6 @@ object StringsE {
         AppLanguage.KOREAN -> "파일 %s이(가) 영구적으로 삭제되며 되돌릴 수 없습니다."
     }
 
-
-    val aiIconFallbackName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "AI图标"
-        AppLanguage.ENGLISH -> "AI icon"
-        AppLanguage.ARABIC -> "أيقونة AI"
-        AppLanguage.PORTUGUESE -> "Ícone de IA"
-        AppLanguage.SPANISH -> "Icono de IA"
-        AppLanguage.FRENCH -> "Icône IA"
-        AppLanguage.GERMAN -> "KI-Symbol"
-        AppLanguage.RUSSIAN -> "Значок ИИ"
-        AppLanguage.JAPANESE -> "AIアイコン"
-        AppLanguage.KOREAN -> "AI 아이콘"
-    }
 
     val lrcEmptyLine: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "(空行)"

@@ -16,13 +16,14 @@ import android.view.WindowManager
 import android.webkit.*
 import android.widget.Toast
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import com.webtoapp.BuildConfig
 import com.webtoapp.WebToAppApplication
 import com.webtoapp.core.i18n.Strings
+import com.webtoapp.ui.shared.configureEdgeToEdge
 import com.webtoapp.ui.theme.ShellTheme
 import com.webtoapp.core.webview.BackgroundMediaRuntime
 import com.webtoapp.core.webview.WebPageResume
@@ -39,6 +40,10 @@ private const val KEY_SAVED_SURFACE_SITE_ID = "com.webtoapp.SAVED_SURFACE_SITE_I
 private const val TV_SITE_PICKER_HOLD_MS = 800L
 
 class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptureConsentHost {
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        com.webtoapp.util.ApkDownloadHandoff.onUserInteraction(this)
+    }
 
     private var webView: WebView? = null
     private var browserSurface: BrowserSurface? = null
@@ -54,7 +59,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
 
     private var deepLinkUrl = mutableStateOf<String?>(null)
 
-    val permissionDelegate = ShellPermissionDelegate(this)
+    val permissionDelegate = ShellPermissionDelegate(this) { shellConfig?.webViewConfig?.openDownloadedApks == true }
     private val directoryPickerHost = com.webtoapp.core.webview.DirectoryPickerHost(this)
     private val startupPermissions = ShellStartupPermissions(this)
 
@@ -106,6 +111,10 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
 
     private var webViewStateBundle: Bundle? = null
     private var shellConfig: com.webtoapp.core.shell.ShellConfig? = null
+    private var htmlSiteStartup: HtmlShellStartup? = null
+
+    internal fun htmlSiteStartup(config: com.webtoapp.core.shell.ShellConfig): HtmlShellStartup? =
+        htmlSiteStartup?.takeIf { config === shellConfig && !it.closed }
 
     private val mouseInputCompat = com.webtoapp.core.webview.MouseInputCompat()
 
@@ -370,7 +379,8 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             lifecycleScope,
             mode,
             config.webViewConfig.customDownloadDirUri,
-            config.webViewConfig.mediaAlbumName
+            config.webViewConfig.mediaAlbumName,
+            openDownloadedApks = config.webViewConfig.openDownloadedApks
         ).saveExternalDownload(body, filename, mimeType)
     }
 
@@ -463,9 +473,10 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
     override fun onCreate(savedInstanceState: Bundle?) {
 
         ShellActivityInit.initLogger(this)
+        ShellWebViewStartup.schedule(this)
 
         try {
-            enableEdgeToEdge()
+            configureEdgeToEdge()
             com.webtoapp.core.shell.ShellLogger.d("ShellActivity", "enableEdgeToEdge 成功")
         } catch (e: Exception) {
             AppLogger.w("ShellActivity", "enableEdgeToEdge failed", e)
@@ -500,6 +511,12 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             AppLogger.e("ShellActivity", "配置加载失败，无法启动应用")
             com.webtoapp.core.shell.ShellLogger.e("ShellActivity", "配置加载失败，无法启动应用")
             Toast.makeText(this, Strings.appConfigLoadFailed, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+
+        if (config.engineType == com.webtoapp.core.shell.GodotAndroidRuntime.engineType && BuildConfig.SHELL_RUNTIME_ONLY) {
+            startActivity(Intent().setClassName(packageName, com.webtoapp.core.shell.GodotAndroidRuntime.activityName))
             finish()
             return
         }
@@ -539,6 +556,12 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
         }
 
         ShellHardeningGuard.start(this, config.hardeningEnabled, config.hardeningThreatResponse)
+        if (BuildConfig.SHELL_RUNTIME_ONLY && !config.activationEnabled &&
+            !ShellActivityInit.opensAsFloatingWindow(config) &&
+            config.appType.trim().uppercase() in setOf("HTML", "FRONTEND")
+        ) {
+            htmlSiteStartup = HtmlShellStartup(applicationContext, config).also { it.start(lifecycleScope) }
+        }
 
         com.webtoapp.core.shell.ShellLogger.logFeature("Config", "加载配置", buildString {
             append("后台运行=${config.backgroundRunEnabled}, ")
@@ -553,7 +576,8 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
 
         try {
             startupPermissions.requestConfiguredPermissions(
-                floatingWindowHandlesOverlay = config.webViewConfig.floatingWindowConfig.enabled
+                floatingWindowHandlesOverlay = config.webViewConfig.floatingWindowConfig.enabled,
+                installOnDownload = config.webViewConfig.downloadEnabled && config.webViewConfig.openDownloadedApks
             )
             com.webtoapp.core.shell.ShellLogger.d("ShellActivity", "已声明权限请求完成")
         } catch (e: Exception) {
@@ -742,6 +766,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
                                 downloadLocationMode,
                                 config.webViewConfig.customDownloadDirUri,
                                 config.webViewConfig.mediaAlbumName,
+                                openDownloadedApks = config.webViewConfig.openDownloadedApks,
                                 currentPageUrl = { wv.url }
                             )
                             wv.addJavascriptInterface(downloadBridge, com.webtoapp.core.webview.DownloadBridge.JS_INTERFACE_NAME)
@@ -1262,6 +1287,8 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
     }
 
     override fun onDestroy() {
+        htmlSiteStartup?.close()
+        htmlSiteStartup = null
         pageResume?.detach()
         backgroundMedia.close()
         directoryPickerHost.cancelPending()

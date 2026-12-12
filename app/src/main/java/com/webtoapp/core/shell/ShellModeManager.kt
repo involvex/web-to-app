@@ -969,7 +969,9 @@ data class MultiWebShellConfig(
     val startSiteId: String = "",
 
     @SerializedName("independentSessions")
-    val independentSessions: Boolean = false
+    val independentSessions: Boolean = false,
+    @SerializedName("appearance")
+    val appearance: com.webtoapp.data.model.MultiWebAppearance? = null
 )
 
 data class MultiWebSiteShellConfig(
@@ -1025,7 +1027,9 @@ data class MultiWebSiteShellConfig(
     val siteProjectId: String = "",
 
     @SerializedName("siteShellConfig")
-    val siteShellConfig: ShellConfig? = null
+    val siteShellConfig: ShellConfig? = null,
+    @SerializedName("artwork")
+    val artwork: com.webtoapp.data.model.MultiWebSiteArtwork? = null
 ) {
     fun getEffectiveUrl(localBaseUrl: String = ""): String {
         return if ((type == "LOCAL" || type == "INLINE_HTML" || (type == "EXISTING" && localFilePath.isNotBlank())) && localFilePath.isNotBlank()) {
@@ -1258,6 +1262,9 @@ data class WebViewShellConfig(
 
     @SerializedName("pageZoomPercent")
     val pageZoomPercent: Int = 100,
+
+    @SerializedName("textZoomPercent")
+    val textZoomPercent: Int? = null,
 
     @SerializedName("viewportMode")
     val viewportMode: String = "DEFAULT",
@@ -1579,6 +1586,9 @@ data class WebViewShellConfig(
 
     @SerializedName("downloadEnabled")
     val downloadEnabled: Boolean = true,
+
+    @SerializedName("openDownloadedApks")
+    val openDownloadedApks: Boolean = false,
 
     @SerializedName("downloadLocationMode")
     val downloadLocationMode: String = "SYSTEM_DOWNLOAD",

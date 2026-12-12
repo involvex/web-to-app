@@ -324,6 +324,8 @@ object Strings {
     val appIconStyle: String get() = StringsA.appIconStyle
     val adaptiveAppIcon: String get() = StringsA.adaptiveAppIcon
     val preserveAppIcon: String get() = StringsA.preserveAppIcon
+    val appIconStyleHint: String get() = StringsA.appIconStyleHint
+    val originalAppIconUnavailable: String get() = StringsA.originalAppIconUnavailable
     val iconBackgroundDesc: String get() = StringsA.iconBackgroundDesc
     val labelBasicInfo: String get() = StringsA.labelBasicInfo
     val labelAdvancedConfig: String get() = StringsA.labelAdvancedConfig
@@ -334,7 +336,11 @@ object Strings {
 
     fun moduleImportFailed(message: String): String = StringsA.moduleImportFailed(message)
     val languageSettings: String get() = StringsA.languageSettings
-    val sslError: String get() = StringsA.sslError
+    val tlsHostnameMismatch: String get() = StringsA.tlsHostnameMismatch
+    val tlsCertificateDateInvalid: String get() = StringsA.tlsCertificateDateInvalid
+    val tlsCertificateUntrusted: String get() = StringsA.tlsCertificateUntrusted
+    val tlsCertificateInvalid: String get() = StringsA.tlsCertificateInvalid
+    val tlsHandshakeFailed: String get() = StringsA.tlsHandshakeFailed
     val msgCopied: String get() = StringsA.msgCopied
     val menuRuntimeDeps: String get() = StringsA.menuRuntimeDeps
     val menuPortManager: String get() = StringsA.menuPortManager
@@ -804,13 +810,7 @@ object Strings {
     val searchFailed: String get() = StringsA.searchFailed
     val results: String get() = StringsA.results
     val selectModel: String get() = StringsA.selectModel
-    val describeIcon: String get() = StringsA.describeIcon
-    val iconDescriptionExample: String get() = StringsA.iconDescriptionExample
-    val generationResult: String get() = StringsA.generationResult
-    val useThisIcon: String get() = StringsA.useThisIcon
     val saving: String get() = StringsA.saving
-    val generateIcon: String get() = StringsA.generateIcon
-    val regenerate: String get() = StringsA.regenerate
     val backgroundType: String get() = StringsA.backgroundType
     val solidColor: String get() = StringsA.solidColor
     val cropStatusBarBg: String get() = StringsA.cropStatusBarBg
@@ -822,12 +822,6 @@ object Strings {
     val saveLrc: String get() = StringsA.saveLrc
     val seconds: String get() = StringsA.seconds
     val downloadFailed: String get() = StringsA.downloadFailed
-    val aiGenerateIcon: String get() = StringsA.aiGenerateIcon
-    val noImageGenModel: String get() = StringsA.noImageGenModel
-    val addImageGenModelHint: String get() = StringsA.addImageGenModelHint
-    val referenceImages: String get() = StringsA.referenceImages
-    val addImage: String get() = StringsA.addImage
-    val generatedIcon: String get() = StringsA.generatedIcon
     val presetColors: String get() = StringsA.presetColors
     val customColor: String get() = StringsA.customColor
     val currentSelection: String get() = StringsA.currentSelection
@@ -999,10 +993,24 @@ object Strings {
     val times: String get() = StringsA.times
     val cloneInstallWarning: String get() = StringsA.cloneInstallWarning
     val iconLibrary: String get() = StringsA.iconLibrary
-    val selectIconOrGenerate: String get() = StringsA.selectIconOrGenerate
-    val useAiToGenerateIcon: String get() = StringsA.useAiToGenerateIcon
+    val createLibraryIcon: String get() = StringsA.createLibraryIcon
+    val iconEditorSymbol: String get() = StringsA.iconEditorSymbol
+    val iconEditorStyle: String get() = StringsA.iconEditorStyle
+    val iconEditorSearch: String get() = StringsA.iconEditorSearch
+    val iconEditorNoResults: String get() = StringsA.iconEditorNoResults
+    val iconEditorLoadFailed: String get() = StringsA.iconEditorLoadFailed
+    val iconEditorRandom: String get() = StringsA.iconEditorRandom
+    val iconEditorForeground: String get() = StringsA.iconEditorForeground
+    val iconEditorShape: String get() = StringsA.iconEditorShape
+    val iconEditorCircle: String get() = StringsA.iconEditorCircle
+    val iconEditorRounded: String get() = StringsA.iconEditorRounded
+    val iconEditorSquircle: String get() = StringsA.iconEditorSquircle
+    val iconEditorRadius: String get() = StringsA.iconEditorRadius
+    val iconEditorScale: String get() = StringsA.iconEditorScale
+    val iconEditorSafeArea: String get() = StringsA.iconEditorSafeArea
+    val iconEditorOriginal: String get() = StringsA.iconEditorOriginal
+    val iconEditorSave: String get() = StringsA.iconEditorSave
     val iconLibraryEmpty: String get() = StringsA.iconLibraryEmpty
-    val iconLibraryEmptyHint: String get() = StringsA.iconLibraryEmptyHint
     val savedIcons: String get() = StringsA.savedIcons
     val uploadToLibrary: String get() = StringsA.uploadToLibrary
     val uploadToLibraryDesc: String get() = StringsA.uploadToLibraryDesc
@@ -1048,6 +1056,8 @@ object Strings {
     val console: String get() = StringsA.console
     val pageZoomLabel: String get() = StringsA.pageZoomLabel
     val pageZoomReset: String get() = StringsA.pageZoomReset
+    val webTextSize: String get() = StringsA.webTextSize
+    val webTextSizeHint: String get() = StringsA.webTextSizeHint
     val pageZoomSettingLabel: String get() = StringsA.pageZoomSettingLabel
     val pageZoomSettingHint: String get() = StringsA.pageZoomSettingHint
     val noConsoleMessages: String get() = StringsA.noConsoleMessages
@@ -1318,7 +1328,6 @@ object Strings {
     val popupBlockerSetting: String get() = StringsB.popupBlockerSetting
     val popupBlockerSettingHint: String get() = StringsB.popupBlockerSettingHint
 
-    val aiIcon: String get() = StringsB.aiIcon
     val icon: String get() = StringsB.icon
     val availableFor: String get() = StringsB.availableFor
 
@@ -1457,7 +1466,6 @@ object Strings {
     val optionalLabel: String get() = StringsB.optionalLabel
 
     val previewLrcHint: String get() = StringsB.previewLrcHint
-    val featureIconGeneration: String get() = StringsB.featureIconGeneration
     val featureModuleDevelopment: String get() = StringsB.featureModuleDevelopment
     val featureLrcGeneration: String get() = StringsB.featureLrcGeneration
     val featureTranslation: String get() = StringsB.featureTranslation
@@ -1465,7 +1473,6 @@ object Strings {
     val coding: String get() = StringsB.coding
     val agentDesc: String get() = StringsB.agentDesc
     val agentImageDesc: String get() = StringsB.agentImageDesc
-    val iconGenerationDesc: String get() = StringsB.iconGenerationDesc
     val moduleDevelopmentDesc: String get() = StringsB.moduleDevelopmentDesc
     val agentTitle: String get() = StringsB.agentTitle
     val agentNewSession: String get() = StringsB.agentNewSession
@@ -1733,8 +1740,6 @@ object Strings {
     val featureAgentDesc: String get() = StringsC.featureAgentDesc
     val featureAgentImage: String get() = StringsC.featureAgentImage
     val featureAgentImageDesc: String get() = StringsC.featureAgentImageDesc
-    val featureIconGen: String get() = StringsC.featureIconGen
-    val featureIconGenDesc: String get() = StringsC.featureIconGenDesc
     val featureModuleDev: String get() = StringsC.featureModuleDev
     val featureModuleDevDesc: String get() = StringsC.featureModuleDevDesc
     val featureLrcGen: String get() = StringsC.featureLrcGen
@@ -1903,7 +1908,6 @@ object Strings {
     val langJapanese: String get() = StringsC.langJapanese
     val langArabic: String get() = StringsC.langArabic
     val details: String get() = StringsC.details
-    val clickToSelectOrUseButton: String get() = StringsC.clickToSelectOrUseButton
     val aiSettings: String get() = StringsC.aiSettings
     val apiKeys: String get() = StringsC.apiKeys
     val noApiKeysHint: String get() = StringsC.noApiKeysHint
@@ -2606,6 +2610,12 @@ object Strings {
     val embeddedEngineTitle: String get() = StringsD.embeddedEngineTitle
     val embeddedEngineDesc: String get() = StringsD.embeddedEngineDesc
     val engineSystemWebView: String get() = StringsD.engineSystemWebView
+    val godotNativeEngine: String get() = StringsD.godotNativeEngine
+    val apkRuntimeTitle: String get() = StringsD.apkRuntimeTitle
+    val godotNativeEngineDesc: String get() = StringsD.godotNativeEngineDesc
+    val godotNativeProjectRequired: String get() = StringsD.godotNativeProjectRequired
+    val godotNativeProtectionUnavailable: String get() = StringsD.godotNativeProtectionUnavailable
+    val godotNativePreparing: String get() = StringsD.godotNativePreparing
     val engineSystemWebViewDesc: String get() = StringsD.engineSystemWebViewDesc
     val engineGeckoView: String get() = StringsD.engineGeckoView
     val engineGeckoViewDesc: String get() = StringsD.engineGeckoViewDesc
@@ -3244,8 +3254,13 @@ object Strings {
     val startupPermissionNotificationsMessage: String get() = StringsE.startupPermissionNotificationsMessage
     val startupPermissionStorageMessage: String get() = StringsE.startupPermissionStorageMessage
     val startupPermissionContinue: String get() = StringsE.startupPermissionContinue
-    val permissionDeniedTitle: String get() = StringsE.permissionDeniedTitle
-    val permissionDeniedMessage: String get() = StringsE.permissionDeniedMessage
+    val startupPermissionManageLater: String get() = StringsE.startupPermissionManageLater
+    val startupPermissionLater: String get() = StringsE.startupPermissionLater
+    val hostPermissionsTitle: String get() = StringsE.hostPermissionsTitle
+    val hostPermissionNotifications: String get() = StringsE.hostPermissionNotifications
+    val hostPermissionStorage: String get() = StringsE.hostPermissionStorage
+    val hostPermissionNotGranted: String get() = StringsE.hostPermissionNotGranted
+    val hostPermissionSettingsUnavailable: String get() = StringsE.hostPermissionSettingsUnavailable
     val emptyStateHint: String get() = StringsE.emptyStateHint
     val onboardingSkip: String get() = StringsE.onboardingSkip
     val onboardingNext: String get() = StringsE.onboardingNext
@@ -3259,16 +3274,7 @@ object Strings {
     val featureTourTitle: String get() = StringsE.featureTourTitle
     val featureTourDesc: String get() = StringsE.featureTourDesc
     val madeWithLove: String get() = StringsE.madeWithLove
-    val shortcutPermissionTitle: String get() = StringsE.shortcutPermissionTitle
     val shortcutPermissionGoToSettings: String get() = StringsE.shortcutPermissionGoToSettings
-    val shortcutPermissionLater: String get() = StringsE.shortcutPermissionLater
-    val shortcutPermissionXiaomi: String get() = StringsE.shortcutPermissionXiaomi
-    val shortcutPermissionHuawei: String get() = StringsE.shortcutPermissionHuawei
-    val shortcutPermissionOppo: String get() = StringsE.shortcutPermissionOppo
-    val shortcutPermissionVivo: String get() = StringsE.shortcutPermissionVivo
-    val shortcutPermissionMeizu: String get() = StringsE.shortcutPermissionMeizu
-    val shortcutPermissionSamsung: String get() = StringsE.shortcutPermissionSamsung
-    val shortcutPermissionGeneric: String get() = StringsE.shortcutPermissionGeneric
     val errorUiSectionTitle: String get() = StringsE.errorUiSectionTitle
     val showHttp4xxErrorUiTitle: String get() = StringsE.showHttp4xxErrorUiTitle
     val showHttp4xxErrorUiDesc: String get() = StringsE.showHttp4xxErrorUiDesc
@@ -3617,7 +3623,6 @@ object Strings {
     val aiModelListEmpty: String get() = StringsE.aiModelListEmpty
     val aiGetModelListError: String get() = StringsE.aiGetModelListError
     val aiGetModelListFailed: String get() = StringsE.aiGetModelListFailed
-    val aiGenerateFailed: String get() = StringsE.aiGenerateFailed
     val aiImageGenerationFailed: String get() = StringsE.aiImageGenerationFailed
     val aiImageDownloadFailed: String get() = StringsE.aiImageDownloadFailed
     val aiCannotParseResponse: String get() = StringsE.aiCannotParseResponse
@@ -3838,6 +3843,17 @@ object Strings {
     val downloadLocationAppPrivate: String get() = StringsE.downloadLocationAppPrivate
     val downloadLocationCustom: String get() = StringsE.downloadLocationCustom
     val downloadLocationAsk: String get() = StringsE.downloadLocationAsk
+    val multiWebAppearance: String get() = StringsE.multiWebAppearance
+    val multiWebBackground: String get() = StringsE.multiWebBackground
+    val multiWebCover: String get() = StringsE.multiWebCover
+    val multiWebAccent: String get() = StringsE.multiWebAccent
+    val multiWebShowDomains: String get() = StringsE.multiWebShowDomains
+    val multiWebFollowPage: String get() = StringsE.multiWebFollowPage
+    val multiWebBehavior: String get() = StringsE.multiWebBehavior
+    val multiWebFocusX: String get() = StringsE.multiWebFocusX
+    val multiWebFocusY: String get() = StringsE.multiWebFocusY
+    val multiWebLandscapePreview: String get() = StringsE.multiWebLandscapePreview
+    val openDownloadedApks: String get() = StringsE.openDownloadedApks
     val downloadLocationAskHint: String get() = StringsE.downloadLocationAskHint
     val downloadLocationCustomPick: String get() = StringsE.downloadLocationCustomPick
     val downloadLocationCustomEmpty: String get() = StringsE.downloadLocationCustomEmpty
@@ -3851,6 +3867,22 @@ object Strings {
     val primeActivationTimingVisible: String get() = StringsE.primeActivationTimingVisible
     val menuGooglePlay: String get() = StringsE.menuGooglePlay
     val menuFileManager: String get() = StringsE.menuFileManager
+    val fileLibraryShowFolder: String get() = StringsE.fileLibraryShowFolder
+    val fileLibraryOpenManager: String get() = StringsE.fileLibraryOpenManager
+    fun fileLibraryFileCount(count: Int): String = StringsE.fileLibraryFileCount(count)
+    fun fileLibraryItemCount(count: Int): String = StringsE.fileLibraryItemCount(count)
+    val fileLibraryCopyTo: String get() = StringsE.fileLibraryCopyTo
+    val fileLibrarySaveAs: String get() = StringsE.fileLibrarySaveAs
+    val fileLibraryImport: String get() = StringsE.fileLibraryImport
+    val fileLibraryFolderEmpty: String get() = StringsE.fileLibraryFolderEmpty
+    val fileLibraryPersonalHint: String get() = StringsE.fileLibraryPersonalHint
+    val fileLibraryConflict: String get() = StringsE.fileLibraryConflict
+    val fileLibraryInvalidName: String get() = StringsE.fileLibraryInvalidName
+    val fileLibraryInvalidLocation: String get() = StringsE.fileLibraryInvalidLocation
+    val fileLibraryIoError: String get() = StringsE.fileLibraryIoError
+    val fileLibraryResult: String get() = StringsE.fileLibraryResult
+    val fileLibraryProjectDelete: String get() = StringsE.fileLibraryProjectDelete
+    val fileLibraryTruncated: String get() = StringsE.fileLibraryTruncated
     val fileManagerTitle: String get() = StringsE.fileManagerTitle
     val fileManagerSubtitle: String get() = StringsE.fileManagerSubtitle
     val fileManagerSectionApk: String get() = StringsE.fileManagerSectionApk
@@ -4134,7 +4166,6 @@ object Strings {
     val agentFileDeleteConfirmTitle: String get() = StringsE.agentFileDeleteConfirmTitle
     val agentFileDeleteConfirmMessage: String get() = StringsE.agentFileDeleteConfirmMessage
 
-    val aiIconFallbackName: String get() = StringsE.aiIconFallbackName
     val lrcEmptyLine: String get() = StringsE.lrcEmptyLine
     fun videoTrimSeconds(seconds: Int, tenths: Int): String = StringsE.videoTrimSeconds(seconds, tenths)
     val copySuffix: String get() = StringsE.copySuffix

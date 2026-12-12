@@ -227,6 +227,7 @@ internal object ApkConfigJsonFactory {
         "openTappedLinksInBrowser" to webView.openTappedLinksInBrowser,
         "initialScale" to webViewBehavior.initialScale,
         "pageZoomPercent" to webViewBehavior.pageZoomPercent,
+        "textZoomPercent" to webViewBehavior.textZoomPercent,
         "viewportMode" to webViewBehavior.viewportMode,
         "customViewportWidth" to webViewBehavior.customViewportWidth,
         "newWindowBehavior" to webViewBehavior.newWindowBehavior,
@@ -361,6 +362,7 @@ internal object ApkConfigJsonFactory {
         "consumeVolumeKeys" to webView.consumeVolumeKeys,
         "mediaAlbumName" to webView.mediaAlbumName,
         "downloadEnabled" to webView.downloadEnabled,
+        "openDownloadedApks" to webView.openDownloadedApks,
         "downloadLocationMode" to webView.downloadLocationMode,
         "customDownloadDirUri" to webView.customDownloadDirUri,
         "floatingWindowConfig" to floatingWindowConfigPayload(),
@@ -570,6 +572,7 @@ internal object ApkConfigJsonFactory {
 
     private fun ApkConfig.multiWebConfigPayload(): Map<String, Any?> = linkedMapOf(
         "sites" to multiWeb.sites,
+        "appearance" to multiWeb.appearance,
         "displayMode" to multiWeb.displayMode,
         "refreshInterval" to multiWeb.refreshInterval,
         "showSiteIcons" to multiWeb.showSiteIcons,

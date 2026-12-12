@@ -37,6 +37,7 @@ fun resolvePython3Command(scriptFile: File? = null): List<String> {
             }
             return candidate
         } catch (_: Exception) {
+            continue
         }
     }
     return if (isWindows) listOf("py", "-3") else listOf("python3")
@@ -48,10 +49,8 @@ tasks.register<Exec>("checkUiDesignSystem") {
     workingDir = rootDir
     commandLine(
         resolvePython3Command() + listOf(
-            ".github/scripts/audit_ui_design_system.py",
+            "scripts/ui/audit_ui_design_system.py",
             "--enforce-baseline",
-            "--allowlist",
-            ".github/scripts/ui_design_allowlist.txt",
             "--top",
             "12"
         )

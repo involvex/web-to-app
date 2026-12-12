@@ -28,8 +28,11 @@ import com.webtoapp.data.model.WebViewConfig
 import com.webtoapp.core.engine.GeckoViewEngine
 import com.webtoapp.core.engine.ProxyConfig
 import com.webtoapp.util.isAllowedUrlScheme
+import com.webtoapp.util.isNetworkAvailable
 import com.webtoapp.util.normalizeExternalIntentUrl
 import com.webtoapp.core.errorpage.ErrorPageManager
+import com.webtoapp.core.errorpage.HttpErrorPolicy
+import com.webtoapp.core.errorpage.TlsFailure
 import java.io.ByteArrayInputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +57,7 @@ class WebViewManager(
     private val downloadBridgeScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val blobCacheHookHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val cloudflareCompatScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
+    private val tappedPopupHandoffs = java.util.WeakHashMap<WebView, TappedPopupHandoff>()
     private val imageRepairScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val backStateGuardScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
     private val backgroundMediaScriptHandlers = java.util.WeakHashMap<WebView, ScriptHandler>()
@@ -225,13 +229,6 @@ class WebViewManager(
             return h == "127.0.0.1" || h == "localhost" || h == "[::1]" || h == "::1"
         }
 
-        @JvmStatic
-        fun hardenIntentSchemeIntent(intent: android.content.Intent) {
-            intent.addCategory(android.content.Intent.CATEGORY_BROWSABLE)
-            intent.component = null
-            intent.selector = null
-        }
-
         fun beginFreshBrowsingSession() {
             browsingDataClearGeneration++
         }
@@ -372,7 +369,6 @@ class WebViewManager(
             "co.jp", "co.kr", "co.in", "com.br", "com.mx"
         )
 
-        private val BLOCKED_SPECIAL_SCHEMES = setOf("javascript", "data", "file", "content", "about")
 
         private val PLUGIN_EXTERNAL_SCHEMES = setOf("http", "https")
 
@@ -713,24 +709,6 @@ class WebViewManager(
             } catch(e) {}
         })();
         """
-
-        private val PAYMENT_SCHEMES = setOf(
-            "alipay", "alipays",
-            "weixin", "wechat",
-            "mqq", "mqqapi", "mqqwpa",
-            "taobao",
-            "tmall",
-            "jd", "openapp.jdmobile",
-            "pinduoduo",
-            "meituan", "imeituan",
-            "eleme",
-            "dianping",
-            "sinaweibo", "weibo",
-            "bilibili",
-            "douyin",
-            "snssdk",
-            "bytedance"
-        )
 
         private const val CLIPBOARD_POLYFILL_JS = """
             (function() {
@@ -1655,10 +1633,19 @@ class WebViewManager(
                 setInitialScale(0)
             }
 
+            applyConfiguredTextZoom(config.textZoomPercent)
+
             val scriptWindowsAllowed = config.javaScriptCanOpenWindows &&
                 config.jsOpenWindowsPolicy != com.webtoapp.data.model.JsOpenWindowsPolicy.BLOCK &&
                 config.newWindowBehavior != NewWindowBehavior.BLOCK
             settings.setSupportMultipleWindows(scriptWindowsAllowed || config.openTappedLinksInBrowser)
+            if (scriptWindowsAllowed && config.javaScriptEnabled && config.openTappedLinksInBrowser && TappedPopupHandoff.supported()) {
+                if (this !in tappedPopupHandoffs) {
+                    tappedPopupHandoffs[this] = TappedPopupHandoff().also { it.install(this) }
+                }
+            } else {
+                tappedPopupHandoffs.remove(this)?.remove(this)
+            }
 
             webViewClient = createWebViewClient(config, callbacks, applyViewportMode = !zoomPlan.zoomActive)
 
@@ -2162,12 +2149,9 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
             ): Boolean {
                 val url = request?.url?.toString() ?: return false
                 val isUserGesture = request.hasGesture()
+                if (handleSpecialUrl(url, view, callbacks)) return true
                 if (request.isForMainFrame) {
                     AppLogger.d("WebViewManager", "Main-frame navigation request: $url")
-                }
-
-                if (handleSpecialUrl(url, isUserGesture, view, callbacks)) {
-                    return true
                 }
 
                 if (currentConfig?.decodeBase64DeepLinks == true) {
@@ -2179,7 +2163,7 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                     }
                     if (shouldTry) {
                         val decoded = tryDecodeBase64DeepLink(url)
-                        if (decoded != null && handleSpecialUrl(decoded, true, view, callbacks)) {
+                        if (decoded != null && handleSpecialUrl(decoded, view, callbacks)) {
                             return true
                         }
                     }
@@ -2197,8 +2181,10 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
 
                 if (config.openTappedLinksInBrowser && !githubReleaseDownload &&
                     BrowserLinkHandoff.isTappedNavigation(request, isUserGesture) &&
-                    BrowserLinkHandoff.canOpen(url, view?.url) && BrowserLinkHandoff.open(context, url)
-                ) return true
+                    BrowserLinkHandoff.canOpen(url, view?.url)
+                ) {
+                    if ((view as? WtaWebView)?.lastInputWasPrimed == true || BrowserLinkHandoff.open(context, url)) return true
+                }
 
                 if (!config.openTappedLinksInBrowser && !githubReleaseDownload &&
                     config.openExternalLinks && isExternalUrl(url, view?.url)
@@ -2242,6 +2228,7 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                     TlsMitmBridge.allowHost(runCatching { android.net.Uri.parse(url ?: "").host }.getOrNull())
                 }
                 view?.let {
+                    tappedPopupHandoffs[it]?.clear()
                     speechBridges[it]?.onPageStarted(it)
                     userscriptInjectionState.remove(it)
                     pagePhaseExecutionState.remove(it)
@@ -2687,13 +2674,19 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                     if (view != null &&
                         !isLocalRuntimeUrl(failedUrl) &&
                         !wasRecentlyInterceptedForDownload(failedUrl) &&
-                        offlineNavigationRetry.shouldSilentRetry(failedUrl, errorCode, rawDescription) &&
+                        offlineNavigationRetry.shouldSilentRetry(
+                            failedUrl,
+                            errorCode,
+                            rawDescription,
+                            context.isNetworkAvailable()
+                        ) &&
                         reloadBreaker.noteAutoReload(failedUrl)
                     ) {
                         AppLogger.i(
                             "WebViewManager",
                             "Main-frame network error (code=$errorCode, desc=$rawDescription), retrying once before the error page: $failedUrl"
                         )
+                        view.loadUrl("about:blank")
                         view.postDelayed({
                             val currentUrl = view.url
                             if (currentUrl == null || currentUrl == "about:blank" || currentUrl == failedUrl || currentMainFrameUrl == failedUrl) {
@@ -2707,6 +2700,12 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                         if (advanceFailover(view, config, reason = "NET_ERR_$errorCode", failedUrl = failedUrl)) {
                             return
                         }
+                    }
+
+                    val tlsFailure = TlsFailure.fromLoadError(errorCode, rawDescription)
+                    if (tlsFailure != null) {
+                        if (config.errorPageConfig.showSslErrorUi) callbacks.onSslError(tlsFailure.message())
+                        return
                     }
 
                     if (!config.errorPageConfig.showNetworkErrorUi) {
@@ -2747,16 +2746,17 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                 super.onReceivedHttpError(view, request, errorResponse)
                 if (request?.isForMainFrame == true) {
                     val statusCode = errorResponse?.statusCode ?: -1
-                    val reason = errorResponse?.reasonPhrase?.takeIf { it.isNotBlank() } ?: "HTTP Error"
+                    val reasonPhrase = errorResponse?.reasonPhrase
+                    val reason = reasonPhrase?.takeIf { it.isNotBlank() } ?: "HTTP Error"
                     val failedUrl = request.url?.toString()
-                    val description = if (statusCode > 0) "HTTP $statusCode $reason" else reason
+                    val description = HttpErrorPolicy.describe(statusCode, reasonPhrase)
                     AppLogger.w("WebViewManager", "Main-frame HTTP error: url=$failedUrl code=$statusCode reason=$reason")
-                    val isCloudflareResponse = statusCode in 400..599 &&
-                        CloudflareCompat.hasCloudflareSignal(
-                            url = failedUrl,
-                            reasonPhrase = reason,
-                            responseHeaders = errorResponse?.responseHeaders
-                        )
+                    val isCloudflareResponse = HttpErrorPolicy.keepsServerResponse(
+                        statusCode = statusCode,
+                        url = failedUrl,
+                        reasonPhrase = reason,
+                        responseHeaders = errorResponse?.responseHeaders
+                    )
 
                     if (view != null && failedUrl != null && failedUrl != "about:blank" && config.failoverEnabled) {
                         val triggers = config.failoverTriggers
@@ -2792,12 +2792,7 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                         return
                     }
 
-                    val errorUiEnabled = when {
-                        statusCode in 500..599 -> config.errorPageConfig.showHttp5xxErrorUi
-                        statusCode in 400..499 -> config.errorPageConfig.showHttp4xxErrorUi
-                        else -> true
-                    }
-                    if (!errorUiEnabled) {
+                    if (!HttpErrorPolicy.errorUiEnabled(config.errorPageConfig, statusCode)) {
                         AppLogger.d("WebViewManager", "HTTP error UI suppressed by config: code=$statusCode")
                         return
                     }
@@ -2903,7 +2898,9 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
 
                 handler?.cancel()
                 if (config.errorPageConfig.showSslErrorUi) {
-                    callbacks.onSslError(error?.toString() ?: "SSL Error")
+                    val failure = TlsFailure.fromCertificateError(error)
+                    AppLogger.d("WebViewManager", "TLS certificate error: $failure, primaryError=${error?.primaryError}")
+                    callbacks.onSslError(failure.message())
                 } else {
                     AppLogger.d("WebViewManager", "SSL error UI suppressed by config: $errorUrl")
                 }
@@ -3690,10 +3687,15 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                 resultMsg: android.os.Message?
             ): Boolean {
                 if (view == null) return false
+                if (config.openTappedLinksInBrowser && isUserGesture && (view as? WtaWebView)?.lastInputWasPrimed == true) return false
 
-                val href = view.hitTestResult.extra
+                val hit = view.hitTestResult
+                val href = hit.extra.takeIf {
+                    hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                        hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE
+                }
 
-                AppLogger.d("WebViewManager", "onCreateWindow: href=$href, behavior=${config.newWindowBehavior}")
+                AppLogger.d("WebViewManager", "onCreateWindow: behavior=${config.newWindowBehavior}")
 
                 if (config.openTappedLinksInBrowser && config.newWindowBehavior == NewWindowBehavior.BLOCK) {
                     return false
@@ -3712,11 +3714,13 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                             override fun shouldOverrideUrlLoading(tempView: WebView?, request: WebResourceRequest?): Boolean {
                                 val url = request?.url?.toString()
                                 if (url != null) {
-                                    val handedOff = openTappedLink &&
-                                        BrowserLinkHandoff.isTappedNavigation(request, hasGesture = true) &&
-                                        BrowserLinkHandoff.canOpen(url, originalWebView.url) &&
-                                        BrowserLinkHandoff.open(context, url)
-                                    if (!handedOff) originalWebView.loadUrl(normalizeHttpUrlForSecurity(url))
+                                    if (!handlePopupAppLink(request, originalWebView, callbacks)) {
+                                        val handedOff = openTappedLink &&
+                                            BrowserLinkHandoff.isTappedNavigation(request, hasGesture = true) &&
+                                            BrowserLinkHandoff.canOpen(url, originalWebView.url) &&
+                                            BrowserLinkHandoff.open(context, url)
+                                        if (!handedOff) originalWebView.loadUrl(normalizeHttpUrlForSecurity(url))
+                                    }
                                     tempView?.destroy()
                                 }
                                 return true
@@ -3739,7 +3743,10 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                 if (ScriptWindowPolicy.keepRealPopup(href, config.newWindowBehavior) &&
                     com.webtoapp.core.engine.ScriptPopupHost.canShow(context)
                 ) {
-                    return openRealScriptPopup(view, resultMsg)
+                    return openRealScriptPopup(
+                        view, resultMsg, config.textZoomPercent, callbacks,
+                        tappedPopup = tappedPopupHandoffs[view]?.takeIf { isUserGesture && !isDialog }
+                    )
                 }
 
                 if (href != null && isOAuthServiceRequest(href)) {
@@ -3758,13 +3765,15 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                                 override fun shouldOverrideUrlLoading(tempView: WebView?, request: WebResourceRequest?): Boolean {
                                     val url = request?.url?.toString()
                                     if (url != null) {
-                                        try {
-                                            val safeUrl = normalizeHttpUrlForSecurity(url)
-                                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(safeUrl))
-                                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            AppLogger.e("WebViewManager", "Cannot open external browser: $url", e)
+                                        if (!handlePopupAppLink(request, originalWebView, callbacks)) {
+                                            try {
+                                                val safeUrl = normalizeHttpUrlForSecurity(url)
+                                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(safeUrl))
+                                                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                context.startActivity(intent)
+                                            } catch (e: Exception) {
+                                                AppLogger.e("WebViewManager", "Cannot open external browser", e)
+                                            }
                                         }
                                         tempView?.destroy()
                                     }
@@ -3802,9 +3811,17 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun openRealScriptPopup(parent: WebView, resultMsg: android.os.Message?): Boolean {
+    private fun openRealScriptPopup(
+        parent: WebView,
+        resultMsg: android.os.Message?,
+        textZoomPercent: Int?,
+        callbacks: WebViewCallbacks,
+        opener: WebView = parent,
+        tappedPopup: TappedPopupHandoff? = null
+    ): Boolean {
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
         val popup = WebView(context)
+        popup.applyConfiguredTextZoom(textZoomPercent)
         popup.settings.javaScriptEnabled = parent.settings.javaScriptEnabled
         popup.settings.javaScriptCanOpenWindowsAutomatically = true
         popup.settings.setSupportMultipleWindows(true)
@@ -3816,7 +3833,32 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
-        popup.webViewClient = WebViewClient()
+        var pageCommitted = false
+        var initialNavigation = true
+        popup.webViewClient = object : WebViewClient() {
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                initialNavigation = false
+                if (!url.isNullOrBlank() && url != "about:blank") pageCommitted = true
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                if (request != null && request.isForMainFrame) {
+                    val first = initialNavigation
+                    initialNavigation = false
+                    val url = request.url.toString()
+                    if (first && tappedPopup?.consume(url) == true &&
+                        BrowserLinkHandoff.isTappedNavigation(request, hasGesture = true) &&
+                        BrowserLinkHandoff.canOpen(url, parent.url) && BrowserLinkHandoff.open(context, url)
+                    ) {
+                        popup.post { com.webtoapp.core.engine.ScriptPopupHost.dismiss(popup) }
+                        return true
+                    }
+                }
+                return handlePopupAppLink(request, opener, callbacks, popup) {
+                    if (!pageCommitted) com.webtoapp.core.engine.ScriptPopupHost.dismiss(popup)
+                }
+            }
+        }
         popup.webChromeClient = object : WebChromeClient() {
             override fun onCloseWindow(window: WebView?) {
                 com.webtoapp.core.engine.ScriptPopupHost.dismiss(popup)
@@ -3829,7 +3871,7 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                 nested: android.os.Message?
             ): Boolean {
                 val childParent = view ?: return false
-                return openRealScriptPopup(childParent, nested)
+                return openRealScriptPopup(childParent, nested, textZoomPercent, callbacks, opener)
             }
         }
         var destroyed = false
@@ -3888,168 +3930,44 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
                 String(android.util.Base64.decode(url, android.util.Base64.URL_SAFE), Charsets.UTF_8)
             }
 
-            val schemeEnd = decoded.indexOf("://")
-            if (schemeEnd <= 0) return null
-            val scheme = decoded.substring(0, schemeEnd).lowercase()
-
-            if (scheme in BLOCKED_SPECIAL_SCHEMES) return null
-            if (scheme == "http" || scheme == "https") return null
-            AppLogger.d("WebViewManager", "Decoded base64 deep link: $decoded (from: ${url.take(30)}...)")
-            decoded
+            decoded.takeIf { it.contains("://") && ExternalAppNavigation.isAppLink(it) }
         } catch (_: Exception) {
             null
         }
     }
 
+    private fun handlePopupAppLink(
+        request: WebResourceRequest?,
+        opener: WebView,
+        callbacks: WebViewCallbacks,
+        fallbackView: WebView = opener,
+        onPaymentLinkHandled: () -> Unit = {}
+    ): Boolean {
+        val url = request?.url?.toString() ?: return false
+        if (!ExternalAppNavigation.isAppLink(url)) return false
+        return !request.isForMainFrame || handleSpecialUrl(url, opener, callbacks, fallbackView, onPaymentLinkHandled)
+    }
+
     private fun handleSpecialUrl(
         url: String,
-        isUserGesture: Boolean,
-        webView: WebView? = null,
-        callbacks: WebViewCallbacks? = null
-    ): Boolean {
-        val uri = Uri.parse(url)
-        val scheme = uri.scheme?.lowercase() ?: return false
-
-        if (scheme == "http" || scheme == "https") {
-            return false
-        }
-
-        if (scheme == "file") {
-            val currentUrl = currentMainFrameUrl
-            if (currentUrl != null && isLocalAppUrl(currentUrl)) {
-                AppLogger.d("WebViewManager", "Allowing file:// navigation from local app content: $url")
-                return false
-            }
-        }
-
-        if (scheme in BLOCKED_SPECIAL_SCHEMES) {
-            AppLogger.w("WebViewManager", "Blocked dangerous scheme navigation: $scheme")
-            return true
-        }
-
-        val paymentSchemesEnabled = currentConfig?.enablePaymentSchemes ?: true
-        if (!paymentSchemesEnabled && scheme in PAYMENT_SCHEMES) {
-            AppLogger.w("WebViewManager", "Payment scheme blocked by config: $scheme")
-            return true
-        }
-
-        AppLogger.d("WebViewManager", "Handling special URL: $url (scheme=$scheme)")
-
-        return try {
-            val intent = when (scheme) {
-                "intent" -> {
-
-                    try {
-                        val parsedIntent = android.content.Intent.parseUri(url, android.content.Intent.URI_INTENT_SCHEME)
-                        val targetScheme = parsedIntent.data?.scheme?.lowercase()
-                        if (targetScheme in BLOCKED_SPECIAL_SCHEMES) {
-                            AppLogger.w("WebViewManager", "Blocked dangerous target scheme in intent:// URL: $targetScheme")
-                            null
-                        } else if (!paymentSchemesEnabled && targetScheme in PAYMENT_SCHEMES) {
-                            AppLogger.w("WebViewManager", "Payment target scheme blocked by config in intent:// URL: $targetScheme")
-                            null
-                        } else {
-                            parsedIntent.apply {
-                                dataString?.let { original ->
-                                    val safeUrl = normalizeHttpUrlForSecurity(original)
-                                    if (safeUrl != original) {
-                                        data = Uri.parse(safeUrl)
-                                    }
-                                }
-                                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                hardenIntentSchemeIntent(this)
-                            }
-                        }
-                    } catch (e: java.net.URISyntaxException) {
-                        AppLogger.e("WebViewManager", "Invalid intent URI: $url", e)
-                        null
-                    }
-                }
-                else -> {
-
-                    android.content.Intent(android.content.Intent.ACTION_VIEW, uri).apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }
-            }
-
-            if (intent != null) {
-
-                val fallbackUrl = if (scheme == "intent") {
-                    sanitizeFallbackUrl(intent.getStringExtra("browser_fallback_url"))
-                } else null
-
-                try {
-
-                    val resolveInfo = context.packageManager.resolveActivity(
-                        intent,
-                        android.content.pm.PackageManager.MATCH_DEFAULT_ONLY
-                    )
-
-                    if (resolveInfo != null) {
-                        AppLogger.d("WebViewManager", "Resolved activity: ${resolveInfo.activityInfo?.packageName}")
-                        context.startActivity(intent)
-                        notifyExternalAppLaunch(scheme, url, webView, callbacks)
-                        return true
-                    }
-
-                    AppLogger.d("WebViewManager", "resolveActivity returned null, trying direct launch")
-                    context.startActivity(intent)
-                    notifyExternalAppLaunch(scheme, url, webView, callbacks)
-                    return true
-
-                } catch (e: android.content.ActivityNotFoundException) {
-                    AppLogger.w("WebViewManager", "No activity found for intent", e)
-
-                    if (!fallbackUrl.isNullOrEmpty()) {
-                        AppLogger.d("WebViewManager", "Using fallback URL: $fallbackUrl")
-                        webView?.loadUrl(fallbackUrl) ?: managedWebViews.keys.firstOrNull()?.loadUrl(fallbackUrl)
-                        return true
-                    }
-
-                    return true
-                } catch (e: SecurityException) {
-                    AppLogger.e("WebViewManager", "Security exception launching intent", e)
-
-                    if (!fallbackUrl.isNullOrEmpty()) {
-                        AppLogger.d("WebViewManager", "Using fallback URL after security error: $fallbackUrl")
-                        webView?.loadUrl(fallbackUrl) ?: managedWebViews.keys.firstOrNull()?.loadUrl(fallbackUrl)
-                        return true
-                    }
-                    return true
-                }
-            }
-            true
-        } catch (e: Exception) {
-
-            AppLogger.w("WebViewManager", "Error handling special URL: $scheme", e)
-            true
-        }
-    }
-
-    private fun notifyExternalAppLaunch(
-        scheme: String,
-        url: String,
-        webView: WebView?,
-        callbacks: WebViewCallbacks?
-    ) {
-        if (callbacks == null) return
-        if (scheme != "intent" && scheme !in PAYMENT_SCHEMES) return
-        callbacks.onExternalAppLaunch(url, webView?.url ?: currentMainFrameUrl)
-    }
-
-    private fun sanitizeFallbackUrl(rawUrl: String?): String? {
-        val trimmed = rawUrl?.trim().orEmpty()
-        if (trimmed.isEmpty()) return null
-        if (!trimmed.startsWith("http://", ignoreCase = true) &&
-            !trimmed.startsWith("https://", ignoreCase = true)) {
-            AppLogger.w("WebViewManager", "Ignoring non-http(s) fallback URL in intent:// payload")
-            return null
-        }
-        return normalizeHttpUrlForSecurity(trimmed)
-    }
+        sourceView: WebView?,
+        callbacks: WebViewCallbacks,
+        fallbackView: WebView? = sourceView,
+        onPaymentLinkHandled: () -> Unit = {}
+    ): Boolean = ExternalAppNavigation.dispatch(
+        context = context,
+        url = url,
+        paymentSchemesEnabled = currentConfig?.enablePaymentSchemes ?: true,
+        allowLocalFileNavigation = url.startsWith("file:", ignoreCase = true) && isLocalAppUrl(currentMainFrameUrl),
+        onLaunch = { callbacks.onExternalAppLaunch(url, sourceView?.url ?: currentMainFrameUrl) },
+        onFallback = { fallback ->
+            (fallbackView ?: managedWebViews.keys.firstOrNull())?.loadUrl(normalizeHttpUrlForSecurity(fallback))
+        },
+        onPaymentLinkHandled = onPaymentLinkHandled
+    )
 
     fun destroyWebView(webView: WebView) {
+        tappedPopupHandoffs.remove(webView)?.remove(webView)
         WebViewStreamRoutes.destroy(webView)
         try {
             webView.removeCallbacks(cookieFlushRunnable)
@@ -4811,8 +4729,10 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
         mode: com.webtoapp.data.model.PrimeUserActivationMode = com.webtoapp.data.model.PrimeUserActivationMode.SYNTHETIC_TAP
     ) {
         if (primeUserActivationDone[webView] == true) return
+        val wtaView = webView as? WtaWebView
         try {
             webView.requestFocus()
+            wtaView?.dispatchingActivationPrimer = true
             val needsTap = mode == com.webtoapp.data.model.PrimeUserActivationMode.SYNTHETIC_TAP ||
                 mode == com.webtoapp.data.model.PrimeUserActivationMode.BOTH
             val needsDpad = mode == com.webtoapp.data.model.PrimeUserActivationMode.DPAD_OK ||
@@ -4860,6 +4780,8 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
 
             AppLogger.w("WebViewManager", "primeUserActivation failed (will not retry)", e)
             primeUserActivationDone[webView] = true
+        } finally {
+            wtaView?.dispatchingActivationPrimer = false
         }
     }
 
@@ -5780,10 +5702,10 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
 
                 builder.appendLine("""
                     (function() {
-                        if (typeof __INTLIFY_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__INTLIFY_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){/* expected */} }
-                        if (typeof __VUE_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){/* expected */} }
-                        if (typeof __VUE_OPTIONS_API__ === 'undefined') { try { Object.defineProperty(window, '__VUE_OPTIONS_API__', { value: true, writable: true, configurable: true }); } catch(e){/* expected */} }
-                        if (typeof __VUE_PROD_HYDRATION_MISMATCH_DETAILS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__', { value: false, writable: true, configurable: true }); } catch(e){/* expected */} }
+                        if (typeof __INTLIFY_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__INTLIFY_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){} }
+                        if (typeof __VUE_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){} }
+                        if (typeof __VUE_OPTIONS_API__ === 'undefined') { try { Object.defineProperty(window, '__VUE_OPTIONS_API__', { value: true, writable: true, configurable: true }); } catch(e){} }
+                        if (typeof __VUE_PROD_HYDRATION_MISMATCH_DETAILS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__', { value: false, writable: true, configurable: true }); } catch(e){} }
                     })();
                     try {
                         ${module.code}
@@ -5795,10 +5717,10 @@ if (adBlocker?.isEnabled() == true && config.javaScriptEnabled) {
 
                 builder.appendLine("""
                     (function() {
-                        if (typeof __INTLIFY_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__INTLIFY_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){/* expected */} }
-                        if (typeof __VUE_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){/* expected */} }
-                        if (typeof __VUE_OPTIONS_API__ === 'undefined') { try { Object.defineProperty(window, '__VUE_OPTIONS_API__', { value: true, writable: true, configurable: true }); } catch(e){/* expected */} }
-                        if (typeof __VUE_PROD_HYDRATION_MISMATCH_DETAILS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__', { value: false, writable: true, configurable: true }); } catch(e){/* expected */} }
+                        if (typeof __INTLIFY_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__INTLIFY_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){} }
+                        if (typeof __VUE_PROD_DEVTOOLS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_DEVTOOLS__', { value: false, writable: true, configurable: true }); } catch(e){} }
+                        if (typeof __VUE_OPTIONS_API__ === 'undefined') { try { Object.defineProperty(window, '__VUE_OPTIONS_API__', { value: true, writable: true, configurable: true }); } catch(e){} }
+                        if (typeof __VUE_PROD_HYDRATION_MISMATCH_DETAILS__ === 'undefined') { try { Object.defineProperty(window, '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__', { value: false, writable: true, configurable: true }); } catch(e){} }
                         try {
                             ${module.code}
                         } catch(__extError__) {

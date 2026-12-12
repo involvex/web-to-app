@@ -452,10 +452,13 @@ class ApkBuilder(private val context: Context) {
             logger.logKeyValue("customVersionCode", webApp.apkExportConfig?.customVersionCode)
             logger.logKeyValue("customVersionName", webApp.apkExportConfig?.customVersionName)
 
+            val godotNative = webApp.apkExportConfig?.engineType == com.webtoapp.core.shell.GodotAndroidRuntime.engineType
             val architecture = webApp.apkExportConfig?.architecture
                 ?: com.webtoapp.data.model.ApkArchitecture.UNIVERSAL
+            val abiFilters = if (godotNative) listOf(com.webtoapp.core.shell.GodotAndroidRuntime.abi)
+                else architecture.abiFilters
             logger.logKeyValue("architecture", architecture.name)
-            logger.logKeyValue("abiFilters", architecture.abiFilters.joinToString(", "))
+            logger.logKeyValue("abiFilters", abiFilters.joinToString(", "))
 
             logger.section("WebView Config")
             logger.logKeyValue("hideToolbar", webApp.webViewConfig.hideToolbar)
@@ -511,6 +514,12 @@ class ApkBuilder(private val context: Context) {
             logger.logKeyValue("finalPackageName", packageName)
 
             val config = webApp.toApkConfigWithModules(packageName, context)
+            if (godotNative) {
+                require(webApp.appType == com.webtoapp.data.model.AppType.FRONTEND) { Strings.godotNativeProjectRequired }
+                require(!encryptionConfig.enabled && !config.activationEnabled && webApp.apkExportConfig?.saepEnabled != true) {
+                    Strings.godotNativeProtectionUnavailable
+                }
+            }
             logger.logKeyValue("versionCode", config.versionCode)
             logger.logKeyValue("versionName", config.versionName)
             logger.logKeyValue("embeddedPlugins.size", config.embeddedPlugins.size)
@@ -747,6 +756,10 @@ class ApkBuilder(private val context: Context) {
             val pythonAppProjectDir = prepared.pythonAppProjectDir
             val goAppProjectDir = prepared.goAppProjectDir
             val frontendProjectDir = prepared.frontendProjectDir
+            if (godotNative) {
+                val pack = GodotAndroidExport.findPack(frontendProjectDir)
+                require(pack != null && GodotAndroidExport.packMatchesRuntime(pack)) { Strings.godotNativeProjectRequired }
+            }
             val htmlProjectDir = prepared.htmlProjectDir
             val staticPackDir = prepared.staticPackDir
             val encryptionKey = prepared.encryptionKey
@@ -793,7 +806,7 @@ class ApkBuilder(private val context: Context) {
                     context,
                     appTypeEnum,
                     cronetNeededForExport(config),
-                    neededAbis = architecture.abiFilters
+                    neededAbis = abiFilters
                 )
                 logger.logKeyValue("exportRuntimeEnsure", ensured)
                 if (!ensured) {
@@ -817,7 +830,7 @@ class ApkBuilder(private val context: Context) {
                 com.webtoapp.core.python.PythonDependencyManager.getBuilderMuslLinkerPath(context)
             } else null
 
-            val preflight = BuildInputPreflight.check(
+            val preflight = if (godotNative) BuildInputPreflightResult(emptyList()) else BuildInputPreflight.check(
                 BuildInputPreflightRequest(
                     appType = config.appType,
                     htmlEntryFile = config.htmlEntryFile,
@@ -878,7 +891,7 @@ class ApkBuilder(private val context: Context) {
                 config = config,
                 templateApk = templateApk,
                 encryptionEnabled = encryptionConfig.enabled,
-                abiFilters = architecture.abiFilters,
+                abiFilters = abiFilters,
                 projectDirs = listOf(
                     wordPressProjectDir,
                     nodejsProjectDir,
@@ -909,8 +922,8 @@ class ApkBuilder(private val context: Context) {
                     webApp.appType,
                     config.engineType,
                     cronetNeededForExport(config),
-                    architecture.abiFilters
-                ),
+                    abiFilters
+                ) + if (godotNative) "|godot=${GodotAndroidExport.runtimeSha256}" else "",
                 hostVersionCode = hostVersionCode,
                 forceFullRebuild = forceFullRebuild,
                 manifestFingerprint = buildRequiredPermissions(config).sorted().joinToString(",") +
@@ -974,7 +987,7 @@ class ApkBuilder(private val context: Context) {
                             multiWebSiteMediaPaths = mwSiteMedia.mediaPaths,
                             encryptionConfig = encryptionConfig,
                             encryptionKey = encryptionKey,
-                            abiFilters = architecture.abiFilters,
+                            abiFilters = abiFilters,
                             wordPressProjectDir = wordPressProjectDir,
                             nodejsProjectDir = nodejsProjectDir,
                             frontendProjectDir = frontendProjectDir,
@@ -1020,7 +1033,7 @@ class ApkBuilder(private val context: Context) {
                             multiWebSiteMediaPaths = mwSiteMedia.mediaPaths,
                             encryptionConfig = encryptionConfig,
                             encryptionKey = encryptionKey,
-                            abiFilters = architecture.abiFilters,
+                            abiFilters = abiFilters,
                             wordPressProjectDir = wordPressProjectDir,
                             nodejsProjectDir = nodejsProjectDir,
                             frontendProjectDir = frontendProjectDir,
@@ -1069,7 +1082,7 @@ class ApkBuilder(private val context: Context) {
                         multiWebSiteMediaPaths = mwSiteMedia.mediaPaths,
                         encryptionConfig = encryptionConfig,
                         encryptionKey = encryptionKey,
-                        abiFilters = architecture.abiFilters,
+                        abiFilters = abiFilters,
                         wordPressProjectDir = wordPressProjectDir,
                         nodejsProjectDir = nodejsProjectDir,
                         frontendProjectDir = frontendProjectDir,
@@ -1441,6 +1454,9 @@ class ApkBuilder(private val context: Context) {
                 "abiFilter=${abiFilters.ifEmpty { "all" }}, source=${sourceApk.name}"
         )
         val customIcon = iconPath?.let(template::loadBitmap)
+        check(!preserveIconShape || iconPath.isNullOrBlank() || customIcon != null) {
+            Strings.originalAppIconUnavailable
+        }
         val useOriginalIcon = preserveIconShape && customIcon != null
         val iconBitmap = customIcon ?: generateDefaultIcon(config.appName, config.themeType, logger)
         var hasConfigFile = false
@@ -1863,8 +1879,18 @@ class ApkBuilder(private val context: Context) {
                 }
                 val multiWebSiteSourceDirs = resolveMultiWebSiteSourceDirs(config)
 
-                val embedder = if (config.appType == "GALLERY" && config.gallery.useDeviceFolder) null
+                val godotNative = config.engineType == com.webtoapp.core.shell.GodotAndroidRuntime.engineType
+                val embedder = if (godotNative || config.appType == "GALLERY" && config.gallery.useDeviceFolder) null
                 else AppContentEmbedderFactory.create(config.appType)
+                if (godotNative) {
+                    val pack = requireNotNull(GodotAndroidExport.findPack(frontendProjectDir))
+                    ZipUtils.writeEntryStoredStreaming(zipOut, GodotAndroidExport.packEntry, pack)
+                    if (mode == ModifyApkMode.FULL) {
+                        onProgress(98, Strings.godotNativePreparing)
+                        GodotAndroidExport.embedRuntime(context, zipOut)
+                        GodotAndroidExport.embedNotice(context, zipOut)
+                    }
+                }
                 if (embedder != null) {
                     if (config.appType == "GO_APP" && projectDir != null) {
                         onProgress(90, "Verifying Go binary...")
@@ -3196,6 +3222,7 @@ builtins.__import__ = _w2a_import
     ): Int {
         var count = 0
         htmlFiles.forEach { htmlFile ->
+            if (htmlFile.name == com.webtoapp.core.shell.GodotAndroidRuntime.packName) return@forEach
             val sourceFile = File(htmlFile.path)
             if (!sourceFile.exists() || !sourceFile.canRead()) {
                 logger.warn("Frontend fallback file not accessible: ${htmlFile.path}")
@@ -3208,12 +3235,7 @@ builtins.__import__ = _w2a_import
                 count++
                 return@forEach
             }
-            val bytes = sourceFile.readBytes()
-            if (isTextFile(htmlFile.name)) {
-                writeEntryDeflated(zipOut, assetPath, bytes)
-            } else {
-                writeEntryStoredSimple(zipOut, assetPath, bytes)
-            }
+            writePackagedWebFile(zipOut, assetPath, sourceFile, isTextFile(htmlFile.name))
             count++
         }
         return count
@@ -3514,7 +3536,11 @@ builtins.__import__ = _w2a_import
                         )
                         AppLogger.d("ApkBuilder", "Other file encrypted and embedded: ${assetPath}.enc ($written bytes)")
                     } else {
-                        ZipUtils.writeEntryDeflatedStreaming(zipOut, assetPath, sourceFile)
+                        if (sourceFile.length() > 2L * 1024 * 1024 && !isTextFile(otherFile.name)) {
+                            ZipUtils.writeEntryStoredStreaming(zipOut, assetPath, sourceFile)
+                        } else {
+                            ZipUtils.writeEntryDeflatedStreaming(zipOut, assetPath, sourceFile)
+                        }
                         AppLogger.d("ApkBuilder", "Other file embedded: $assetPath (${sourceFile.length()} bytes)")
                     }
                     successCount++
@@ -3619,8 +3645,7 @@ builtins.__import__ = _w2a_import
                     return@forEach
                 }
 
-                val fileBytes = sourceFile.readBytes()
-                if (fileBytes.isEmpty()) {
+                if (sourceFile.length() == 0L) {
                     AppLogger.w("ApkBuilder", "File is empty: ${htmlFile.path}")
                     return@forEach
                 }
@@ -3639,6 +3664,13 @@ builtins.__import__ = _w2a_import
                              htmlFile.name.endsWith(".map", ignoreCase = true) ||
                              htmlFile.name.endsWith(".txt", ignoreCase = true)
 
+                val shouldEncrypt = encryptionConfig.enabled && encryptor != null
+                if (!isHtml && !shouldEncrypt) {
+                    writePackagedWebFile(zipOut, assetPath, sourceFile, isText)
+                    successCount++
+                    return@forEach
+                }
+
                 val finalBytes = if (isHtml) {
                     val encoding = detectFileEncoding(sourceFile)
                     var content = com.webtoapp.util.HtmlProjectProcessor.readFileWithEncoding(sourceFile, encoding)
@@ -3655,26 +3687,16 @@ builtins.__import__ = _w2a_import
                     }
                     content.toByteArray(Charsets.UTF_8)
                 } else {
-                    fileBytes
-                }
-
-                val shouldEncrypt = when {
-                    isHtml && encryptionConfig.enabled && encryptor != null -> true
-                    !isHtml && encryptionConfig.enabled && encryptor != null -> true
-                    else -> false
+                    sourceFile.readBytes()
                 }
 
                 if (shouldEncrypt && encryptor != null) {
                     val encryptedData = encryptor.encrypt(finalBytes, assetName)
                     writeEntryDeflated(zipOut, "${assetPath}.enc", encryptedData)
                     AppLogger.d("ApkBuilder", "File encrypted: ${assetPath}.enc (${encryptedData.size} bytes)")
-                } else if (isText) {
+                } else {
                     writeEntryDeflated(zipOut, assetPath, finalBytes)
                     AppLogger.d("ApkBuilder", "Text file preserved: $assetPath (${finalBytes.size} bytes)")
-                } else {
-
-                    writeEntryStored(zipOut, assetPath, finalBytes)
-                    AppLogger.d("ApkBuilder", "Binary file preserved: $assetPath (${finalBytes.size} bytes)")
                 }
 
                 successCount++
@@ -3985,11 +4007,12 @@ builtins.__import__ = _w2a_import
         buildRequiredPermissions(config)
 
     private fun buildRequiredPermissions(config: ApkConfig): List<String> {
-        return ExportPermissionCatalog.manifestPermissions(
+        val needsNetwork = config.requiresNetworkPermissions()
+        val permissions = ExportPermissionCatalog.manifestPermissions(
             packageName = config.packageName,
             permissions = config.runtimePermissions,
             defaults = PermissionFeatureDefaults(
-                network = config.requiresNetworkPermissions(),
+                network = needsNetwork,
                 mediaPlayback = config.enableMediaSession || config.backgroundMediaPlayback,
                 specialUse = config.backgroundRunEnabled ||
                     config.notificationEnabled ||
@@ -3999,6 +4022,11 @@ builtins.__import__ = _w2a_import
             ),
             downloadWithoutNotification = config.downloadEnabled
         )
+        return if (!needsNetwork && config.engineType == "GECKOVIEW") {
+            permissions + android.Manifest.permission.ACCESS_NETWORK_STATE
+        } else {
+            permissions
+        }
     }
 
     private fun buildRequiredComponents(config: ApkConfig): Set<String> {
@@ -4216,9 +4244,11 @@ private fun WebApp.buildEffectiveRuntimePermissions(): ApkRuntimePermissions {
 }
 
 private fun WebApp.buildMetaBlock(packageName: String, effectiveTargetUrl: String, htmlUsesFileScheme: Boolean, darkMode: String): MetaBlock {
+    val godotNative = apkExportConfig?.engineType == com.webtoapp.core.shell.GodotAndroidRuntime.engineType
     val sdk = GeneratedSdkLevels.resolve(
         requiresProcessExec = appType.requiresProcessExec,
-        minSdkOverride = apkExportConfig?.minSdk,
+        minSdkOverride = if (godotNative) maxOf(apkExportConfig?.minSdk ?: 0, com.webtoapp.core.shell.GodotAndroidRuntime.minSdk)
+            else apkExportConfig?.minSdk,
         targetSdkOverride = apkExportConfig?.targetSdk
     )
     return MetaBlock(
@@ -4235,7 +4265,8 @@ private fun WebApp.buildMetaBlock(packageName: String, effectiveTargetUrl: Strin
         darkMode = darkMode,
         language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name,
         androidTvMode = appType.usesWebView && apkExportConfig?.androidTvMode == true,
-        engineType = com.webtoapp.core.engine.EngineType.fromString(
+        engineType = if (godotNative) com.webtoapp.core.shell.GodotAndroidRuntime.engineType
+        else com.webtoapp.core.engine.EngineType.fromString(
             apkExportConfig?.engineType ?: if (webViewConfig.dnsConfig.echEffective) "GECKOVIEW" else "SYSTEM_WEBVIEW"
         ).availableForDistribution().name,
         htmlUsesFileScheme = htmlUsesFileScheme,
@@ -4409,6 +4440,7 @@ private fun com.webtoapp.data.model.WebViewConfig.toWebViewBlock(context: androi
         staticAssetPackMaxTotalSizeMb = staticAssetPackMaxTotalSizeMb,
         keyboardAdjustMode = keyboardAdjustMode.name,
         downloadEnabled = downloadEnabled,
+        openDownloadedApks = openDownloadedApks,
         downloadLocationMode = downloadLocationMode.name,
         customDownloadDirUri = customDownloadDirUri,
         antiCapture = antiCapture
@@ -4438,6 +4470,7 @@ private fun WebApp.buildWebViewBehaviorBlock(): WebViewBehaviorBlock {
     return WebViewBehaviorBlock(
     initialScale = webViewConfig.initialScale,
     pageZoomPercent = webViewConfig.pageZoomPercent,
+    textZoomPercent = webViewConfig.textZoomPercent,
     viewportMode = webViewConfig.viewportMode.name,
     customViewportWidth = webViewConfig.customViewportWidth,
     newWindowBehavior = webViewConfig.newWindowBehavior.name,
@@ -4989,6 +5022,7 @@ private fun WebApp.buildMultiWebBlock(context: android.content.Context?, package
             enabled = site.enabled,
             sourceAppId = site.sourceAppId,
             sourceProjectId = site.sourceProjectId,
+            artwork = site.artwork,
             faviconUrl = site.faviconUrl,
             themeColor = site.themeColor,
             sortIndex = site.sortIndex,
@@ -5019,6 +5053,7 @@ private fun WebApp.buildMultiWebBlock(context: android.content.Context?, package
         projectId = multiWebConfig?.projectId ?: "",
         startTab = multiWebConfig?.startTab ?: "LAST",
         startSiteId = multiWebConfig?.startSiteId ?: "",
+        appearance = multiWebConfig?.appearance,
         independentSessions = multiWebConfig?.independentSessions ?: false
     )
 }

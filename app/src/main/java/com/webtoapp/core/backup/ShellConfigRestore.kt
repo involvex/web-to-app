@@ -235,6 +235,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
                         type = site.type,
                         localFilePath = site.localFilePath,
                         iconEmoji = site.iconEmoji,
+                        artwork = site.artwork,
                         faviconUrl = site.faviconUrl,
                         themeColor = site.themeColor,
                         category = site.category,
@@ -259,6 +260,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
                 projectId = multiWeb.projectId,
                 startTab = multiWeb.startTab,
                 startSiteId = multiWeb.startSiteId,
+                appearance = multiWeb.appearance,
                 independentSessions = multiWeb.independentSessions
             )
         } else null,
@@ -334,6 +336,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             autoRefreshShowCountdown = wv.autoRefreshShowCountdown,
             fullscreenEnabled = wv.fullscreenEnabled,
             downloadEnabled = wv.downloadEnabled,
+            openDownloadedApks = wv.openDownloadedApks,
             downloadLocationMode = enumOrDefault(wv.downloadLocationMode, DownloadLocationMode.SYSTEM_DOWNLOAD),
             customDownloadDirUri = wv.customDownloadDirUri,
             openExternalLinks = wv.openExternalLinks,
@@ -389,6 +392,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             popupBlockerEnabled = wv.popupBlockerEnabled,
             initialScale = wv.initialScale,
             pageZoomPercent = wv.pageZoomPercent,
+            textZoomPercent = wv.textZoomPercent,
             viewportMode = enumOrDefault(wv.viewportMode, ViewportMode.DEFAULT),
             customViewportWidth = wv.customViewportWidth,
             newWindowBehavior = enumOrDefault(wv.newWindowBehavior, NewWindowBehavior.SAME_WINDOW),
