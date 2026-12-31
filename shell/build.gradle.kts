@@ -571,12 +571,12 @@ dependencies {
         exclude(group = "com.google.crypto.tink", module = "tink")
     }
     implementation("com.google.crypto.tink:tink-android:1.24.0")
-    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("org.jsoup:jsoup:1.23.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 
-    implementation("org.bouncycastle:bcpkix-jdk15to18:1.78.1")
-    implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.84")
+    implementation("org.bouncycastle:bcprov-jdk15to18:1.85")
 
     implementation("androidx.webkit:webkit:1.15.0")
     implementation("androidx.browser:browser:1.9.0")
