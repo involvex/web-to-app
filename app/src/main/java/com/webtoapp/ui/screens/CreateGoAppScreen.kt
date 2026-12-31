@@ -1,14 +1,15 @@
 package com.webtoapp.ui.screens
 
-import com.webtoapp.ui.components.PremiumButton
+import com.webtoapp.ui.screens.create.ProjectImportFeedback
+import com.webtoapp.ui.screens.create.CreateAction
+import com.webtoapp.ui.screens.create.ProjectSourceActions
+import com.webtoapp.ui.animation.projectCardBounds
+import com.webtoapp.data.model.WebApp
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -16,13 +17,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.theme.LocalShowDescriptions
@@ -33,21 +31,21 @@ import com.webtoapp.data.model.GoAppConfig
 import com.webtoapp.ui.components.TypedSampleProjectsCard
 import com.webtoapp.ui.components.*
 import com.webtoapp.ui.design.WtaChip
-import com.webtoapp.ui.design.WtaLoadingIndicator
+import com.webtoapp.ui.design.WtaSettingCard
 import com.webtoapp.ui.design.WtaSpacing
+import com.webtoapp.ui.design.WtaTextField
 import com.webtoapp.ui.screens.create.WtaCreateFlowScaffold
 import com.webtoapp.ui.screens.create.WtaCreateFlowSection
 import com.webtoapp.ui.screens.create.runtime.GoProjectSourceLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CreateGoAppScreen(
-    existingAppId: Long = 0L,
+    existingApp: WebApp? = null,
     onBack: () -> Unit,
     onCreated: (
         name: String,
@@ -58,28 +56,29 @@ fun CreateGoAppScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isEdit = existingAppId > 0L
+    val isEdit = existingApp != null
 
-    var appName by remember { mutableStateOf("") }
-    var appIcon by remember { mutableStateOf<Uri?>(null) }
+    var appName by remember { mutableStateOf(existingApp?.name.orEmpty()) }
+    var appIcon by remember { mutableStateOf(existingApp?.iconPath?.let(Uri::parse)) }
 
     var binaryName by remember { mutableStateOf("") }
     var staticDir by remember { mutableStateOf("") }
     var serverPort by remember { mutableStateOf(0) }
     var portConflictMode by remember { mutableStateOf(com.webtoapp.data.model.PortConflictMode.AUTO_KILL) }
     var envVars by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var newEnvKey by remember { mutableStateOf("") }
-    var newEnvValue by remember { mutableStateOf("") }
 
     var selectedProjectDir by remember { mutableStateOf<String?>(null) }
     var buildProjectDir by remember { mutableStateOf<String?>(null) }
-    var detectedFramework by remember { mutableStateOf<String?>(null) }
+    var detectedFramework by remember { mutableStateOf(existingApp?.goAppConfig?.framework) }
     var projectId by remember { mutableStateOf<String?>(null) }
+    val iconDiscovery = rememberProjectIconDiscovery(
+        buildProjectDir, appIcon, isEdit, staticDir
+    ) { appIcon = it }
+
 
     var goModulePath by remember { mutableStateOf<String?>(null) }
     var goVersion by remember { mutableStateOf<String?>(null) }
     var goDeps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var showAllDeps by remember { mutableStateOf(false) }
 
     var binarySize by remember { mutableStateOf<Long?>(null) }
     var binaryDetected by remember { mutableStateOf(false) }
@@ -87,7 +86,7 @@ fun CreateGoAppScreen(
     var goToolchainReady by remember {
         mutableStateOf(com.webtoapp.core.golang.GoDependencyManager.isGoToolchainReady(context))
     }
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -107,29 +106,20 @@ fun CreateGoAppScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var errorThrowable by remember { mutableStateOf<Throwable?>(null) }
 
-    LaunchedEffect(existingAppId) {
-        if (existingAppId > 0L) {
-            val existingApp = org.koin.java.KoinJavaComponent.get<com.webtoapp.data.repository.WebAppRepository>(com.webtoapp.data.repository.WebAppRepository::class.java)
-                .getWebAppById(existingAppId).first()
-            existingApp?.let { app ->
-                appName = app.name
-                app.iconPath?.let { appIcon = android.net.Uri.parse(it) }
-                app.goAppConfig?.let { config ->
-                    binaryName = config.binaryName
-                    staticDir = config.staticDir
-                    serverPort = config.serverPort
-                    portConflictMode = config.portConflictMode
-                    envVars = config.envVars.toMutableMap()
-                    detectedFramework = config.framework
-                    projectId = config.projectId
+    LaunchedEffect(existingApp) {
+        existingApp?.goAppConfig?.let { config ->
+            binaryName = config.binaryName
+            staticDir = config.staticDir
+            serverPort = config.serverPort
+            portConflictMode = config.portConflictMode
+            envVars = config.envVars.toMutableMap()
+            projectId = config.projectId
 
-                    val localProjectDir = GoRuntime(context).getProjectDir(config.projectId).absolutePath
-                    selectedProjectDir = localProjectDir
-                    buildProjectDir = localProjectDir
-                    targetArch = config.targetArch
-                    binaryDetected = config.binaryName.isNotBlank()
-                }
-            }
+            val localProjectDir = GoRuntime(context).getProjectDir(config.projectId).absolutePath
+            selectedProjectDir = localProjectDir
+            buildProjectDir = localProjectDir
+            targetArch = config.targetArch
+            binaryDetected = config.binaryName.isNotBlank()
         }
     }
 
@@ -244,15 +234,17 @@ fun CreateGoAppScreen(
         }
     }
 
-    val canCreate = projectId != null
+    val canCreate = projectId != null && !isCreating
 
-    val accentColor = MaterialTheme.colorScheme.onSurface
+    val accentColor = MaterialTheme.colorScheme.primary
 
     WtaCreateFlowScaffold(
         title = Strings.createGoApp,
         onBack = onBack,
         actions = {
-            TextButton(
+            CreateAction(
+                label = if (isEdit) Strings.btnSave else Strings.btnCreate,
+                small = true,
                 onClick = {
                     projectId?.let { pid ->
                         onCreated(
@@ -273,35 +265,88 @@ fun CreateGoAppScreen(
                         )
                     }
                 },
-                enabled = canCreate && !isCreating
-            ) {
-                Text(if (isEdit) Strings.btnSave else Strings.btnCreate)
-            }
+                enabled = canCreate
+            )
         }
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            WtaCreateFlowSection(title = Strings.importProject) {
-
-            GoHeroSection(
-                detectedFramework = detectedFramework,
-                accentColor = accentColor,
-                goVersion = goVersion
-            )
-
-            if (selectedProjectDir == null) {
+            WtaSettingCard(contentPadding = PaddingValues(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GoHeroSection(
+                        modifier = Modifier.projectCardBounds(existingApp),
+                        detectedFramework = detectedFramework,
+                        accentColor = accentColor,
+                        goVersion = goVersion
+                    )
+                    if (selectedProjectDir != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.small,
+                            color = accentColor.copy(alpha = 0.08f)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.CheckCircle, null, tint = accentColor, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(Strings.goProjectReady, style = MaterialTheme.typography.bodyMedium, color = accentColor)
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    selectedProjectDir!!.substringAfterLast("/"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (detectedFramework != null && detectedFramework != "raw") {
+                                    Text(
+                                        "${Strings.frameworkDetected}: $detectedFramework",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (binaryName.isNotEmpty()) {
+                                    Text(
+                                        "${Strings.goSelectBinary}: $binaryName",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    ProjectSourceActions(
+                        label = Strings.goSelectProject,
+                        busy = isCreating,
+                        onFolder = { folderPickerLauncher.launch(null) },
+                        hint = Strings.goSupportedFrameworks
+                    )
+                }
+            }
+            ProjectImportFeedback(isCreating, creationPhase, errorMessage, errorThrowable, "Go app create") {
+                errorMessage = null
+                errorThrowable = null
+            }
+            if (selectedProjectDir == null && !isCreating) {
                 TypedSampleProjectsCard(
                     title = Strings.sampleProjects,
                     subtitle = Strings.sampleGoSubtitle.ifDescriptionsShown(),
                     samples = remember { GoSampleManager.getSampleProjects() },
                     onSelectSample = { sample ->
+                        isCreating = true
+                        creationPhase = Strings.importing
+                        errorMessage = null
+                        errorThrowable = null
                         scope.launch {
                             val result = GoSampleManager.extractSampleProject(context, sample.id)
+                            result.onFailure {
+                                errorMessage = it.message ?: Strings.projectImportFailed
+                                errorThrowable = it
+                                isCreating = false
+                            }
                             result.onSuccess { path ->
                                 selectedProjectDir = path
                                 buildProjectDir = null
-                                isCreating = true
                                 creationPhase = Strings.frameworkDetected
                                 try {
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -322,7 +367,7 @@ fun CreateGoAppScreen(
                                         creationPhase = Strings.goProjectReady
                                     }
                                 } catch (e: Exception) {
-                                    errorMessage = e.message
+                                    errorMessage = e.message ?: Strings.projectImportFailed
                                     errorThrowable = e
                                 } finally {
                                     isCreating = false
@@ -332,193 +377,83 @@ fun CreateGoAppScreen(
                     }
                 )
             }
-
             if (!isEdit) {
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    RuntimeSectionHeader(
-                        icon = Icons.Outlined.Settings,
-                        title = Strings.njsBasicConfig
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PremiumTextField(
-                        value = appName,
-                        onValueChange = { appName = it },
-                        label = { Text(Strings.labelAppName) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
+                RuntimeIconPickerCard(
+                    iconDiscovery = iconDiscovery,
+                    appName = appName,
+                    onNameChange = { appName = it },
+                    iconBackgroundColor = existingApp?.apkExportConfig?.iconBackgroundColor,
+                    appIcon = appIcon,
+                    onIconSelected = { appIcon = it }
+                )
             }
 
-            RuntimeIconPickerCard(
-                appIcon = appIcon,
-                onIconSelected = { appIcon = it }
-            )
-            }
+            if (projectId != null) {
+                WtaCreateFlowSection(title = Strings.appConfig) {
 
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    RuntimeSectionHeader(
-                        icon = Icons.Outlined.Folder,
-                        title = Strings.goSelectProject
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = Strings.goSupportedFrameworks,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (selectedProjectDir != null) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.small,
-                            color = accentColor.copy(alpha = 0.08f)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.CheckCircle, null, tint = accentColor, modifier = Modifier.size(20.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(Strings.goProjectReady, style = MaterialTheme.typography.bodyMedium, color = accentColor)
-                                }
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    selectedProjectDir!!.substringAfterLast("/"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                    if (detectedFramework != null && detectedFramework != "raw") {
-                        Text(
-                            "${Strings.frameworkDetected}: $detectedFramework",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (goModulePath != null) {
+                        GoModuleInfoCard(
+                            modulePath = goModulePath!!,
+                            goVersion = goVersion,
+                            depCount = goDeps.size,
+                            accentColor = accentColor
                         )
                     }
-                    if (binaryName.isNotEmpty()) {
-                        Text(
-                            "${Strings.goSelectBinary}: $binaryName",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
 
-                    PremiumButton(
-                        onClick = { folderPickerLauncher.launch(null) },
-                        enabled = !isCreating,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(Strings.goSelectProject)
-                    }
-                }
-            }
-            }
-
-            WtaCreateFlowSection(title = Strings.appConfig) {
-            if (projectId != null) {
-
-                if (goModulePath != null) {
-                    GoModuleInfoCard(
-                        modulePath = goModulePath!!,
-                        goVersion = goVersion,
-                        depCount = goDeps.size,
-                        accentColor = accentColor
-                    )
-                }
-
-                GoBinaryDetectionCard(
-                    binaryDetected = binaryDetected,
-                    binaryName = binaryName,
-                    binarySize = binarySize,
-                    onBinaryNameChange = { binaryName = it },
-                    accentColor = accentColor,
-
-                    toolchainReady = goToolchainReady,
-                )
-
-                val effectiveBuildProjectDir = buildProjectDir ?: projectId?.let { GoRuntime(context).getProjectDir(it).absolutePath }
-                if (effectiveBuildProjectDir != null) {
-                    GoBuildInAppCard(
-                        projectDir = effectiveBuildProjectDir,
+                    GoBinaryDetectionCard(
+                        binaryDetected = binaryDetected,
                         binaryName = binaryName,
-                        appName = appName,
+                        binarySize = binarySize,
+                        onBinaryNameChange = { binaryName = it },
                         accentColor = accentColor,
+
                         toolchainReady = goToolchainReady,
-                        onBuildComplete = { newBinaryName, newBinarySize ->
-                            binaryName = newBinaryName
-                            binarySize = newBinarySize
-                            binaryDetected = true
-                        }
                     )
-                }
 
-                GoTargetArchCard(
-                    targetArch = targetArch,
-                    onArchChange = { targetArch = it },
-                    accentColor = accentColor
-                )
+                    val effectiveBuildProjectDir = buildProjectDir ?: projectId?.let { GoRuntime(context).getProjectDir(it).absolutePath }
+                    if (effectiveBuildProjectDir != null) {
+                        GoBuildInAppCard(
+                            projectDir = effectiveBuildProjectDir,
+                            binaryName = binaryName,
+                            appName = appName,
+                            accentColor = accentColor,
+                            toolchainReady = goToolchainReady,
+                            onBuildComplete = { newBinaryName, newBinarySize ->
+                                binaryName = newBinaryName
+                                binarySize = newBinarySize
+                                binaryDetected = true
+                            }
+                        )
+                    }
 
-                GoStaticFilesCard(
-                    staticDir = staticDir,
-                    onStaticDirChange = { staticDir = it }
-                )
-
-                GoHealthCheckCard(
-                    endpoint = healthCheckEndpoint,
-                    onEndpointChange = { healthCheckEndpoint = it }
-                )
-
-                if (goDeps.isNotEmpty()) {
-                    GoDepsCard(
-                        deps = goDeps,
-                        showAll = showAllDeps,
-                        onToggleShowAll = { showAllDeps = !showAllDeps },
+                    GoTargetArchCard(
+                        targetArch = targetArch,
+                        onArchChange = { targetArch = it },
                         accentColor = accentColor
                     )
-                }
 
-                GoFrameworkTipCard(framework = detectedFramework)
+                    GoStaticFilesCard(
+                        staticDir = staticDir,
+                        onStaticDirChange = { staticDir = it }
+                    )
 
-                RuntimeEnvVarsCard(
-                    envVars = envVars,
-                    newEnvKey = newEnvKey,
-                    newEnvValue = newEnvValue,
-                    onNewKeyChange = { newEnvKey = it },
-                    onNewValueChange = { newEnvValue = it },
-                    onAdd = {
-                        if (newEnvKey.isNotBlank()) {
-                            envVars = envVars.toMutableMap().apply { put(newEnvKey.trim(), newEnvValue.trim()) }
-                            newEnvKey = ""; newEnvValue = ""
-                        }
-                    },
-                    onRemove = { key -> envVars = envVars.toMutableMap().apply { remove(key) } }
-                )
+                    GoHealthCheckCard(
+                        endpoint = healthCheckEndpoint,
+                        onEndpointChange = { healthCheckEndpoint = it }
+                    )
 
-                com.webtoapp.ui.components.RuntimePortConfigSection(
-                    port = serverPort,
-                    portConflictMode = portConflictMode,
-                    onPortChange = { serverPort = it },
-                    onPortConflictModeChange = { portConflictMode = it }
-                )
-            }
-            }
-
-            if (isCreating || errorMessage != null) {
-                WtaCreateFlowSection(title = Strings.preview) {
-                    if (isCreating) {
-                        RuntimeLoadingCard(creationPhase)
+                    if (goDeps.isNotEmpty()) {
+                        ProjectDependencies(Strings.goDirectDeps, DependencyGroup(Strings.goDirectDeps, goDeps))
                     }
 
-                    errorMessage?.let { error ->
-                        RuntimeErrorCard(error = error, onDismiss = { errorMessage = null; errorThrowable = null }, scope = "Go app create", throwable = errorThrowable)
-                    }
+                    RuntimeEnvVarsCard(envVars) { envVars = it }
+
+                    com.webtoapp.ui.components.RuntimePortConfigSection(
+                        port = serverPort,
+                        portConflictMode = portConflictMode,
+                        onPortChange = { serverPort = it },
+                        onPortConflictModeChange = { portConflictMode = it }
+                    )
                 }
             }
 
@@ -529,6 +464,7 @@ fun CreateGoAppScreen(
 
 @Composable
 private fun GoHeroSection(
+    modifier: Modifier,
     detectedFramework: String?,
     accentColor: Color,
     goVersion: String?
@@ -542,6 +478,7 @@ private fun GoHeroSection(
     }
 
     RuntimeHeroSection(
+        modifier = modifier,
         icon = Icons.Outlined.Code,
         title = title,
         subtitle = Strings.goHeroDesc.ifDescriptionsShown(),
@@ -557,7 +494,7 @@ private fun GoModuleInfoCard(
     depCount: Int,
     accentColor: Color
 ) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Info,
@@ -615,7 +552,7 @@ private fun GoBinaryDetectionCard(
 
     val showManualPrompt = !binaryDetected && !toolchainReady
 
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Memory,
@@ -690,7 +627,7 @@ private fun GoBinaryDetectionCard(
 
             if (showManualPrompt) {
                 Spacer(modifier = Modifier.height(8.dp))
-                PremiumTextField(
+                WtaTextField(
                     value = binaryName,
                     onValueChange = onBinaryNameChange,
                     label = { Text(Strings.goSelectBinary) },
@@ -715,7 +652,7 @@ private fun GoTargetArchCard(
         "x86_64" to "x86_64"
     )
 
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.DeveloperBoard,
@@ -745,7 +682,7 @@ private fun GoStaticFilesCard(
     staticDir: String,
     onStaticDirChange: (String) -> Unit
 ) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Folder,
@@ -760,7 +697,7 @@ private fun GoStaticFilesCard(
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
-            PremiumTextField(
+            WtaTextField(
                 value = staticDir,
                 onValueChange = onStaticDirChange,
                 label = { Text(Strings.goStaticFiles) },
@@ -777,14 +714,14 @@ private fun GoHealthCheckCard(
     endpoint: String,
     onEndpointChange: (String) -> Unit
 ) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.MonitorHeart,
                 title = Strings.goHealthCheck
             )
             Spacer(modifier = Modifier.height(12.dp))
-            PremiumTextField(
+            WtaTextField(
                 value = endpoint,
                 onValueChange = onEndpointChange,
                 label = { Text(Strings.goHealthCheckEndpoint) },
@@ -792,106 +729,6 @@ private fun GoHealthCheckCard(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-        }
-    }
-}
-
-@Composable
-private fun GoDepsCard(
-    deps: List<Pair<String, String>>,
-    showAll: Boolean,
-    onToggleShowAll: () -> Unit,
-    accentColor: Color
-) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            RuntimeSectionHeader(
-                icon = Icons.Outlined.Extension,
-                title = Strings.goDirectDeps,
-                brandColor = accentColor
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = accentColor.copy(alpha = 0.1f)
-                ) {
-                    Text(
-                        text = "${deps.size}",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val visibleDeps = if (showAll) deps else deps.take(6)
-            visibleDeps.forEach { (name, version) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        name.substringAfterLast("/"),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.weight(weight = 1f, fill = true),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        version,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            if (deps.size > 6) {
-                TextButton(onClick = onToggleShowAll, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showAll) Strings.close else "${Strings.more} (${deps.size - 6})")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoFrameworkTipCard(framework: String?) {
-    data class Tip(val tip: String, val color: Color)
-
-    val tipText = Strings.goFrameworkTip(framework)
-    val tipColor = when (framework?.lowercase()) {
-        "gin", "fiber", "echo", "chi", "net_http" -> MaterialTheme.colorScheme.onSurface
-        else -> null
-    }
-    val tipData = if (tipText != null && tipColor != null) Tip(tipText, tipColor) else null
-
-    if (tipData != null) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = tipData.color.copy(alpha = 0.08f)
-        ) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.Lightbulb, null, tint = tipData.color, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        Strings.phpFrameworkTip,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tipData.color
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        tipData.tip,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
         }
     }
 }
@@ -917,10 +754,12 @@ private fun GoBuildInAppCard(
     val scope = rememberCoroutineScope()
 
     var building by remember { mutableStateOf(false) }
-    val buildLog = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val buildLog = remember(projectDir) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var logBase by remember(projectDir) { mutableStateOf(0L) }
+    var logOpen by remember(projectDir) { mutableStateOf(true) }
     var lastResult by remember { mutableStateOf<Pair<Boolean, String?>?>(null) }
 
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Build,
@@ -960,11 +799,15 @@ private fun GoBuildInAppCard(
                     }
                 }
             } else {
-                PremiumButton(
+                CreateAction(
+                    label = if (building) Strings.goBuildInProgress else Strings.goBuildButtonLabel,
+                    icon = Icons.Outlined.Build,
+                    busy = building,
                     onClick = {
-                        if (building) return@PremiumButton
+                        if (building) return@CreateAction
                         building = true
                         buildLog.clear()
+                        logBase = 0L
                         lastResult = null
                         scope.launch {
                             val projDir = File(projectDir)
@@ -979,7 +822,10 @@ private fun GoBuildInAppCard(
                                     onOutput = { line ->
 
                                         scope.launch(Dispatchers.Main.immediate) {
-                                            if (buildLog.size > 200) buildLog.removeAt(0)
+                                            if (buildLog.size >= 500) {
+                                                buildLog.removeAt(0)
+                                                logBase++
+                                            }
                                             buildLog.add(line)
                                         }
                                     }
@@ -1003,17 +849,7 @@ private fun GoBuildInAppCard(
                     },
                     enabled = !building,
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (building) {
-                        WtaLoadingIndicator(size = 16.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(Strings.goBuildInProgress)
-                    } else {
-                        Icon(Icons.Outlined.Build, null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(Strings.goBuildButtonLabel)
-                    }
-                }
+                )
 
                 lastResult?.let { (ok, errMsg) ->
                     Spacer(modifier = Modifier.height(8.dp))
@@ -1046,36 +882,7 @@ private fun GoBuildInAppCard(
 
                 if (buildLog.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                    ) {
-
-                        val scrollState = rememberScrollState()
-                        Column(
-                            modifier = Modifier
-                                .padding(12.dp)
-                                .heightIn(max = 280.dp)
-                                .verticalScroll(scrollState)
-                        ) {
-                            buildLog.takeLast(120).forEach { line ->
-                                Text(
-                                    text = line,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontFamily = FontFamily.Monospace
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        LaunchedEffect(buildLog.size) {
-                            if (buildLog.isNotEmpty()) {
-                                scrollState.animateScrollTo(scrollState.maxValue)
-                            }
-                        }
-                    }
+                    ProjectLogPanel(buildLog.toList(), logBase, logOpen) { logOpen = !logOpen }
                 }
             }
         }

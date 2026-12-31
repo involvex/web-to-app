@@ -1,5 +1,12 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.core.shell.buildExtractionToken
+import com.webtoapp.core.shell.extractAssetsRecursive
+import com.webtoapp.core.shell.extractIndexedProject
+import com.webtoapp.core.shell.packagedAssetDigest
+import com.webtoapp.core.shell.refreshRuntimeAssetsPreservingData
+import com.webtoapp.core.shell.shouldReextractAssets
+import com.webtoapp.core.shell.writeExtractionMarker
 import android.content.Context
 import android.os.Trace
 import com.webtoapp.WebToAppApplication
@@ -20,7 +27,7 @@ internal data class PreparedHtmlShellSite(
 
 private val htmlExtractionLock = Any()
 
-internal fun prepareHtmlShellSite(context: Context, config: ShellConfig): PreparedHtmlShellSite {
+internal fun prepareHtmlShellSite(context: Context, config: ShellConfig, installed: InstalledWebAssets): PreparedHtmlShellSite {
     Trace.beginSection("WebToApp.PrepareHtmlSite")
     try {
         val siteDir = File(context.filesDir, config.siteDirName.ifBlank { "html_shell_site" })
@@ -30,7 +37,7 @@ internal fun prepareHtmlShellSite(context: Context, config: ShellConfig): Prepar
         val usesFileScheme = config.htmlUsesFileScheme
         val isolation = config.webViewConfig.enableCrossOriginIsolation
         val packaged = if (!usesFileScheme || WebToAppApplication.shellMode.hasEncryptedConfig()) {
-            PackagedWebSite.open(context, root, entry)
+            PackagedWebSite.open(context, root, entry, installed)
         } else null
 
         if (packaged != null && (packaged.encrypted || !usesFileScheme)) {
@@ -48,17 +55,23 @@ internal fun prepareHtmlShellSite(context: Context, config: ShellConfig): Prepar
 
         return synchronized(htmlExtractionLock) {
             val marker = File(siteDir, ".html_extracted")
-            val token = buildExtractionToken(
-                context = context,
-                scope = config.siteId.ifBlank { "html" },
-                configVersionCode = config.versionCode,
-                extra = "${config.appType}|$entry|coi=$isolation"
-            )
-            if (shouldReextractAssets(marker, token) && !context.assets.list(root).isNullOrEmpty()) {
-                AppLogger.i("HtmlShell", "Extracting HTML assets to ${siteDir.absolutePath}")
-                siteDir.deleteRecursively()
-                extractAssetsRecursive(context, root, siteDir)
-                writeExtractionMarker(marker, token)
+            if (!context.assets.list(root).isNullOrEmpty()) {
+                val token = buildExtractionToken(
+                    context = context,
+                    scope = config.siteId.ifBlank { "html" },
+                    configVersionCode = config.versionCode,
+                    extra = "${config.appType}|$entry|coi=$isolation|${packagedAssetDigest(context, root)}|${installed.revision}"
+                )
+                if (shouldReextractAssets(marker, token)) {
+                    AppLogger.i("HtmlShell", "Extracting HTML assets to ${siteDir.absolutePath}")
+                    refreshRuntimeAssetsPreservingData(context, root, siteDir, emptySet()) { ctx, path, next ->
+                        val current = installed.extractionIndex(path)
+                        if (current == null || !extractIndexedProject(ctx, path, next, current)) {
+                            extractAssetsRecursive(ctx, path, next, useIndex = false)
+                        }
+                        writeExtractionMarker(File(next, marker.name), token)
+                    }
+                }
             }
             PreparedHtmlShellSite(
                 siteDir,

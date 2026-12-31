@@ -12,11 +12,13 @@ import com.webtoapp.core.appmodifier.AppModifyConfig
 import com.webtoapp.core.appmodifier.AppModifyResult
 import com.webtoapp.core.appmodifier.InstalledAppInfo
 import com.webtoapp.core.stats.AppHealthMonitor
+import com.webtoapp.core.stats.AppHealthRecord
 import com.webtoapp.core.stats.AppStatsRepository
 import com.webtoapp.core.stats.BatchImportService
-import com.webtoapp.data.model.WebApp
+import com.webtoapp.core.stats.HealthKey
 import kotlinx.coroutines.flow.first
 import org.koin.java.KoinJavaComponent
+import java.util.concurrent.ConcurrentHashMap
 
 class GetUsageStatsTool : Tool {
     override val name = "GetUsageStats"
@@ -46,34 +48,38 @@ class GetUsageStatsTool : Tool {
 class CheckAppHealthTool : Tool {
     override val name = "CheckAppHealth"
     override val description = """
-        Check URL health (online/offline/slow) for one or all web apps via HTTP HEAD.
-        Pass appId for a single app; omit to check all web apps with URLs.
+        Check HTTP or HTTPS health for web apps using each project's CA settings. Confirm HEAD responses of 404, 405 or 501 and ambiguous LuCI sign-in pages with one GET to the original URL.
+        Basic authentication challenges (401) and LuCI sign-in pages (401 or 403) count as reachable. The check does not sign in or verify protected content.
+        Include each enabled HTTP(S) website in multi-site apps. Pass appId for one project or omit it to check all projects.
+        To recheck a single site, supply its appId and the siteId from a previous result.
     """.trimIndent()
     override val parametersSchema: JsonElement = jsonSchema {
         integer("appId", "Check a single app only.")
+        string("siteId", "Limit the check to one site in the specified multi-site app.")
     }
     override fun isReadOnly() = false
     override fun activityDescription(args: JsonObject): String? =
         args.get("appId")?.asLong?.let { "Checking URL health of app $it" }
             ?: "Checking URL health of all apps"
     override suspend fun execute(args: JsonObject, ctx: ToolContext): ToolResult {
-        // The explicit type argument is required: with two null literals the KoinJavaComponent
-        // overloads make inference ambiguous and the compile fails.
-        val repo = KoinJavaComponent.get<AppStatsRepository>(AppStatsRepository::class.java, null, null)
-        val monitor = AppHealthMonitor.getInstance(ctx.androidContext, repo)
+        val monitor = KoinJavaComponent.get<AppHealthMonitor>(AppHealthMonitor::class.java, null, null)
         val appId = args.get("appId")?.asLong
-        if (appId != null) {
-            val app = ctx.appRepository.getWebApp(appId) ?: return ToolResult.error("CheckAppHealth: app $appId not found.")
-            val url = app.url.takeIf { it.startsWith("http") } ?: return ToolResult.error("CheckAppHealth: app has no http URL.")
-            val record = monitor.checkUrl(appId, url)
-            return ToolResult.ok("App $appId: status=${record.status}, code=${record.httpStatusCode}, responseTime=${record.responseTimeMs}ms")
+        val siteId = args.get("siteId")?.asString?.takeIf { it.isNotBlank() }
+        if (siteId != null && appId == null) return ToolResult.error("CheckAppHealth: siteId requires appId.")
+        val targets = monitor.targets.first().filterKeys {
+            (appId == null || it.appId == appId) && (siteId == null || it.siteId == siteId)
         }
-        val apps = ctx.appRepository.allWebApps.first()
-        monitor.checkApps(apps)
-        val records = repo.getAllLatestHealthRecords().first()
-        if (records.isEmpty()) return ToolResult.ok("No health records. No web apps with http URLs found.")
-        val lines = records.joinToString("\n") { r ->
-            "- appId=${r.appId} status=${r.status} code=${r.httpStatusCode} time=${r.responseTimeMs}ms"
+        if (targets.isEmpty()) {
+            if (appId == null) return ToolResult.ok("No HTTP(S) websites found.")
+            return ToolResult.error("CheckAppHealth: no matching HTTP(S) websites in app $appId.")
+        }
+        val records = ConcurrentHashMap<HealthKey, AppHealthRecord>()
+        monitor.checkUrls(targets) { key, record -> if (record != null) records[key] = record }
+        val lines = targets.entries.joinToString("\n") { (key, target) ->
+            val site = if (key.siteId.isEmpty()) "" else " siteId=${key.siteId} name=${target.name}"
+            val result = records[key]?.let { "status=${it.status} code=${it.httpStatusCode} time=${it.responseTimeMs}ms" }
+                ?: "project changed during check"
+            "- appId=${key.appId}$site $result"
         }
         return ToolResult.ok("${records.size} health record(s):\n$lines")
     }

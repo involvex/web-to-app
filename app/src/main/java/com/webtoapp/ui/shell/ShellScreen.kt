@@ -17,36 +17,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.toArgb
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.webtoapp.core.webview.PageEdgeColors
+import com.webtoapp.core.announcement.toAnnouncement
 import com.webtoapp.WebToAppApplication
 import com.webtoapp.core.logging.AppLogger
+import com.webtoapp.core.shell.APP_AD_BLOCK_ASSET
 import com.webtoapp.core.shell.ShellConfig
+import com.webtoapp.core.shell.installBundledRules
 import com.webtoapp.core.webview.LongPressHandler
 import com.webtoapp.core.webview.WebViewCallbacks
-import com.webtoapp.data.model.Announcement
 import com.webtoapp.data.model.hasAnyToolbarItem
 import com.webtoapp.data.model.isBrowserToolbarVisible
 import com.webtoapp.ui.components.RemainingDaysNoticeDialog
 import com.webtoapp.ui.components.StatusBarOverlay
+import com.webtoapp.ui.components.rememberStatusBarImage
+import com.webtoapp.ui.shared.PageEdgeChrome
 import com.webtoapp.ui.shared.StatusBarAppearance
+import com.webtoapp.ui.shared.VisibleTabs
 import com.webtoapp.ui.shared.WindowHelper
 import com.webtoapp.ui.shared.resolveStatusBarAppearance
+import com.webtoapp.ui.shared.stableTopForeground
 import com.webtoapp.util.TvUtils
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val CONSOLE_LOG_CAP = 500
-
-internal fun buildShellAnnouncement(config: ShellConfig): Announcement = Announcement(
-    title = config.announcementTitle,
-    content = config.announcementContent,
-    linkUrl = config.announcementLink.ifEmpty { null },
-    showOnce = config.announcementShowOnce,
-    version = config.announcementVersion,
-    triggerOnLaunch = config.announcementTriggerOnLaunch,
-    triggerOnNoNetwork = config.announcementTriggerOnNoNetwork,
-    triggerIntervalMinutes = config.announcementTriggerIntervalMinutes
-)
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,8 +51,6 @@ fun ShellScreen(
     deepLinkUrl: String? = null,
     onWebViewCreated: (WebView) -> Unit,
     onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit = {},
-    onStatusBarAutoColorChanged: (String?) -> Unit = {},
-    onPageBottomColorChanged: (String?) -> Unit = {},
     onPageScroll: ((Int) -> Unit)? = null,
     onStatusBarAppearanceChanged: (StatusBarAppearance) -> Unit,
     onFileChooser: (ValueCallback<Array<Uri>>?, WebChromeClient.FileChooserParams?) -> Boolean,
@@ -70,11 +63,9 @@ fun ShellScreen(
     val activity = context as android.app.Activity
     val activation by remember { lazy { WebToAppApplication.activation } }
     val announcement by remember { lazy { WebToAppApplication.announcement } }
-    val siteAdBlockActive = config.multiWebConfig?.sitesUseOwnConfig == true &&
-        config.multiWebConfig?.sites?.any { it.enabled && it.siteShellConfig?.adBlockEnabled == true } == true
-    val effectiveAdBlockEnabled = config.adBlockEnabled || siteAdBlockActive
-    val adBlocker = remember(effectiveAdBlockEnabled) {
-        if (effectiveAdBlockEnabled) WebToAppApplication.adBlock.also { it.holdRuleInstall() } else null
+    val activeAnnouncement = remember(config) { if (config.announcementEnabled) config.toAnnouncement() else null }
+    val adBlocker = remember(config.adBlockEnabled) {
+        if (config.adBlockEnabled) WebToAppApplication.adBlock.also { it.holdRuleInstall() } else null
     }
 
     val appType = config.appType.trim().uppercase()
@@ -87,12 +78,11 @@ fun ShellScreen(
     var pageTitle by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showActivationDialog by remember { mutableStateOf(false) }
-    var showAnnouncementDialog by remember { mutableStateOf(false) }
+    val showAnnouncementDialog = remember(activeAnnouncement) { mutableStateOf(false) }
     var remainingDaysNotice by remember {
         mutableStateOf<com.webtoapp.core.activation.RemainingDaysNotice?>(null)
     }
     var remainingDaysIncludeSplash by remember { mutableStateOf(false) }
-    var remainingDaysFromLaunch by remember { mutableStateOf(true) }
 
     var showConsole by remember { mutableStateOf(false) }
     var consoleMessages by remember { mutableStateOf<List<ConsoleLogEntry>>(emptyList()) }
@@ -102,6 +92,20 @@ fun ShellScreen(
     var isActivated by remember { mutableStateOf(!config.activationEnabled) }
 
     var isActivationChecked by remember { mutableStateOf(!config.activationEnabled) }
+
+    if (com.webtoapp.BuildConfig.SHELL_RUNTIME_ONLY && config.activationEnabled && config.appDocuments?.enabled == true) {
+        SideEffect {
+            com.webtoapp.core.shell.AppDocumentsProvider.activated = isActivationChecked && isActivated
+        }
+    }
+
+    if (activity is ShellActivity) {
+        ShellLoginShortcut(
+            activity,
+            config.webViewConfig.webViewLoginsEnabled || config.webViewConfig.geckoLoginsEnabled,
+            isActivationChecked && isActivated
+        )
+    }
 
     var dynamicUrl by remember { mutableStateOf<String?>(null) }
 
@@ -113,8 +117,7 @@ fun ShellScreen(
 
     val splashMediaExists = remember {
         if (config.splashEnabled) {
-            val extension = if (config.splashType == "VIDEO") "mp4" else "png"
-            val assetPath = "splash_media.$extension"
+            val assetPath = com.webtoapp.data.model.SplashType.assetPath(config.splashType)
             val encryptedPath = "$assetPath.enc"
 
             val hasEncrypted = try {
@@ -150,9 +153,8 @@ fun ShellScreen(
     var browserSurfaceRef by remember {
         mutableStateOf<com.webtoapp.core.engine.BrowserSurface?>(null)
     }
-    var statusBarAutoColor by remember { mutableStateOf<String?>(null) }
-    var topTabColor by remember { mutableStateOf<String?>(null) }
-    var pageBottomAutoColor by remember { mutableStateOf<String?>(null) }
+    var pageEdges by remember { mutableStateOf(PageEdgeColors(null, null)) }
+    var visibleTabs by remember { mutableStateOf(VisibleTabs()) }
     var statusBarColorTracker by remember { mutableStateOf<com.webtoapp.core.webview.StatusBarPageColorTracker?>(null) }
 
     var showLongPressMenu by remember { mutableStateOf(false) }
@@ -167,15 +169,13 @@ fun ShellScreen(
                 ?: com.webtoapp.core.activation.ActivationCode.fromLegacyString(raw)
         }
 
-    suspend fun openShellAnnouncement(fromLaunch: Boolean) {
-        if (!isActivated || !config.announcementEnabled) return
-        if (config.announcementTitle.isEmpty() && config.announcementContent.isEmpty()) return
-        val ann = buildShellAnnouncement(config)
-        showAnnouncementDialog = if (fromLaunch) {
-            announcement.shouldShowAnnouncementForTrigger(-1L, ann, isLaunch = true)
-        } else {
-            announcement.shouldShowAnnouncement(-1L, ann)
+    var browserReady by remember(config) { mutableStateOf(false) }
+
+    suspend fun openShellAnnouncement() {
+        if (isActivated && activeAnnouncement != null && announcement.shouldShowAnnouncement(-1L, activeAnnouncement)) {
+            showAnnouncementDialog.value = true
         }
+        browserReady = isActivated
     }
 
     fun openShellSplash() {
@@ -190,20 +190,9 @@ fun ShellScreen(
 
         if (adBlocker != null) {
             try {
-                adBlocker.installCompiledRules { addRule ->
-                    val siteRules = if (config.multiWebConfig?.sitesUseOwnConfig == true) {
-                        config.multiWebConfig.sites
-                            .filter { it.enabled && it.siteShellConfig?.adBlockEnabled == true }
-                            .flatMap { it.siteShellConfig?.adBlockRules.orEmpty() }
-                    } else emptyList()
-                    (config.adBlockRules + siteRules).distinct().forEach(addRule)
-                    val bundled = try {
-                        context.assets.open("wta_adblock_compiled.txt")
-                    } catch (_: java.io.FileNotFoundException) {
-                        null
-                    }
-                    bundled?.bufferedReader()?.useLines { rules -> rules.forEach(addRule) }
-                }
+                adBlocker.installBundledRules(context, config.adBlockRules, APP_AD_BLOCK_ASSET)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLogger.e("ShellScreen", "Failed to install ad-block rules", e)
             } finally {
@@ -249,13 +238,12 @@ fun ShellScreen(
                 if (notice != null) {
                     remainingDaysNotice = notice
                     remainingDaysIncludeSplash = true
-                    remainingDaysFromLaunch = true
                 }
             }
         }
 
         if (remainingDaysNotice == null) {
-            openShellAnnouncement(fromLaunch = true)
+            openShellAnnouncement()
         }
 
         val validOrientationModes = setOf("PORTRAIT", "LANDSCAPE", "REVERSE_PORTRAIT", "REVERSE_LANDSCAPE", "SENSOR_PORTRAIT", "SENSOR_LANDSCAPE", "AUTO")
@@ -313,66 +301,19 @@ fun ShellScreen(
 
     }
 
-    if (config.announcementEnabled && config.announcementTriggerOnNoNetwork) {
-        DisposableEffect(announcement) {
-            announcement.startNetworkMonitoring()
-            onDispose { announcement.stopNetworkMonitoring() }
-        }
-
-        val networkAvailable by announcement.isNetworkAvailable.collectAsStateWithLifecycle()
-        var lastNetworkState by remember { mutableStateOf(true) }
-        LaunchedEffect(networkAvailable, isActivated) {
-            if (lastNetworkState && !networkAvailable && isActivated) {
-                val shouldShow = announcement.shouldShowAnnouncementForTrigger(
-                    -1L,
-                    buildShellAnnouncement(config),
-                    isNoNetwork = true
-                )
-                if (shouldShow && !showAnnouncementDialog) {
-                    showAnnouncementDialog = true
-                }
-            }
-            lastNetworkState = networkAvailable
-        }
-    }
-
-    LaunchedEffect(isActivated) {
-        val intervalMinutes = config.announcementTriggerIntervalMinutes
-        if (!isActivated || !config.announcementEnabled || intervalMinutes <= 0) return@LaunchedEffect
-
-        if (config.announcementTriggerIntervalIncludeLaunch) {
-            announcement.resetIntervalTrigger(-1L)
-        }
-
-        val ann = buildShellAnnouncement(config)
-        while (true) {
-            val nextDelay = announcement.getMillisUntilNextIntervalAnnouncement(-1L, ann)
-            delay(nextDelay.coerceIn(1_000L, intervalMinutes * 60_000L))
-
-            if (announcement.shouldTriggerIntervalAnnouncement(-1L, ann)) {
-                val shouldShow = announcement.shouldShowAnnouncementForTrigger(-1L, ann, isInterval = true)
-                if (shouldShow && !showAnnouncementDialog) {
-                    showAnnouncementDialog = true
-                    announcement.markIntervalTrigger(-1L)
-                }
-            }
-        }
+    if (isActivationChecked && isActivated && activeAnnouncement != null) {
+        AnnouncementEffects(announcement, -1L, activeAnnouncement, showAnnouncementDialog)
     }
 
     fun usesPageEdgeColor(): Boolean {
-        val pageModes = setOf(
-            com.webtoapp.data.model.StatusBarColorMode.PAGE_TOP.name,
-            com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT.name
-        )
-        return (config.webViewConfig.statusBarBackgroundType == "COLOR" &&
-            config.webViewConfig.statusBarColorMode in pageModes) ||
-            (config.webViewConfig.statusBarBackgroundTypeDark == "COLOR" &&
-                config.webViewConfig.statusBarColorModeDark in pageModes)
+        val style = config.webViewConfig
+        return PageEdgeChrome.usesPageEdges(style.statusBarColorMode, style.statusBarBackgroundType) ||
+            PageEdgeChrome.usesPageEdges(style.statusBarColorModeDark, style.statusBarBackgroundTypeDark)
     }
 
     LaunchedEffect(showSplash, splashCountdown) {
 
-        if (config.splashType == "VIDEO") return@LaunchedEffect
+        if (config.splashType != "IMAGE") return@LaunchedEffect
 
         if (showSplash && splashCountdown > 0) {
             delay(1000L)
@@ -387,7 +328,7 @@ fun ShellScreen(
         }
     }
 
-    val bgmState = rememberBgmPlayerState(context, config, enabled = isActivated)
+    val bgmState = rememberBgmPlayerState(context, config, enabled = isActivationChecked && isActivated)
 
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val webViewCallbacks = remember {
@@ -432,14 +373,7 @@ fun ShellScreen(
             resetStatusBarAutoColor = {
                 if (!usesPageEdgeColor()) return@createShellWebViewCallbacks
                 statusBarColorTracker?.reset()
-                if (statusBarAutoColor != null) {
-                    statusBarAutoColor = null
-                    onStatusBarAutoColorChanged(null)
-                }
-                if (pageBottomAutoColor != null) {
-                    pageBottomAutoColor = null
-                    onPageBottomColorChanged(null)
-                }
+                pageEdges = PageEdgeColors(null, null)
             },
             scheduleStatusBarAutoColorSample = {
                 statusBarColorTracker?.scheduleSample(56L, settle = true)
@@ -449,7 +383,8 @@ fun ShellScreen(
         )
     }
 
-    val webViewConfig = remember(config) { buildWebViewConfig(config) }
+    val runtimeColors = com.webtoapp.ui.theme.LocalRuntimeColors.current
+    val webViewConfig = remember(config, runtimeColors) { buildWebViewConfig(config, runtimeColors ?: config.runtimeColors) }
 
     val webViewManager = remember(context, adBlocker) {
         lazy { com.webtoapp.core.webview.WebViewManager(context, adBlocker) }
@@ -564,13 +499,11 @@ fun ShellScreen(
         onDispose {
             statusBarColorTracker?.detach()
             statusBarColorTracker = null
-            onStatusBarAutoColorChanged(null)
-            onPageBottomColorChanged(null)
         }
     }
 
     val prerender = remember(config.appType, config.targetUrl, config.engineType, webViewConfig.openTappedLinksInBrowser) {
-        if (config.appType == "WEB" && config.engineType == "SYSTEM_WEBVIEW" && !webViewConfig.openTappedLinksInBrowser) {
+        if (config.appType == "WEB" && config.engineType == "SYSTEM_WEBVIEW" && !webViewConfig.openTappedLinksInBrowser && !webViewConfig.browserLaunch.external) {
             prerenderHttpsOrigin(config.targetUrl)?.let(::ShellPrerenderHost)
         } else null
     }
@@ -591,6 +524,13 @@ fun ShellScreen(
             statusConfig.showNavigationBarInFullscreen || statusConfig.fullscreenPadTop > 0 ||
             statusConfig.fullscreenPadBottom > 0 || statusConfig.fullscreenPadStart > 0 || statusConfig.fullscreenPadEnd > 0)
     )
+    val sampleRenderedBottom = rememberUpdatedState(
+        PageEdgeChrome.needsBottomSample(
+            if (isDarkTheme) statusConfig.statusBarColorModeDark else statusConfig.statusBarColorMode,
+            !hideToolbar || statusConfig.showNavigationBarInFullscreen,
+            statusConfig.fullscreenPadBottom
+        )
+    )
     val handleWebViewCreated: (WebView) -> Unit = remember(onWebViewCreated, config, prerender) {
         { webView ->
             prerender?.attach(webView)
@@ -599,18 +539,12 @@ fun ShellScreen(
                 webView = webView,
                 shouldSample = { true },
                 shouldSampleRenderedTop = { sampleRenderedTop.value },
+                shouldSampleRenderedBottom = { sampleRenderedBottom.value },
                 onScroll = { y -> pageScrollCallback.value?.invoke(y) },
                 onColors = { colors ->
                     com.webtoapp.ui.shared.WindowHelper.setImeGapColor(colors.page)
                     if (usesPageEdgeColor()) {
-                        if (statusBarAutoColor != colors.top) {
-                            statusBarAutoColor = colors.top
-                            onStatusBarAutoColorChanged(colors.top)
-                        }
-                        if (pageBottomAutoColor != colors.bottom) {
-                            pageBottomAutoColor = colors.bottom
-                            onPageBottomColorChanged(colors.bottom)
-                        }
+                        pageEdges = colors
                     }
                 }
             )
@@ -621,12 +555,46 @@ fun ShellScreen(
         }
     }
 
+    val classicSystemBars = WindowHelper.isClassicKeyboardResize(webViewConfig.keyboardAdjustMode)
+    val backgroundType = if (isDarkTheme) statusConfig.statusBarBackgroundTypeDark else statusConfig.statusBarBackgroundType
+    val imagePath = if (isDarkTheme) statusConfig.statusBarBackgroundImageDark else statusConfig.statusBarBackgroundImage
+    val statusImage = rememberStatusBarImage(
+        imagePath.takeIf { backgroundType == "IMAGE" && !classicSystemBars && (!hideToolbar || statusConfig.showStatusBarInFullscreen) },
+        statusConfig.statusBarHeightDp
+    )
+    val appearance = resolveStatusBarAppearance(
+        mode = if (isDarkTheme) statusConfig.statusBarColorModeDark else statusConfig.statusBarColorMode,
+        customColor = if (isDarkTheme) statusConfig.statusBarColorDark else statusConfig.statusBarColor,
+        backgroundType = backgroundType,
+        imageSamples = statusImage?.samples,
+        backgroundAlpha = if (isDarkTheme) statusConfig.statusBarBackgroundAlphaDark else statusConfig.statusBarBackgroundAlpha,
+        darkIcons = if (isDarkTheme) statusConfig.statusBarDarkIconsDark else statusConfig.statusBarDarkIcons,
+        pageTop = pageEdges.top,
+        pageForeground = pageEdges.stableTopForeground(),
+        topTabs = visibleTabs.top,
+        bottomTabs = visibleTabs.bottom,
+        pageBottom = pageEdges.bottom,
+        navigationBehindContent = hideToolbar,
+        themeColor = (if (showToolbar) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.background).toArgb(),
+        pageBehindBar = hideToolbar && !showToolbar,
+        browserToolbarVisible = showToolbar,
+        classicWindow = classicSystemBars
+    )
+
     Box(modifier = Modifier.fillMaxSize()) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalPageScrollTracker provides statusBarColorTracker
     ) {
 
-    ShellScaffoldLayout(
+    if (appType == "WEB" && webViewConfig.browserLaunch.external && isActivated && isActivationChecked) {
+        if (browserReady && !showSplash && !showAnnouncementDialog.value) {
+            BrowserLaunchScreen(
+                activity, webViewConfig.browserLaunch,
+                (activity as? ShellActivity)?.notificationDestination(config.targetUrl) ?: dynamicUrl ?: config.targetUrl,
+                config.webViewConfig.orientationMode, false
+            )
+        }
+    } else ShellScaffoldLayout(
         config = config,
         appType = appType,
         hideToolbar = hideToolbar,
@@ -684,9 +652,8 @@ fun ShellScreen(
             }
         },
         statusBarHeightDp = statusConfig.statusBarHeightDp,
-        pageTopColor = statusBarAutoColor,
-        pageBottomColor = pageBottomAutoColor,
-        onTopTabColor = { topTabColor = it }
+        appearance = appearance,
+        onVisibleTabsChanged = { visibleTabs = it }
     )
 
     if (showActivationDialog) {
@@ -709,9 +676,8 @@ fun ShellScreen(
                     if (notice != null) {
                         remainingDaysNotice = notice
                         remainingDaysIncludeSplash = false
-                        remainingDaysFromLaunch = false
                     } else {
-                        openShellAnnouncement(fromLaunch = false)
+                        openShellAnnouncement()
                     }
                 }
             }
@@ -723,32 +689,31 @@ fun ShellScreen(
             notice = notice,
             onDismiss = {
                 val includeSplash = remainingDaysIncludeSplash
-                val fromLaunch = remainingDaysFromLaunch
                 remainingDaysNotice = null
                 scope.launch {
-                    openShellAnnouncement(fromLaunch)
+                    openShellAnnouncement()
                     if (includeSplash) openShellSplash()
                 }
             }
         )
     }
 
-    if (showAnnouncementDialog &&
-        (config.announcementTitle.isNotEmpty() || config.announcementContent.isNotEmpty())
-    ) {
+    if (showAnnouncementDialog.value && activeAnnouncement != null) {
         ShellAnnouncementDialog(
-            config = config,
-            onDismiss = { showAnnouncementDialog = false }
+            shellAnnouncement = activeAnnouncement,
+            hasCustomIcon = config.announcementHasCustomIcon,
+            onDismiss = { showAnnouncementDialog.value = false }
         )
     }
 
     AnimatedVisibility(
         visible = showSplash,
-        enter = fadeIn(animationSpec = tween(300)),
-        exit = fadeOut(animationSpec = tween(300))
+        enter = com.webtoapp.ui.design.WtaFadeIn,
+        exit = com.webtoapp.ui.design.WtaFadeOut
     ) {
         ShellSplashOverlay(
             splashType = config.splashType,
+            lottie = config.splashLottie,
             countdown = splashCountdown,
             videoStartMs = config.splashVideoStartMs,
             videoEndMs = config.splashVideoEndMs,
@@ -777,23 +742,9 @@ fun ShellScreen(
         )
     }
 
-    val appearance = resolveStatusBarAppearance(
-        mode = if (isDarkTheme) statusConfig.statusBarColorModeDark else statusConfig.statusBarColorMode,
-        customColor = if (isDarkTheme) statusConfig.statusBarColorDark else statusConfig.statusBarColor,
-        backgroundType = if (isDarkTheme) statusConfig.statusBarBackgroundTypeDark else statusConfig.statusBarBackgroundType,
-        backgroundImage = if (isDarkTheme) statusConfig.statusBarBackgroundImageDark else statusConfig.statusBarBackgroundImage,
-        backgroundAlpha = if (isDarkTheme) statusConfig.statusBarBackgroundAlphaDark else statusConfig.statusBarBackgroundAlpha,
-        darkIcons = if (isDarkTheme) statusConfig.statusBarDarkIconsDark else statusConfig.statusBarDarkIcons,
-        pageTop = statusBarAutoColor,
-        topTabColor = topTabColor,
-        themeColor = MaterialTheme.colorScheme.background.toArgb(),
-        pageBehindBar = hideToolbar && !showToolbar,
-        browserToolbarVisible = showToolbar,
-        classicWindow = WindowHelper.isClassicKeyboardResize(webViewConfig.keyboardAdjustMode)
-    )
     SideEffect { onStatusBarAppearanceChanged(appearance) }
     if (!hideToolbar || statusConfig.showStatusBarInFullscreen) {
-        StatusBarOverlay(appearance, statusConfig.statusBarHeightDp, Modifier.align(Alignment.TopStart))
+        StatusBarOverlay(appearance, statusConfig.statusBarHeightDp, Modifier.align(Alignment.TopStart), statusImage)
     }
 
     }

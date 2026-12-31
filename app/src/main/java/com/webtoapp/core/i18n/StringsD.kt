@@ -5,6 +5,123 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 
 object StringsD {
+    val htmlUpdateProject: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "更新项目"
+        AppLanguage.ENGLISH -> "Update project"
+        AppLanguage.ARABIC -> "تحديث المشروع"
+        AppLanguage.PORTUGUESE -> "Atualizar projeto"
+        AppLanguage.SPANISH -> "Actualizar proyecto"
+        AppLanguage.FRENCH -> "Mettre à jour le projet"
+        AppLanguage.GERMAN -> "Projekt aktualisieren"
+        AppLanguage.RUSSIAN -> "Обновить проект"
+        AppLanguage.JAPANESE -> "プロジェクトを更新"
+        AppLanguage.KOREAN -> "프로젝트 업데이트"
+    }
+
+    val htmlBranchFrom: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "从此版本新建分支"
+        AppLanguage.ENGLISH -> "Branch from this version"
+        AppLanguage.ARABIC -> "إنشاء فرع من هذا الإصدار"
+        AppLanguage.PORTUGUESE -> "Criar ramo desta versão"
+        AppLanguage.SPANISH -> "Crear rama desde esta versión"
+        AppLanguage.FRENCH -> "Créer une branche depuis cette version"
+        AppLanguage.GERMAN -> "Von dieser Version abzweigen"
+        AppLanguage.RUSSIAN -> "Создать ветку от этой версии"
+        AppLanguage.JAPANESE -> "この版から分岐"
+        AppLanguage.KOREAN -> "이 버전에서 분기"
+    }
+
+    val htmlBumpVersion: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "递增 APK 版本号"
+        AppLanguage.ENGLISH -> "Increment APK version"
+        AppLanguage.ARABIC -> "زيادة رقم إصدار APK"
+        AppLanguage.PORTUGUESE -> "Incrementar versão do APK"
+        AppLanguage.SPANISH -> "Incrementar versión del APK"
+        AppLanguage.FRENCH -> "Incrémenter la version de l’APK"
+        AppLanguage.GERMAN -> "APK-Version erhöhen"
+        AppLanguage.RUSSIAN -> "Повысить версию APK"
+        AppLanguage.JAPANESE -> "APK のバージョンを上げる"
+        AppLanguage.KOREAN -> "APK 버전 올리기"
+    }
+
+    val htmlUnchanged: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "文件和入口没有变化"
+        AppLanguage.ENGLISH -> "Files and entry point are unchanged"
+        AppLanguage.ARABIC -> "لم تتغير الملفات ونقطة الدخول"
+        AppLanguage.PORTUGUESE -> "Arquivos e entrada sem alterações"
+        AppLanguage.SPANISH -> "Archivos y entrada sin cambios"
+        AppLanguage.FRENCH -> "Fichiers et point d’entrée inchangés"
+        AppLanguage.GERMAN -> "Dateien und Einstiegspunkt unverändert"
+        AppLanguage.RUSSIAN -> "Файлы и точка входа не изменились"
+        AppLanguage.JAPANESE -> "ファイルと開始ページに変更はありません"
+        AppLanguage.KOREAN -> "파일과 시작 페이지가 변경되지 않았습니다"
+    }
+
+    val htmlUpdateWarning: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "将替换当前项目的全部文件。原版本保存在本机，可从版本历史新建分支。"
+        AppLanguage.ENGLISH -> "This replaces all project files. The previous version stays on this device and can be used to start a branch."
+        AppLanguage.ARABIC -> "سيتم استبدال كل ملفات المشروع. يبقى الإصدار السابق على هذا الجهاز ويمكن إنشاء فرع منه."
+        AppLanguage.PORTUGUESE -> "Todos os arquivos serão substituídos. A versão anterior fica neste dispositivo e pode iniciar um ramo."
+        AppLanguage.SPANISH -> "Se reemplazarán todos los archivos. La versión anterior se conserva en este dispositivo y permite crear una rama."
+        AppLanguage.FRENCH -> "Tous les fichiers seront remplacés. La version précédente restera sur cet appareil pour créer une branche."
+        AppLanguage.GERMAN -> "Alle Projektdateien werden ersetzt. Die alte Version bleibt auf diesem Gerät und kann als Ausgangspunkt für einen Zweig dienen."
+        AppLanguage.RUSSIAN -> "Все файлы проекта будут заменены. Предыдущая версия останется на устройстве, от неё можно создать ветку."
+        AppLanguage.JAPANESE -> "すべてのファイルを置き換えます。前の版はこの端末に保存され、そこから分岐できます。"
+        AppLanguage.KOREAN -> "모든 프로젝트 파일을 교체합니다. 이전 버전은 이 기기에 저장되며 새 분기를 만들 수 있습니다."
+    }
+
+    val htmlClearHistory: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "清空版本历史"
+        AppLanguage.ENGLISH -> "Clear version history"
+        AppLanguage.ARABIC -> "مسح سجل الإصدارات"
+        AppLanguage.PORTUGUESE -> "Limpar histórico de versões"
+        AppLanguage.SPANISH -> "Borrar historial de versiones"
+        AppLanguage.FRENCH -> "Effacer l’historique des versions"
+        AppLanguage.GERMAN -> "Versionsverlauf löschen"
+        AppLanguage.RUSSIAN -> "Очистить историю версий"
+        AppLanguage.JAPANESE -> "バージョン履歴を消去"
+        AppLanguage.KOREAN -> "버전 기록 지우기"
+    }
+
+    val htmlClearHistoryPrompt: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "永久删除所有历史版本和分支？当前项目文件和 APK 版本号会保留。"
+        AppLanguage.ENGLISH -> "Permanently delete all revisions and branches? Current files and APK version will be kept."
+        AppLanguage.ARABIC -> "هل تريد حذف جميع الإصدارات والفروع نهائيًا؟ ستبقى الملفات الحالية وإصدار APK."
+        AppLanguage.PORTUGUESE -> "Excluir todas as revisões e ramos permanentemente? Os arquivos atuais e a versão do APK serão mantidos."
+        AppLanguage.SPANISH -> "¿Eliminar todas las revisiones y ramas para siempre? Se conservarán los archivos actuales y la versión del APK."
+        AppLanguage.FRENCH -> "Supprimer définitivement toutes les versions et branches ? Les fichiers actuels et la version de l’APK seront conservés."
+        AppLanguage.GERMAN -> "Alle Versionen und Zweige dauerhaft löschen? Aktuelle Dateien und APK-Version bleiben erhalten."
+        AppLanguage.RUSSIAN -> "Удалить все версии и ветки навсегда? Текущие файлы и версия APK сохранятся."
+        AppLanguage.JAPANESE -> "すべての履歴と分岐を完全に削除しますか？現在のファイルと APK バージョンは保持されます。"
+        AppLanguage.KOREAN -> "모든 버전과 분기를 영구 삭제할까요? 현재 파일과 APK 버전은 유지됩니다."
+    }
+
+    val htmlChanges: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "新增 %1\$d · 修改 %2\$d · 删除 %3\$d"
+        AppLanguage.ENGLISH -> "Added %1\$d · Modified %2\$d · Removed %3\$d"
+        AppLanguage.ARABIC -> "إضافة %1\$d · تعديل %2\$d · حذف %3\$d"
+        AppLanguage.PORTUGUESE -> "Adicionados %1\$d · Alterados %2\$d · Removidos %3\$d"
+        AppLanguage.SPANISH -> "Añadidos %1\$d · Modificados %2\$d · Eliminados %3\$d"
+        AppLanguage.FRENCH -> "Ajouts %1\$d · Modifications %2\$d · Suppressions %3\$d"
+        AppLanguage.GERMAN -> "Neu %1\$d · Geändert %2\$d · Entfernt %3\$d"
+        AppLanguage.RUSSIAN -> "Добавлено %1\$d · Изменено %2\$d · Удалено %3\$d"
+        AppLanguage.JAPANESE -> "追加 %1\$d · 変更 %2\$d · 削除 %3\$d"
+        AppLanguage.KOREAN -> "추가 %1\$d · 수정 %2\$d · 삭제 %3\$d"
+    }
+
+    val htmlSaveDraftFirst: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "请先保存或放弃手动编辑的文件。"
+        AppLanguage.ENGLISH -> "Save or discard manual file edits first."
+        AppLanguage.ARABIC -> "احفظ تعديلات الملفات اليدوية أو تجاهلها أولاً."
+        AppLanguage.PORTUGUESE -> "Salve ou descarte as edições manuais primeiro."
+        AppLanguage.SPANISH -> "Guarda o descarta primero los cambios manuales."
+        AppLanguage.FRENCH -> "Enregistrez ou annulez d’abord vos modifications manuelles."
+        AppLanguage.GERMAN -> "Manuelle Dateiänderungen zuerst speichern oder verwerfen."
+        AppLanguage.RUSSIAN -> "Сначала сохраните или отмените правки файлов."
+        AppLanguage.JAPANESE -> "先に手動の編集を保存するか破棄してください。"
+        AppLanguage.KOREAN -> "먼저 직접 수정한 파일을 저장하거나 변경을 취소하세요."
+    }
+
     val browserDisguiseBatteryDesc: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "返回固定电池信息 (100%, 充电中)"
         AppLanguage.ENGLISH -> "Return fixed battery info (100%, charging)"
@@ -79,19 +196,6 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Автоматическое распространение маскировки во вновь созданные iframe"
         AppLanguage.JAPANESE -> "新しく作成された iframe に偽装を自動伝播"
         AppLanguage.KOREAN -> "새로 생성된 iframe에 위장 자동 전파"
-    }
-
-    val browserDisguiseTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Level 1 默认启用。级别越高，伪装越强，也越可能影响网页功能。"
-        AppLanguage.ENGLISH -> "Level 1 is on by default. Higher levels add stronger disguise but may affect site behavior."
-        AppLanguage.ARABIC -> "يعدل محرك تمويه المتصفح قيم إرجاع واجهات برمجة البصمات عبر حقن JS. المستوى 1 نشط دائماً. المستويات الأعلى تضيف تدريجياً ضوضاء Canvas/WebGL والتزييف البيئي وحماية سلسلة النماذج."
-        AppLanguage.PORTUGUESE -> "Level 1 vem ativado por padrão. Níveis mais altos adicionam disfarce mais forte, mas podem afetar o comportamento do site."
-        AppLanguage.SPANISH -> "Level 1 está activado por defecto. Los niveles superiores añaden un disfraz más fuerte, pero pueden afectar el comportamiento del sitio."
-        AppLanguage.FRENCH -> "Level 1 est activé par défaut. Les niveaux supérieurs ajoutent un déguisement plus fort, mais peuvent affecter le comportement du site."
-        AppLanguage.GERMAN -> "Level 1 ist standardmäßig aktiviert. Höhere Level fügen stärkere Tarnung hinzu, können aber das Seitenverhalten beeinflussen."
-        AppLanguage.RUSSIAN -> "Level 1 включён по умолчанию. Более высокие уровни усиливают маскировку, но могут влиять на поведение сайта."
-        AppLanguage.JAPANESE -> "Level 1 はデフォルトでオンです。より高いレベルはより強力な偽装を追加しますが、サイトの動作に影響する可能性があります。"
-        AppLanguage.KOREAN -> "Level 1은 기본적으로 켜져 있습니다. 더 높은 레벨은 더 강력한 위장을 추가하지만 사이트 동작에 영향을 줄 수 있습니다."
     }
 
     val userScripts: String get() = when (Strings.lang) {
@@ -601,33 +705,33 @@ object StringsD {
         AppLanguage.KOREAN -> "클릭하여 임의의 앱 이름 생성"
     }
 
-    val sampleVueCounterName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Vue 计数器"
-        AppLanguage.ENGLISH -> "Vue Counter"
-        AppLanguage.ARABIC -> "عداد Vue"
-        AppLanguage.PORTUGUESE -> "Contador Vue"
-        AppLanguage.SPANISH -> "Contador Vue"
-        AppLanguage.FRENCH -> "Compteur Vue"
-        AppLanguage.GERMAN -> "Vue-Zähler"
-        AppLanguage.RUSSIAN -> "Счётчик Vue"
-        AppLanguage.JAPANESE -> "Vue カウンター"
-        AppLanguage.KOREAN -> "Vue 카운터"
+    val sampleVueHtmlName: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "HTML 渲染器"
+        AppLanguage.ENGLISH -> "HTML renderer"
+        AppLanguage.ARABIC -> "عارض HTML"
+        AppLanguage.PORTUGUESE -> "Renderizador HTML"
+        AppLanguage.SPANISH -> "Visor HTML"
+        AppLanguage.FRENCH -> "Aperçu HTML"
+        AppLanguage.GERMAN -> "HTML-Vorschau"
+        AppLanguage.RUSSIAN -> "Просмотр HTML"
+        AppLanguage.JAPANESE -> "HTML レンダラー"
+        AppLanguage.KOREAN -> "HTML 렌더러"
     }
 
-    val sampleVueCounterDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Vue 3 响应式计数器示例，展示 Composition API"
-        AppLanguage.ENGLISH -> "Vue 3 reactive counter demo, showcasing Composition API"
-        AppLanguage.ARABIC -> "عرض عداد Vue 3 التفاعلي، يعرض Composition API"
-        AppLanguage.PORTUGUESE -> "Demo de contador reativo Vue 3, mostrando Composition API"
-        AppLanguage.SPANISH -> "Demo de contador reactivo Vue 3, mostrando Composition API"
-        AppLanguage.FRENCH -> "Démo de compteur réactif Vue 3, présentant Composition API"
-        AppLanguage.GERMAN -> "Vue 3 reaktiver Zähler-Demo, zeigt Composition API"
-        AppLanguage.RUSSIAN -> "Демо реактивного счётчика Vue 3, демонстрирует Composition API"
-        AppLanguage.JAPANESE -> "Vue 3 リアクティブカウンターデモ、Composition API を紹介"
-        AppLanguage.KOREAN -> "Vue 3 반응형 카운터 데모, Composition API 선보임"
+    val sampleVueHtmlDesc: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "打开 HTML，实时预览样式并导出网页"
+        AppLanguage.ENGLISH -> "Open HTML, preview CSS and export the page"
+        AppLanguage.ARABIC -> "افتح HTML وعاين CSS وصدّر الصفحة"
+        AppLanguage.PORTUGUESE -> "Abra HTML, visualize CSS e exporte a página"
+        AppLanguage.SPANISH -> "Abre HTML, previsualiza CSS y exporta la página"
+        AppLanguage.FRENCH -> "Ouvrir le HTML, prévisualiser le CSS et exporter la page"
+        AppLanguage.GERMAN -> "HTML öffnen, CSS prüfen und Seite exportieren"
+        AppLanguage.RUSSIAN -> "Открывайте HTML, проверяйте CSS и экспортируйте страницу"
+        AppLanguage.JAPANESE -> "HTML を開いて CSS をプレビューし、ページを出力"
+        AppLanguage.KOREAN -> "HTML 열기, CSS 미리보기 및 페이지 내보내기"
     }
 
-    val sampleVueCounterTagReactive: String get() = when (Strings.lang) {
+    val sampleVueHtmlTagReactive: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "响应式"
         AppLanguage.ENGLISH -> "Reactive"
         AppLanguage.ARABIC -> "تفاعلي"
@@ -640,56 +744,147 @@ object StringsD {
         AppLanguage.KOREAN -> "반응형"
     }
 
-    val sampleReactTodoName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "React 待办"
-        AppLanguage.ENGLISH -> "React Todo"
-        AppLanguage.ARABIC -> "React Todo"
-        AppLanguage.PORTUGUESE -> "React Tarefas"
-        AppLanguage.SPANISH -> "React Tareas"
-        AppLanguage.FRENCH -> "React Tâches"
-        AppLanguage.GERMAN -> "React Aufgaben"
-        AppLanguage.RUSSIAN -> "React Задачи"
-        AppLanguage.JAPANESE -> "React タスク"
-        AppLanguage.KOREAN -> "React 할 일"
+    val sampleReactIconName: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "应用图标制作"
+        AppLanguage.ENGLISH -> "App icon maker"
+        AppLanguage.ARABIC -> "مصمم أيقونات التطبيقات"
+        AppLanguage.PORTUGUESE -> "Criador de ícones"
+        AppLanguage.SPANISH -> "Creador de iconos"
+        AppLanguage.FRENCH -> "Créateur d’icônes"
+        AppLanguage.GERMAN -> "App-Symbole erstellen"
+        AppLanguage.RUSSIAN -> "Редактор значков"
+        AppLanguage.JAPANESE -> "アプリアイコン作成"
+        AppLanguage.KOREAN -> "앱 아이콘 만들기"
     }
 
-    val sampleReactTodoDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "React 18 待办事项应用，展示 Hooks 用法"
-        AppLanguage.ENGLISH -> "React 18 todo app, showcasing Hooks usage"
-        AppLanguage.ARABIC -> "تطبيق مهام React 18، يعرض استخدام Hooks"
-        AppLanguage.PORTUGUESE -> "App de tarefas React 18, demonstrando uso de Hooks"
-        AppLanguage.SPANISH -> "App de tareas React 18, demostrando el uso de Hooks"
-        AppLanguage.FRENCH -> "App de tâches React 18, démontrant l'utilisation de Hooks"
-        AppLanguage.GERMAN -> "React 18 Aufgaben-App, demonstriert Hooks-Verwendung"
-        AppLanguage.RUSSIAN -> "Приложение задач React 18, демонстрирует использование Hooks"
-        AppLanguage.JAPANESE -> "React 18 タスクアプリ、Hooks の使用法を紹介"
-        AppLanguage.KOREAN -> "React 18 할 일 앱, Hooks 사용법 시연"
+    val sampleReactIconDesc: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "用文字或图片制作 512 × 512 PNG 图标"
+        AppLanguage.ENGLISH -> "Turn text or an image into a 512 × 512 PNG icon"
+        AppLanguage.ARABIC -> "أنشئ أيقونة PNG بمقاس 512 × 512 من نص أو صورة"
+        AppLanguage.PORTUGUESE -> "Crie um ícone PNG de 512 × 512 com texto ou imagem"
+        AppLanguage.SPANISH -> "Crea un icono PNG de 512 × 512 con texto o imagen"
+        AppLanguage.FRENCH -> "Créer une icône PNG de 512 × 512 à partir de texte ou d’une image"
+        AppLanguage.GERMAN -> "PNG-Symbol aus Text oder Bild erzeugen (512 × 512)"
+        AppLanguage.RUSSIAN -> "Создайте значок PNG 512 × 512 из текста или изображения"
+        AppLanguage.JAPANESE -> "文字や画像から 512 × 512 の PNG アイコンを作成"
+        AppLanguage.KOREAN -> "텍스트나 이미지로 512 × 512 PNG 아이콘 만들기"
     }
 
-    val sampleWeatherAppName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "天气应用"
-        AppLanguage.ENGLISH -> "Weather App"
-        AppLanguage.ARABIC -> "تطبيق الطقس"
-        AppLanguage.PORTUGUESE -> "App de Clima"
-        AppLanguage.SPANISH -> "App de Clima"
-        AppLanguage.FRENCH -> "App Météo"
-        AppLanguage.GERMAN -> "Wetter-App"
-        AppLanguage.RUSSIAN -> "Приложение Погоды"
-        AppLanguage.JAPANESE -> "天気アプリ"
-        AppLanguage.KOREAN -> "날씨 앱"
+    val sampleViteJsonName: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "JSON 工具"
+        AppLanguage.ENGLISH -> "JSON tools"
+        AppLanguage.ARABIC -> "أدوات JSON"
+        AppLanguage.PORTUGUESE -> "Ferramentas JSON"
+        AppLanguage.SPANISH -> "Herramientas JSON"
+        AppLanguage.FRENCH -> "Outils JSON"
+        AppLanguage.GERMAN -> "JSON-Werkzeuge"
+        AppLanguage.RUSSIAN -> "Инструменты JSON"
+        AppLanguage.JAPANESE -> "JSON ツール"
+        AppLanguage.KOREAN -> "JSON 도구"
     }
 
-    val sampleWeatherAppDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Vite + 原生 JS 天气查询应用，无框架依赖"
-        AppLanguage.ENGLISH -> "Vite + Vanilla JS weather app, no framework dependency"
-        AppLanguage.ARABIC -> "تطبيق طقس Vite + JS أصلي، بدون إطار عمل"
-        AppLanguage.PORTUGUESE -> "App de clima Vite + Vanilla JS, sem dependência de framework"
-        AppLanguage.SPANISH -> "App de clima Vite + Vanilla JS, sin dependencia de framework"
-        AppLanguage.FRENCH -> "App météo Vite + Vanilla JS, sans dépendance de framework"
-        AppLanguage.GERMAN -> "Wetter-App mit Vite + Vanilla JS, ohne Framework-Abhängigkeit"
-        AppLanguage.RUSSIAN -> "Приложение погоды Vite + Vanilla JS, без зависимости от фреймворка"
-        AppLanguage.JAPANESE -> "Vite + Vanilla JS 天気アプリ、フレームワーク非依存"
-        AppLanguage.KOREAN -> "Vite + Vanilla JS 날씨 앱, 프레임워크 의존성 없음"
+    val sampleViteJsonDesc: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "检查语法、格式化和压缩 JSON 文件"
+        AppLanguage.ENGLISH -> "Validate, format and minify JSON files"
+        AppLanguage.ARABIC -> "تحقق من ملفات JSON ونسّقها واضغطها"
+        AppLanguage.PORTUGUESE -> "Valide, formate e compacte JSON"
+        AppLanguage.SPANISH -> "Valida, formatea y compacta JSON"
+        AppLanguage.FRENCH -> "Vérifier, formater et compacter les fichiers JSON"
+        AppLanguage.GERMAN -> "JSON prüfen, formatieren und minimieren"
+        AppLanguage.RUSSIAN -> "Проверяйте, форматируйте и сжимайте JSON"
+        AppLanguage.JAPANESE -> "JSON ファイルの構文チェック、整形、圧縮"
+        AppLanguage.KOREAN -> "JSON 파일 검사, 서식 지정 및 압축"
+    }
+
+    val multiWebAutoIcons: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "添加网站时自动获取图标"
+        AppLanguage.ENGLISH -> "Fetch icons when adding sites"
+        AppLanguage.ARABIC -> "جلب الأيقونات عند إضافة المواقع"
+        AppLanguage.PORTUGUESE -> "Obter ícones ao adicionar sites"
+        AppLanguage.SPANISH -> "Obtener iconos al añadir sitios"
+        AppLanguage.FRENCH -> "Récupérer les icônes à l’ajout de sites"
+        AppLanguage.GERMAN -> "Symbole beim Hinzufügen von Websites abrufen"
+        AppLanguage.RUSSIAN -> "Загружать значки при добавлении сайтов"
+        AppLanguage.JAPANESE -> "サイト追加時にアイコンを自動取得"
+        AppLanguage.KOREAN -> "사이트 추가 시 아이콘 자동 가져오기"
+    }
+
+    val multiWebFetchMissing: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "补全缺失的图标"
+        AppLanguage.ENGLISH -> "Fetch missing icons"
+        AppLanguage.ARABIC -> "جلب الأيقونات المفقودة"
+        AppLanguage.PORTUGUESE -> "Obter ícones ausentes"
+        AppLanguage.SPANISH -> "Obtener iconos que faltan"
+        AppLanguage.FRENCH -> "Récupérer les icônes manquantes"
+        AppLanguage.GERMAN -> "Fehlende Symbole abrufen"
+        AppLanguage.RUSSIAN -> "Загрузить недостающие значки"
+        AppLanguage.JAPANESE -> "未設定のアイコンを取得"
+        AppLanguage.KOREAN -> "누락된 아이콘 가져오기"
+    }
+
+    val multiWebFetchingIcons: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "正在获取网站图标"
+        AppLanguage.ENGLISH -> "Fetching site icons"
+        AppLanguage.ARABIC -> "جارٍ جلب أيقونات المواقع"
+        AppLanguage.PORTUGUESE -> "Obtendo ícones dos sites"
+        AppLanguage.SPANISH -> "Obteniendo iconos de sitios"
+        AppLanguage.FRENCH -> "Récupération des icônes des sites"
+        AppLanguage.GERMAN -> "Website-Symbole werden abgerufen"
+        AppLanguage.RUSSIAN -> "Загрузка значков сайтов"
+        AppLanguage.JAPANESE -> "サイトのアイコンを取得中"
+        AppLanguage.KOREAN -> "사이트 아이콘 가져오는 중"
+    }
+
+    val multiWebSaveAfterIcons: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "图标获取结束后会自动保存。也可以跳过剩余图标，立即保存。"
+        AppLanguage.ENGLISH -> "The project will save automatically when fetching finishes. Skip the remaining icons to save now."
+        AppLanguage.ARABIC -> "سيُحفظ المشروع تلقائيًا عند انتهاء الجلب. تخطَّ الأيقونات المتبقية للحفظ الآن."
+        AppLanguage.PORTUGUESE -> "O projeto será salvo automaticamente ao terminar. Pule os ícones restantes para salvar agora."
+        AppLanguage.SPANISH -> "El proyecto se guardará automáticamente al terminar. Omite los iconos restantes para guardar ahora."
+        AppLanguage.FRENCH -> "Le projet sera enregistré automatiquement à la fin. Ignorez les icônes restantes pour enregistrer maintenant."
+        AppLanguage.GERMAN -> "Das Projekt wird danach automatisch gespeichert. Überspringe die übrigen Symbole, um sofort zu speichern."
+        AppLanguage.RUSSIAN -> "Проект сохранится автоматически после загрузки. Пропустите оставшиеся значки, чтобы сохранить сейчас."
+        AppLanguage.JAPANESE -> "取得が終わると自動で保存されます。残りのアイコンをスキップすると今すぐ保存できます。"
+        AppLanguage.KOREAN -> "가져오기가 끝나면 자동으로 저장됩니다. 지금 저장하려면 남은 아이콘을 건너뛰세요."
+    }
+
+    val autoAppIcon: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "自动识别应用图标"
+        AppLanguage.ENGLISH -> "Detect app icon automatically"
+        AppLanguage.ARABIC -> "التعرّف على أيقونة التطبيق تلقائيًا"
+        AppLanguage.PORTUGUESE -> "Detectar ícone do app automaticamente"
+        AppLanguage.SPANISH -> "Detectar el icono de la app automáticamente"
+        AppLanguage.FRENCH -> "Détecter automatiquement l’icône"
+        AppLanguage.GERMAN -> "App-Symbol automatisch erkennen"
+        AppLanguage.RUSSIAN -> "Автоматически определять значок"
+        AppLanguage.JAPANESE -> "アプリアイコンを自動検出"
+        AppLanguage.KOREAN -> "앱 아이콘 자동 감지"
+    }
+
+    val autoAppIconHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "从网址或项目中提取图标。手动选择的图标会保留。"
+        AppLanguage.ENGLISH -> "Use the icon from the site or project. Icons you choose are kept."
+        AppLanguage.ARABIC -> "استخدم أيقونة الموقع أو المشروع مع الاحتفاظ بما تختاره يدويًا."
+        AppLanguage.PORTUGUESE -> "Usa o ícone do site ou do projeto e mantém o que você escolher."
+        AppLanguage.SPANISH -> "Usa el icono del sitio o proyecto y conserva el que elijas."
+        AppLanguage.FRENCH -> "Utilise l’icône du site ou du projet et conserve votre choix manuel."
+        AppLanguage.GERMAN -> "Verwendet das Symbol der Website oder des Projekts. Deine Auswahl bleibt erhalten."
+        AppLanguage.RUSSIAN -> "Используется значок сайта или проекта. Ручной выбор сохраняется."
+        AppLanguage.JAPANESE -> "サイトやプロジェクトのアイコンを使います。手動で選んだアイコンは維持されます。"
+        AppLanguage.KOREAN -> "사이트나 프로젝트의 아이콘을 사용합니다. 직접 선택한 아이콘은 유지됩니다."
+    }
+
+    val noAppIconFound: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "未找到可用图标"
+        AppLanguage.ENGLISH -> "No usable icon found"
+        AppLanguage.ARABIC -> "لم يتم العثور على أيقونة مناسبة"
+        AppLanguage.PORTUGUESE -> "Nenhum ícone disponível"
+        AppLanguage.SPANISH -> "No se encontró un icono válido"
+        AppLanguage.FRENCH -> "Aucune icône utilisable"
+        AppLanguage.GERMAN -> "Kein passendes Symbol gefunden"
+        AppLanguage.RUSSIAN -> "Подходящий значок не найден"
+        AppLanguage.JAPANESE -> "使用できるアイコンがありません"
+        AppLanguage.KOREAN -> "사용할 수 있는 아이콘이 없습니다"
     }
 
     val fetchWebsiteIcon: String get() = when (Strings.lang) {
@@ -1184,32 +1379,6 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Других поставщиков WebView не установлено"
         AppLanguage.JAPANESE -> "他の WebView プロバイダーはインストールされていません"
         AppLanguage.KOREAN -> "설치된 다른 WebView 제공자가 없습니다"
-    }
-
-    val singleWebViewProviderNote: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "此设备只有一个 WebView 实现，系统不支持切换"
-        AppLanguage.ENGLISH -> "This device has a single WebView implementation; switching is not supported"
-        AppLanguage.ARABIC -> "يحتوي هذا الجهاز على تطبيق WebView واحد فقط؛ التبديل غير مدعوم"
-        AppLanguage.PORTUGUESE -> "Este dispositivo tem uma única implementação WebView; a troca não é suportada"
-        AppLanguage.SPANISH -> "Este dispositivo solo tiene una implementación WebView; no se puede cambiar"
-        AppLanguage.FRENCH -> "Cet appareil n'a qu'une seule implémentation WebView ; le changement n'est pas possible"
-        AppLanguage.GERMAN -> "Dieses Gerät hat nur eine WebView-Implementierung; ein Wechsel wird nicht unterstützt"
-        AppLanguage.RUSSIAN -> "На этом устройстве только одна реализация WebView; переключение не поддерживается"
-        AppLanguage.JAPANESE -> "この端末には WebView 実装が 1 つしかなく、切り替えはサポートされていません"
-        AppLanguage.KOREAN -> "이 기기에는 WebView 구현이 하나뿐이며 전환을 지원하지 않습니다"
-    }
-
-    val webViewNote: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "注意：更改 WebView 提供者需要启用开发者选项"
-        AppLanguage.ENGLISH -> "Note: Changing WebView provider requires Developer Options enabled"
-        AppLanguage.ARABIC -> "ملاحظة: تغيير مزود WebView يتطلب تمكين خيارات المطور"
-        AppLanguage.PORTUGUESE -> "Nota: Alterar o provedor WebView requer Opções de Desenvolvedor ativadas"
-        AppLanguage.SPANISH -> "Nota: Cambiar el proveedor WebView requiere Opciones de Desarrollador habilitadas"
-        AppLanguage.FRENCH -> "Note : Changer le fournisseur WebView nécessite les Options de Développeur activées"
-        AppLanguage.GERMAN -> "Hinweis: Ändern des WebView-Anbieters erfordert aktivierte Entwickleroptionen"
-        AppLanguage.RUSSIAN -> "Примечание: Для смены поставщика WebView требуются включённые Опции Разработчика"
-        AppLanguage.JAPANESE -> "注意: WebView プロバイダーの変更には開発者オプションの有効化が必要です"
-        AppLanguage.KOREAN -> "참고: WebView 제공자 변경 시 개발자 옵션 활성화 필요"
     }
 
     val howToEnableDeveloperOptions: String get() = when (Strings.lang) {
@@ -1720,16 +1889,16 @@ object StringsD {
     }
 
     val advancedFeaturesDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "开启后可以创建、预览并导出 Node.js、PHP、Python、Go、WordPress、图片和视频。默认关闭。代码一直在应用里，开关只控制是否使用。"
-        AppLanguage.ENGLISH -> "When on, you can create, preview, and export Node.js, PHP, Python, Go, WordPress, image, and video apps. Off by default. The code stays in the app; the switch only controls use."
-        AppLanguage.ARABIC -> "عند التفعيل يمكنك إنشاء ومعاينة وتصدير تطبيقات Node.js وPHP وPython وGo وWordPress والصور والفيديو. متوقف افتراضياً. الكود موجود دائماً، والمفتاح يتحكم بالاستخدام فقط."
-        AppLanguage.PORTUGUESE -> "Quando ativo, dá para criar, pré-visualizar e exportar apps Node.js, PHP, Python, Go, WordPress, imagem e vídeo. Desligado por padrão. O código fica no app; o interruptor só controla o uso."
-        AppLanguage.SPANISH -> "Si está activo, puedes crear, previsualizar y exportar apps Node.js, PHP, Python, Go, WordPress, imagen y vídeo. Desactivado por defecto. El código sigue en la app; el interruptor solo controla el uso."
-        AppLanguage.FRENCH -> "Une fois activé, vous pouvez créer, prévisualiser et exporter des apps Node.js, PHP, Python, Go, WordPress, image et vidéo. Désactivé par défaut. Le code reste dans l'app ; l'interrupteur ne fait que contrôler l'usage."
-        AppLanguage.GERMAN -> "Wenn aktiv, lassen sich Node.js-, PHP-, Python-, Go-, WordPress-, Bild- und Video-Apps erstellen, ansehen und exportieren. Standard: aus. Der Code bleibt in der App; der Schalter steuert nur die Nutzung."
-        AppLanguage.RUSSIAN -> "Когда включено, можно создавать, смотреть и экспортировать приложения Node.js, PHP, Python, Go, WordPress, изображения и видео. По умолчанию выкл. Код остаётся в приложении, переключатель только разрешает использование."
-        AppLanguage.JAPANESE -> "オンにすると Node.js、PHP、Python、Go、WordPress、画像、動画を作成・プレビュー・書き出しできます。初期値はオフ。コードは常にアプリ内にあり、スイッチは使うかどうかだけを決めます。"
-        AppLanguage.KOREAN -> "켜면 Node.js, PHP, Python, Go, WordPress, 이미지, 비디오 앱을 만들고 미리 보고 내보낼 수 있습니다. 기본값은 끔. 코드는 앱에 그대로 있고, 스위치는 사용 여부만 바꿉니다."
+        AppLanguage.CHINESE -> "开启后可以创建、预览并导出 Node.js、PHP、Python、Go、WordPress。默认关闭。代码一直在应用里，开关只控制是否使用。"
+        AppLanguage.ENGLISH -> "When on, you can create, preview, and export Node.js, PHP, Python, Go, and WordPress apps. Off by default. The code stays in the app; the switch only controls use."
+        AppLanguage.ARABIC -> "عند التفعيل يمكنك إنشاء ومعاينة وتصدير تطبيقات Node.js وPHP وPython وGo وWordPress. متوقف افتراضياً. الكود موجود دائماً، والمفتاح يتحكم بالاستخدام فقط."
+        AppLanguage.PORTUGUESE -> "Quando ativo, dá para criar, pré-visualizar e exportar apps Node.js, PHP, Python, Go e WordPress. Desligado por padrão. O código fica no app; o interruptor só controla o uso."
+        AppLanguage.SPANISH -> "Si está activo, puedes crear, previsualizar y exportar apps Node.js, PHP, Python, Go y WordPress. Desactivado por defecto. El código sigue en la app; el interruptor solo controla el uso."
+        AppLanguage.FRENCH -> "Une fois activé, vous pouvez créer, prévisualiser et exporter des apps Node.js, PHP, Python, Go et WordPress. Désactivé par défaut. Le code reste dans l'app ; l'interrupteur ne fait que contrôler l'usage."
+        AppLanguage.GERMAN -> "Wenn aktiv, lassen sich Node.js-, PHP-, Python-, Go- und WordPress-Apps erstellen, ansehen und exportieren. Standard: aus. Der Code bleibt in der App; der Schalter steuert nur die Nutzung."
+        AppLanguage.RUSSIAN -> "Когда включено, можно создавать, смотреть и экспортировать приложения Node.js, PHP, Python, Go, WordPress. По умолчанию выкл. Код остаётся в приложении, переключатель только разрешает использование."
+        AppLanguage.JAPANESE -> "オンにすると Node.js、PHP、Python、Go、WordPressを作成・プレビュー・書き出しできます。初期値はオフ。コードは常にアプリ内にあり、スイッチは使うかどうかだけを決めます。"
+        AppLanguage.KOREAN -> "켜면 Node.js, PHP, Python, Go, WordPress 앱을 만들고 미리 보고 내보낼 수 있습니다. 기본값은 끔. 코드는 앱에 그대로 있고, 스위치는 사용 여부만 바꿉니다."
     }
 
     val advancedFeaturesOff: String get() = when (Strings.lang) {
@@ -1899,19 +2068,6 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Правила Hosts очищены"
         AppLanguage.JAPANESE -> "Hostsルールを消去しました"
         AppLanguage.KOREAN -> "Hosts 규칙이 삭제되었습니다"
-    }
-
-    val hostsBlockingDescription: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "通过导入 hosts 文件来拦截广告域名\n支持标准 hosts 格式和 AdBlock 格式"
-        AppLanguage.ENGLISH -> "Block ad domains by importing hosts files\nSupports standard hosts format and AdBlock format"
-        AppLanguage.ARABIC -> "حظر نطاقات الإعلانات عن طريق استيراد ملفات hosts\nيدعم تنسيق hosts القياسي وتنسيق AdBlock"
-        AppLanguage.PORTUGUESE -> "Bloqueie domínios de anúncios importando arquivos hosts\nSuporta formato hosts padrão e formato AdBlock"
-        AppLanguage.SPANISH -> "Bloquea dominios de anuncios importando archivos hosts\nSoporta formato hosts estándar y formato AdBlock"
-        AppLanguage.FRENCH -> "Bloquez les domaines publicitaires en important des fichiers hosts\nPrend en charge le format hosts standard et le format AdBlock"
-        AppLanguage.GERMAN -> "Werbedomänen durch Import von hosts-Dateien blockieren\nUnterstützt Standard-hosts-Format und AdBlock-Format"
-        AppLanguage.RUSSIAN -> "Блокировка рекламных доменов путём импорта файлов hosts\nПоддерживает стандартный формат hosts и формат AdBlock"
-        AppLanguage.JAPANESE -> "hostsファイルをインポートして広告ドメインをブロック\n標準hosts形式とAdBlock形式に対応"
-        AppLanguage.KOREAN -> "hosts 파일을 가져와 광고 도메인 차단\n표준 hosts 형식과 AdBlock 형식 지원"
     }
 
     val downloadAndImport: String get() = when (Strings.lang) {
@@ -2514,6 +2670,71 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Запомнить позицию"
         AppLanguage.JAPANESE -> "再生位置を記憶"
         AppLanguage.KOREAN -> "재생 위치 기억"
+    }
+
+    val galleryInitialLayout: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "默认视图"
+        AppLanguage.ENGLISH -> "Default view"
+        AppLanguage.ARABIC -> "العرض الافتراضي"
+        AppLanguage.PORTUGUESE -> "Visualização padrão"
+        AppLanguage.SPANISH -> "Vista predeterminada"
+        AppLanguage.FRENCH -> "Vue par défaut"
+        AppLanguage.GERMAN -> "Standardansicht"
+        AppLanguage.RUSSIAN -> "Вид по умолчанию"
+        AppLanguage.JAPANESE -> "初期表示"
+        AppLanguage.KOREAN -> "기본 보기"
+    }
+
+    val galleryViewGrid: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "网格"
+        AppLanguage.ENGLISH -> "Grid"
+        AppLanguage.ARABIC -> "شبكة"
+        AppLanguage.PORTUGUESE -> "Grade"
+        AppLanguage.SPANISH -> "Cuadrícula"
+        AppLanguage.FRENCH -> "Grille"
+        AppLanguage.GERMAN -> "Raster"
+        AppLanguage.RUSSIAN -> "Сетка"
+        AppLanguage.JAPANESE -> "グリッド"
+        AppLanguage.KOREAN -> "그리드"
+    }
+
+    val galleryViewList: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "列表"
+        AppLanguage.ENGLISH -> "List"
+        AppLanguage.ARABIC -> "قائمة"
+        AppLanguage.PORTUGUESE -> "Lista"
+        AppLanguage.SPANISH -> "Lista"
+        AppLanguage.FRENCH -> "Liste"
+        AppLanguage.GERMAN -> "Liste"
+        AppLanguage.RUSSIAN -> "Список"
+        AppLanguage.JAPANESE -> "リスト"
+        AppLanguage.KOREAN -> "목록"
+    }
+
+    val galleryViewTimeline: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "时间线"
+        AppLanguage.ENGLISH -> "Timeline"
+        AppLanguage.ARABIC -> "الخط الزمني"
+        AppLanguage.PORTUGUESE -> "Linha do tempo"
+        AppLanguage.SPANISH -> "Cronología"
+        AppLanguage.FRENCH -> "Chronologie"
+        AppLanguage.GERMAN -> "Zeitleiste"
+        AppLanguage.RUSSIAN -> "Хронология"
+        AppLanguage.JAPANESE -> "タイムライン"
+        AppLanguage.KOREAN -> "타임라인"
+    }
+
+    val mediaUseTheme: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "跟随主题"
+        AppLanguage.ENGLISH -> "Use theme"
+        AppLanguage.ARABIC -> "استخدام السمة"
+        AppLanguage.PORTUGUESE -> "Usar tema"
+        AppLanguage.SPANISH -> "Usar tema"
+        AppLanguage.FRENCH -> "Suivre le thème"
+        AppLanguage.GERMAN -> "Design übernehmen"
+        AppLanguage.RUSSIAN -> "Как в теме"
+        AppLanguage.JAPANESE -> "テーマに合わせる"
+        AppLanguage.KOREAN -> "테마 따르기"
     }
 
     val galleryGridColumns: String get() = when (Strings.lang) {
@@ -4119,19 +4340,6 @@ object StringsD {
         AppLanguage.JAPANESE -> "GeckoView エンジンが未ダウンロードです。先にブラウザカーネルページからダウンロードしてください。"
         AppLanguage.KOREAN -> "GeckoView 엔진이 다운로드되지 않았습니다. 브라우저 커널 페이지에서 먼저 다운로드하세요."
     }
-    val engineApkSizeWarning: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "GeckoView 会被打进 APK，体积约增加 %s MB"
-        AppLanguage.ENGLISH -> "GeckoView is packaged into the APK and adds ~%s MB"
-        AppLanguage.ARABIC -> "سيتم تضمين GeckoView داخل APK وسيضيف نحو %s MB"
-        AppLanguage.PORTUGUESE -> "GeckoView é embalado no APK e adiciona ~%s MB"
-        AppLanguage.SPANISH -> "GeckoView se empaqueta en el APK y añade ~%s MB"
-        AppLanguage.FRENCH -> "GeckoView est embarqué dans l'APK et ajoute ~%s MB"
-        AppLanguage.GERMAN -> "GeckoView wird ins APK gepackt und fügt ~%s MB hinzu"
-        AppLanguage.RUSSIAN -> "GeckoView упаковывается в APK и добавляет ~%s МБ"
-        AppLanguage.JAPANESE -> "GeckoView はAPKに同梱され、約 %s MB 追加されます"
-        AppLanguage.KOREAN -> "GeckoView가 APK에 패키징되어 ~%s MB 추가됩니다"
-    }
-
     val deepLinkSetting: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "链接打开"
         AppLanguage.ENGLISH -> "Deep Link"
@@ -4640,66 +4848,6 @@ object StringsD {
         AppLanguage.JAPANESE -> "データベースファイルを検出"
         AppLanguage.KOREAN -> "데이터베이스 파일 감지됨"
     }
-    val phpFrameworkTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "框架提示"
-        AppLanguage.ENGLISH -> "Framework Tips"
-        AppLanguage.ARABIC -> "نصائح الإطار"
-        AppLanguage.PORTUGUESE -> "Dicas de Framework"
-        AppLanguage.SPANISH -> "Consejos de Framework"
-        AppLanguage.FRENCH -> "Astuces de Framework"
-        AppLanguage.GERMAN -> "Framework-Tipps"
-        AppLanguage.RUSSIAN -> "Советы по фреймворку"
-        AppLanguage.JAPANESE -> "フレームワークのヒント"
-        AppLanguage.KOREAN -> "프레임워크 팁"
-    }
-    val phpLaravelTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Laravel 项目：已自动配置 storage/、bootstrap/cache/ 目录权限，APP_KEY 将自动生成"
-        AppLanguage.ENGLISH -> "Laravel: storage/ and bootstrap/cache/ permissions auto-configured. APP_KEY will be auto-generated."
-        AppLanguage.ARABIC -> "Laravel: تم تكوين أذونات storage/ و bootstrap/cache/ تلقائياً. سيتم إنشاء APP_KEY تلقائياً."
-        AppLanguage.PORTUGUESE -> "Laravel: permissões de storage/ e bootstrap/cache/ auto-configuradas. APP_KEY será gerada automaticamente."
-        AppLanguage.SPANISH -> "Laravel: permisos de storage/ y bootstrap/cache/ auto-configurados. APP_KEY se generará automáticamente."
-        AppLanguage.FRENCH -> "Laravel : permissions storage/ et bootstrap/cache/ auto-configurées. APP_KEY sera générée automatiquement."
-        AppLanguage.GERMAN -> "Laravel: storage/ und bootstrap/cache/-Berechtigungen automatisch konfiguriert. APP_KEY wird automatisch generiert."
-        AppLanguage.RUSSIAN -> "Laravel: разрешения storage/ и bootstrap/cache/ настроены автоматически. APP_KEY будет сгенерирован автоматически."
-        AppLanguage.JAPANESE -> "Laravel: storage/ と bootstrap/cache/ の権限を自動設定。APP_KEY は自動生成されます。"
-        AppLanguage.KOREAN -> "Laravel: storage/ 및 bootstrap/cache/ 권한이 자동 설정됩니다. APP_KEY는 자동 생성됩니다."
-    }
-    val phpThinkPhpTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "ThinkPHP 项目：runtime/ 目录已自动配置，支持多应用模式"
-        AppLanguage.ENGLISH -> "ThinkPHP: runtime/ directory auto-configured. Multi-app mode supported."
-        AppLanguage.ARABIC -> "ThinkPHP: تم تكوين دليل runtime/ تلقائياً. وضع التطبيقات المتعددة مدعوم."
-        AppLanguage.PORTUGUESE -> "ThinkPHP: diretório runtime/ auto-configurado. Modo multi-app suportado."
-        AppLanguage.SPANISH -> "ThinkPHP: directorio runtime/ auto-configurado. Modo multi-app soportado."
-        AppLanguage.FRENCH -> "ThinkPHP : répertoire runtime/ auto-configuré. Mode multi-app pris en charge."
-        AppLanguage.GERMAN -> "ThinkPHP: runtime/-Verzeichnis automatisch konfiguriert. Multi-App-Modus unterstützt."
-        AppLanguage.RUSSIAN -> "ThinkPHP: каталог runtime/ настроен автоматически. Поддерживается режим multi-app."
-        AppLanguage.JAPANESE -> "ThinkPHP: runtime/ ディレクトリを自動設定。マルチアプリモード対応。"
-        AppLanguage.KOREAN -> "ThinkPHP: runtime/ 디렉토리 자동 설정. 멀티앱 모드 지원."
-    }
-    val phpCodeIgniterTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "CodeIgniter 项目：writable/ 目录已自动配置，环境已设置为 production"
-        AppLanguage.ENGLISH -> "CodeIgniter: writable/ directory auto-configured. Environment set to production."
-        AppLanguage.ARABIC -> "CodeIgniter: تم تكوين دليل writable/ تلقائياً. تم ضبط البيئة على production."
-        AppLanguage.PORTUGUESE -> "CodeIgniter: diretório writable/ auto-configurado. Ambiente definido como production."
-        AppLanguage.SPANISH -> "CodeIgniter: directorio writable/ auto-configurado. Entorno establecido en production."
-        AppLanguage.FRENCH -> "CodeIgniter : répertoire writable/ auto-configuré. Environnement défini sur production."
-        AppLanguage.GERMAN -> "CodeIgniter: writable/-Verzeichnis automatisch konfiguriert. Umgebung auf production gesetzt."
-        AppLanguage.RUSSIAN -> "CodeIgniter: каталог writable/ настроен автоматически. Окружение установлено на production."
-        AppLanguage.JAPANESE -> "CodeIgniter: writable/ ディレクトリを自動設定。環境は production に設定。"
-        AppLanguage.KOREAN -> "CodeIgniter: writable/ 디렉토리 자동 설정. 환경이 production으로 설정됩니다."
-    }
-    val phpSlimTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Slim 项目：已检测到路由配置，支持 PSR-7 中间件"
-        AppLanguage.ENGLISH -> "Slim: Routes detected. PSR-7 middleware supported."
-        AppLanguage.ARABIC -> "Slim: تم اكتشاف المسارات. وسيط PSR-7 مدعوم."
-        AppLanguage.PORTUGUESE -> "Slim: Rotas detectadas. Middleware PSR-7 suportado."
-        AppLanguage.SPANISH -> "Slim: Rutas detectadas. Middleware PSR-7 soportado."
-        AppLanguage.FRENCH -> "Slim : Routes détectées. Middleware PSR-7 pris en charge."
-        AppLanguage.GERMAN -> "Slim: Routen erkannt. PSR-7-Middleware unterstützt."
-        AppLanguage.RUSSIAN -> "Slim: Маршруты обнаружены. Middleware PSR-7 поддерживается."
-        AppLanguage.JAPANESE -> "Slim: ルートを検出。PSR-7 ミドルウェア対応。"
-        AppLanguage.KOREAN -> "Slim: 라우트 감지됨. PSR-7 미들웨어 지원."
-    }
     val phpAdvancedConfig: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "高级配置"
         AppLanguage.ENGLISH -> "Advanced Configuration"
@@ -4784,58 +4932,6 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Упаковать веб-проект Python как самостоятельное приложение Android"
         AppLanguage.JAPANESE -> "Python Web プロジェクトを独立した Android アプリとしてパッケージ化"
         AppLanguage.KOREAN -> "Python 웹 프로젝트를 독립 Android 앱으로 패키징"
-    }
-    fun pyFrameworkTip(framework: String?): String? = when (Strings.lang) {
-        AppLanguage.CHINESE -> when (framework?.lowercase()) {
-            "flask" -> "Flask：已为生产环境自动关闭调试模式，静态文件默认从 static/ 目录提供。"
-            "tornado" -> "Tornado：已自动配置 IOLoop，可用 WebSocket，默认启用非阻塞模式。"
-            else -> null
-        }
-        AppLanguage.ENGLISH -> when (framework?.lowercase()) {
-            "flask" -> "Flask: Debug mode is auto-disabled for production. Static files are served from the static/ folder."
-            "tornado" -> "Tornado: IOLoop is auto-configured, WebSocket support is available, and non-blocking mode is enabled."
-            else -> null
-        }
-        AppLanguage.ARABIC -> when (framework?.lowercase()) {
-            "flask" -> "Flask: يتم تعطيل وضع التصحيح تلقائياً للإنتاج، وتُخدَّم الملفات الثابتة من مجلد static/."
-            "tornado" -> "Tornado: تتم تهيئة IOLoop تلقائياً، ودعم WebSocket متاح، وتم تفعيل الوضع غير المتزامن."
-            else -> null
-        }
-        AppLanguage.PORTUGUESE -> when (framework?.lowercase()) {
-            "flask" -> "Flask: o modo debug é desativado automaticamente em produção. Arquivos estáticos saem da pasta static/."
-            "tornado" -> "Tornado: o IOLoop é configurado automaticamente, com suporte a WebSocket e modo não bloqueante."
-            else -> null
-        }
-        AppLanguage.SPANISH -> when (framework?.lowercase()) {
-            "flask" -> "Flask: el modo debug se desactiva automáticamente en producción. Los archivos estáticos se sirven desde static/."
-            "tornado" -> "Tornado: IOLoop se configura automáticamente, con soporte WebSocket y modo no bloqueante."
-            else -> null
-        }
-        AppLanguage.FRENCH -> when (framework?.lowercase()) {
-            "flask" -> "Flask : le mode debug est désactivé automatiquement en production. Les fichiers statiques sont servis depuis static/."
-            "tornado" -> "Tornado : l'IOLoop est configuré automatiquement, avec support WebSocket et mode non bloquant."
-            else -> null
-        }
-        AppLanguage.GERMAN -> when (framework?.lowercase()) {
-            "flask" -> "Flask: Debug-Modus wird für Produktion automatisch deaktiviert. Statische Dateien kommen aus static/."
-            "tornado" -> "Tornado: IOLoop wird automatisch konfiguriert, WebSocket ist verfügbar, Non-Blocking ist aktiv."
-            else -> null
-        }
-        AppLanguage.RUSSIAN -> when (framework?.lowercase()) {
-            "flask" -> "Flask: режим отладки автоматически отключается в продакшене. Статика раздаётся из static/."
-            "tornado" -> "Tornado: IOLoop настраивается автоматически, доступны WebSocket и неблокирующий режим."
-            else -> null
-        }
-        AppLanguage.JAPANESE -> when (framework?.lowercase()) {
-            "flask" -> "Flask: 本番ではデバッグモードを自動無効化。静的ファイルは static/ から配信します。"
-            "tornado" -> "Tornado: IOLoop を自動設定。WebSocket 対応、ノンブロッキングを有効化。"
-            else -> null
-        }
-        AppLanguage.KOREAN -> when (framework?.lowercase()) {
-            "flask" -> "Flask: 프로덕션에서는 디버그 모드가 자동 비활성화됩니다. 정적 파일은 static/에서 제공됩니다."
-            "tornado" -> "Tornado: IOLoop이 자동 구성되며 WebSocket과 논블로킹 모드를 사용합니다."
-            else -> null
-        }
     }
     val pyRequirements: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "项目依赖"
@@ -4923,30 +5019,6 @@ object StringsD {
         AppLanguage.JAPANESE -> "仮想環境"
         AppLanguage.KOREAN -> "가상 환경"
     }
-    val pyVenvFound: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "已检测到虚拟环境"
-        AppLanguage.ENGLISH -> "Virtual environment detected"
-        AppLanguage.ARABIC -> "تم اكتشاف البيئة الافتراضية"
-        AppLanguage.PORTUGUESE -> "Ambiente virtual detectado"
-        AppLanguage.SPANISH -> "Entorno virtual detectado"
-        AppLanguage.FRENCH -> "Environnement virtuel détecté"
-        AppLanguage.GERMAN -> "Virtuelle Umgebung erkannt"
-        AppLanguage.RUSSIAN -> "Виртуальное окружение обнаружено"
-        AppLanguage.JAPANESE -> "仮想環境を検出"
-        AppLanguage.KOREAN -> "가상 환경 감지됨"
-    }
-    val pyVenvNotFound: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "未检测到虚拟环境"
-        AppLanguage.ENGLISH -> "No virtual environment detected"
-        AppLanguage.ARABIC -> "لم يتم اكتشاف بيئة افتراضية"
-        AppLanguage.PORTUGUESE -> "Nenhum ambiente virtual detectado"
-        AppLanguage.SPANISH -> "Ningún entorno virtual detectado"
-        AppLanguage.FRENCH -> "Aucun environnement virtuel détecté"
-        AppLanguage.GERMAN -> "Keine virtuelle Umgebung erkannt"
-        AppLanguage.RUSSIAN -> "Виртуальное окружение не обнаружено"
-        AppLanguage.JAPANESE -> "仮想環境が検出されませんでした"
-        AppLanguage.KOREAN -> "가상 환경이 감지되지 않음"
-    }
     val pyDjangoSettings: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "Django 配置"
         AppLanguage.ENGLISH -> "Django Settings"
@@ -5007,18 +5079,6 @@ object StringsD {
         AppLanguage.JAPANESE -> "static"
         AppLanguage.KOREAN -> "static"
     }
-    val pyDjangoAllowedHosts: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "提示：ALLOWED_HOSTS 已自动设置为 ['*']"
-        AppLanguage.ENGLISH -> "Tip: ALLOWED_HOSTS is auto-set to ['*']"
-        AppLanguage.ARABIC -> "تلميح: تم ضبط ALLOWED_HOSTS تلقائياً على ['*']"
-        AppLanguage.PORTUGUESE -> "Dica: ALLOWED_HOSTS foi definido automaticamente para ['*']"
-        AppLanguage.SPANISH -> "Consejo: ALLOWED_HOSTS se configuró automáticamente a ['*']"
-        AppLanguage.FRENCH -> "Astuce : ALLOWED_HOSTS est automatiquement défini sur ['*']"
-        AppLanguage.GERMAN -> "Tipp: ALLOWED_HOSTS wurde automatisch auf ['*'] gesetzt"
-        AppLanguage.RUSSIAN -> "Подсказка: ALLOWED_HOSTS автоматически установлен на ['*']"
-        AppLanguage.JAPANESE -> "ヒント: ALLOWED_HOSTS は自動で ['*'] に設定されます"
-        AppLanguage.KOREAN -> "팁: ALLOWED_HOSTS가 자동으로 ['*']로 설정됩니다"
-    }
     val pyFastapiConfig: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "FastAPI 配置"
         AppLanguage.ENGLISH -> "FastAPI Settings"
@@ -5043,19 +5103,6 @@ object StringsD {
         AppLanguage.JAPANESE -> "APIドキュメントエンドポイント: /docs (Swagger) · /redoc (ReDoc)"
         AppLanguage.KOREAN -> "API 문서 엔드포인트: /docs (Swagger) · /redoc (ReDoc)"
     }
-    val pyFastapiAsgiHint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "推荐使用 Uvicorn 作为 ASGI 服务器"
-        AppLanguage.ENGLISH -> "Uvicorn recommended as ASGI server"
-        AppLanguage.ARABIC -> "يوصى باستخدام Uvicorn كخادم ASGI"
-        AppLanguage.PORTUGUESE -> "Uvicorn recomendado como servidor ASGI"
-        AppLanguage.SPANISH -> "Uvicorn recomendado como servidor ASGI"
-        AppLanguage.FRENCH -> "Uvicorn recommandé comme serveur ASGI"
-        AppLanguage.GERMAN -> "Uvicorn als ASGI-Server empfohlen"
-        AppLanguage.RUSSIAN -> "Рекомендуется Uvicorn как ASGI-сервер"
-        AppLanguage.JAPANESE -> "ASGI サーバーとして Uvicorn を推奨"
-        AppLanguage.KOREAN -> "ASGI 서버로 Uvicorn 권장"
-    }
-
     val goHeroTitle: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "Go 服务"
         AppLanguage.ENGLISH -> "Go Service"
@@ -5079,88 +5126,6 @@ object StringsD {
         AppLanguage.RUSSIAN -> "Упаковать веб-сервис Go как самостоятельное приложение Android"
         AppLanguage.JAPANESE -> "Go Web サービスを独立した Android アプリとしてパッケージ化"
         AppLanguage.KOREAN -> "Go 웹 서비스를 독립 Android 앱으로 패키징"
-    }
-    fun goFrameworkTip(framework: String?): String? = when (Strings.lang) {
-        AppLanguage.CHINESE -> when (framework?.lowercase()) {
-            "gin" -> "Gin：已自动设置 GIN_MODE=release，路由配置适合生产环境。"
-            "fiber" -> "Fiber：Android 环境下默认关闭 Prefork，启用 Fasthttp 引擎。"
-            "echo" -> "Echo：已自动配置 Logger 与 Recover 中间件。"
-            "chi" -> "Chi：轻量级且兼容标准库的路由器，中间件栈已就绪。"
-            "net_http" -> "net/http：使用标准库服务器，已启用优雅关闭。"
-            else -> null
-        }
-        AppLanguage.ENGLISH -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE is auto-set to release, and the router is tuned for production."
-            "fiber" -> "Fiber: Prefork is disabled on Android, and the Fasthttp engine stays active."
-            "echo" -> "Echo: Logger and Recover middleware are auto-configured."
-            "chi" -> "Chi: Lightweight stdlib-compatible router with middleware stack ready."
-            "net_http" -> "net/http: Standard library server with graceful shutdown enabled."
-            else -> null
-        }
-        AppLanguage.ARABIC -> when (framework?.lowercase()) {
-            "gin" -> "Gin: يتم ضبط GIN_MODE تلقائياً على release، ويُهيأ الموجّه للإنتاج."
-            "fiber" -> "Fiber: Prefork معطّل على Android، ومحرك Fasthttp يبقى نشطاً."
-            "echo" -> "Echo: تتم تهيئة وسائط Logger و Recover تلقائياً."
-            "chi" -> "Chi: موجّه خفيف متوافق مع المكتبة القياسية مع مكدس وسائط جاهز."
-            "net_http" -> "net/http: خادم المكتبة القياسية مع إيقاف أنيق مفعّل."
-            else -> null
-        }
-        AppLanguage.PORTUGUESE -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE é definido automaticamente como release e o router é ajustado para produção."
-            "fiber" -> "Fiber: Prefork fica desativado no Android e o motor Fasthttp permanece ativo."
-            "echo" -> "Echo: middlewares Logger e Recover são configurados automaticamente."
-            "chi" -> "Chi: router leve compatível com stdlib, com pilha de middleware pronta."
-            "net_http" -> "net/http: servidor da biblioteca padrão com desligamento gracioso habilitado."
-            else -> null
-        }
-        AppLanguage.SPANISH -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE se establece automáticamente en release y el router se ajusta para producción."
-            "fiber" -> "Fiber: Prefork se desactiva en Android y el motor Fasthttp sigue activo."
-            "echo" -> "Echo: los middlewares Logger y Recover se configuran automáticamente."
-            "chi" -> "Chi: router ligero compatible con stdlib, con pila de middleware lista."
-            "net_http" -> "net/http: servidor de la biblioteca estándar con apagado elegante habilitado."
-            else -> null
-        }
-        AppLanguage.FRENCH -> when (framework?.lowercase()) {
-            "gin" -> "Gin : GIN_MODE est défini automatiquement sur release et le routeur est réglé pour la production."
-            "fiber" -> "Fiber : Prefork est désactivé sur Android et le moteur Fasthttp reste actif."
-            "echo" -> "Echo : les middlewares Logger et Recover sont configurés automatiquement."
-            "chi" -> "Chi : routeur léger compatible stdlib avec pile de middlewares prête."
-            "net_http" -> "net/http : serveur de la bibliothèque standard avec arrêt gracieux activé."
-            else -> null
-        }
-        AppLanguage.GERMAN -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE wird automatisch auf release gesetzt und der Router für Produktion optimiert."
-            "fiber" -> "Fiber: Prefork ist unter Android deaktiviert, die Fasthttp-Engine bleibt aktiv."
-            "echo" -> "Echo: Logger- und Recover-Middleware werden automatisch konfiguriert."
-            "chi" -> "Chi: leichter stdlib-kompatibler Router mit vorbereiteter Middleware-Stack."
-            "net_http" -> "net/http: Standardbibliothek-Server mit graceful shutdown."
-            else -> null
-        }
-        AppLanguage.RUSSIAN -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE автоматически ставится в release, роутер настроен для продакшена."
-            "fiber" -> "Fiber: Prefork отключён на Android, движок Fasthttp остаётся активным."
-            "echo" -> "Echo: middleware Logger и Recover настраиваются автоматически."
-            "chi" -> "Chi: лёгкий роутер, совместимый со stdlib, со стеком middleware."
-            "net_http" -> "net/http: сервер стандартной библиотеки с graceful shutdown."
-            else -> null
-        }
-        AppLanguage.JAPANESE -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE を自動で release に設定し、本番向けにルータを調整します。"
-            "fiber" -> "Fiber: Android では Prefork を無効化し、Fasthttp エンジンを維持します。"
-            "echo" -> "Echo: Logger と Recover middleware を自動設定します。"
-            "chi" -> "Chi: stdlib 互換の軽量ルータ。middleware スタックを用意済みです。"
-            "net_http" -> "net/http: 標準ライブラリサーバー。graceful shutdown 対応。"
-            else -> null
-        }
-        AppLanguage.KOREAN -> when (framework?.lowercase()) {
-            "gin" -> "Gin: GIN_MODE가 자동으로 release로 설정되고 라우터가 프로덕션에 맞게 조정됩니다."
-            "fiber" -> "Fiber: Android에서는 Prefork가 비활성화되고 Fasthttp 엔진이 유지됩니다."
-            "echo" -> "Echo: Logger와 Recover 미들웨어가 자동 구성됩니다."
-            "chi" -> "Chi: stdlib 호환 경량 라우터와 준비된 미들웨어 스택."
-            "net_http" -> "net/http: 표준 라이브러리 서버, graceful shutdown 지원."
-            else -> null
-        }
     }
     val goModuleInfo: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "Go 模块信息"
@@ -7025,76 +6990,76 @@ object StringsD {
         AppLanguage.KOREAN -> "PHP 샘플 가져오기"
     }
     val samplePhpLaravelName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Laravel 博客"
-        AppLanguage.ENGLISH -> "Laravel Blog"
-        AppLanguage.ARABIC -> "مدونة Laravel"
-        AppLanguage.PORTUGUESE -> "Blog Laravel"
-        AppLanguage.SPANISH -> "Blog Laravel"
-        AppLanguage.FRENCH -> "Blog Laravel"
-        AppLanguage.GERMAN -> "Laravel-Blog"
-        AppLanguage.RUSSIAN -> "Блог Laravel"
-        AppLanguage.JAPANESE -> "Laravel ブログ"
-        AppLanguage.KOREAN -> "Laravel 블로그"
+        AppLanguage.CHINESE -> "离线帮助中心"
+        AppLanguage.ENGLISH -> "Offline help center"
+        AppLanguage.ARABIC -> "مركز المساعدة دون اتصال"
+        AppLanguage.PORTUGUESE -> "Central de ajuda offline"
+        AppLanguage.SPANISH -> "Ayuda sin conexión"
+        AppLanguage.FRENCH -> "Centre d’aide hors ligne"
+        AppLanguage.GERMAN -> "Offline-Hilfe"
+        AppLanguage.RUSSIAN -> "Офлайн-справка"
+        AppLanguage.JAPANESE -> "オフラインヘルプ"
+        AppLanguage.KOREAN -> "오프라인 도움말"
     }
     val samplePhpLaravelDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Laravel 框架博客示例，展示路由与 Blade 模板引擎"
-        AppLanguage.ENGLISH -> "Laravel blog demo with routing and Blade template engine"
-        AppLanguage.ARABIC -> "عرض مدونة Laravel مع التوجيه ومحرك قوالب Blade"
-        AppLanguage.PORTUGUESE -> "Demo de blog Laravel com roteamento e motor de templates Blade"
-        AppLanguage.SPANISH -> "Demo de blog Laravel con enrutamiento y motor de plantillas Blade"
-        AppLanguage.FRENCH -> "Démo de blog Laravel avec routage et moteur de templates Blade"
-        AppLanguage.GERMAN -> "Laravel-Blog-Demo mit Routing und Blade-Template-Engine"
-        AppLanguage.RUSSIAN -> "Демо блога Laravel с маршрутизацией и шаблонизатором Blade"
-        AppLanguage.JAPANESE -> "Laravel ブログデモ、ルーティングと Blade テンプレートエンジンを表示"
-        AppLanguage.KOREAN -> "Laravel 블로그 데모, 라우팅과 Blade 템플릿 엔진 포함"
+        AppLanguage.CHINESE -> "用 SQLite 管理常见问题，导出独立 HTML 帮助页"
+        AppLanguage.ENGLISH -> "Manage FAQs in SQLite and export a standalone HTML page"
+        AppLanguage.ARABIC -> "أدر الأسئلة في SQLite وصدّر صفحة HTML مستقلة"
+        AppLanguage.PORTUGUESE -> "Gerencie perguntas no SQLite e exporte uma página HTML"
+        AppLanguage.SPANISH -> "Gestiona preguntas con SQLite y exporta una página HTML"
+        AppLanguage.FRENCH -> "Gérer les questions dans SQLite et exporter une page HTML autonome"
+        AppLanguage.GERMAN -> "FAQ in SQLite verwalten und als HTML-Seite exportieren"
+        AppLanguage.RUSSIAN -> "Храните вопросы в SQLite и экспортируйте справку в HTML"
+        AppLanguage.JAPANESE -> "SQLite で FAQ を管理し、単独の HTML ページに出力"
+        AppLanguage.KOREAN -> "SQLite에서 FAQ를 관리하고 HTML 페이지로 내보내기"
     }
     val samplePhpSlimName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Slim REST API"
-        AppLanguage.ENGLISH -> "Slim REST API"
-        AppLanguage.ARABIC -> "Slim REST API"
-        AppLanguage.PORTUGUESE -> "Slim REST API"
-        AppLanguage.SPANISH -> "Slim REST API"
-        AppLanguage.FRENCH -> "Slim REST API"
-        AppLanguage.GERMAN -> "Slim REST API"
-        AppLanguage.RUSSIAN -> "Slim REST API"
-        AppLanguage.JAPANESE -> "Slim REST API"
-        AppLanguage.KOREAN -> "Slim REST API"
+        AppLanguage.CHINESE -> "问题跟踪器"
+        AppLanguage.ENGLISH -> "Issue tracker"
+        AppLanguage.ARABIC -> "متتبع المشكلات"
+        AppLanguage.PORTUGUESE -> "Rastreador de problemas"
+        AppLanguage.SPANISH -> "Seguimiento de incidencias"
+        AppLanguage.FRENCH -> "Suivi des problèmes"
+        AppLanguage.GERMAN -> "Fehlerverwaltung"
+        AppLanguage.RUSSIAN -> "Трекер проблем"
+        AppLanguage.JAPANESE -> "課題管理"
+        AppLanguage.KOREAN -> "문제 추적기"
     }
     val samplePhpSlimDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Slim 微框架 RESTful 接口示例，轻量高效"
-        AppLanguage.ENGLISH -> "Slim micro-framework RESTful API demo, lightweight and fast"
-        AppLanguage.ARABIC -> "عرض API RESTful بإطار Slim الخفيف والسريع"
-        AppLanguage.PORTUGUESE -> "Demo de API RESTful com micro-framework Slim, leve e rápido"
-        AppLanguage.SPANISH -> "Demo de API RESTful con micro-framework Slim, ligero y rápido"
-        AppLanguage.FRENCH -> "Démo d'API RESTful avec micro-framework Slim, léger et rapide"
-        AppLanguage.GERMAN -> "Slim-Microframework RESTful-API-Demo, leicht und schnell"
-        AppLanguage.RUSSIAN -> "Демо RESTful API на микро-фреймворке Slim, лёгкий и быстрый"
-        AppLanguage.JAPANESE -> "Slim マイクロフレームワークの RESTful API デモ、軽量・高速"
-        AppLanguage.KOREAN -> "Slim 마이크로 프레임워크 RESTful API 데모, 가볍고 빠름"
+        AppLanguage.CHINESE -> "记录测试问题，查看 REST 响应并导出清单"
+        AppLanguage.ENGLISH -> "Log test issues, inspect REST responses and export the list"
+        AppLanguage.ARABIC -> "سجّل المشكلات وافحص استجابات REST وصدّر القائمة"
+        AppLanguage.PORTUGUESE -> "Registre falhas, veja respostas REST e exporte a lista"
+        AppLanguage.SPANISH -> "Registra errores, revisa respuestas REST y exporta la lista"
+        AppLanguage.FRENCH -> "Consigner les problèmes, examiner les réponses REST et exporter la liste"
+        AppLanguage.GERMAN -> "Fehler erfassen, REST-Antworten prüfen und Liste exportieren"
+        AppLanguage.RUSSIAN -> "Записывайте ошибки, проверяйте ответы REST и экспортируйте список"
+        AppLanguage.JAPANESE -> "問題を記録し、REST 応答を確認して一覧を出力"
+        AppLanguage.KOREAN -> "문제 기록, REST 응답 확인 및 목록 내보내기"
     }
     val samplePhpVanillaName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "原生 PHP 应用"
-        AppLanguage.ENGLISH -> "Vanilla PHP App"
-        AppLanguage.ARABIC -> "تطبيق PHP أصلي"
-        AppLanguage.PORTUGUESE -> "App PHP Vanilla"
-        AppLanguage.SPANISH -> "App PHP Vanilla"
-        AppLanguage.FRENCH -> "App PHP Vanilla"
-        AppLanguage.GERMAN -> "Vanilla-PHP-App"
-        AppLanguage.RUSSIAN -> "Приложение на чистом PHP"
-        AppLanguage.JAPANESE -> "素の PHP アプリ"
-        AppLanguage.KOREAN -> "순수 PHP 앱"
+        AppLanguage.CHINESE -> "PHP 会话调试"
+        AppLanguage.ENGLISH -> "PHP session inspector"
+        AppLanguage.ARABIC -> "فحص جلسة PHP"
+        AppLanguage.PORTUGUESE -> "Inspetor de sessão PHP"
+        AppLanguage.SPANISH -> "Inspector de sesión PHP"
+        AppLanguage.FRENCH -> "Inspection de session PHP"
+        AppLanguage.GERMAN -> "PHP-Sitzungsprüfung"
+        AppLanguage.RUSSIAN -> "Проверка сеанса PHP"
+        AppLanguage.JAPANESE -> "PHP セッション確認"
+        AppLanguage.KOREAN -> "PHP 세션 검사"
     }
     val samplePhpVanillaDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "无框架原生 PHP 开发示例，展示基本 Web 功能"
-        AppLanguage.ENGLISH -> "No-framework PHP demo showcasing basic web features"
-        AppLanguage.ARABIC -> "عرض PHP بدون إطار عمل يعرض ميزات الويب الأساسية"
-        AppLanguage.PORTUGUESE -> "Demo de PHP sem framework mostrando recursos web básicos"
-        AppLanguage.SPANISH -> "Demo de PHP sin framework que muestra funciones web básicas"
-        AppLanguage.FRENCH -> "Démo PHP sans framework présentant les fonctionnalités web de base"
-        AppLanguage.GERMAN -> "PHP-Demo ohne Framework, zeigt grundlegende Web-Funktionen"
-        AppLanguage.RUSSIAN -> "Демо PHP без фреймворка, демонстрирует базовые веб-функции"
-        AppLanguage.JAPANESE -> "フレームワークなしの PHP デモ、基本的な Web 機能を表示"
-        AppLanguage.KOREAN -> "프레임워크 없는 PHP 데모, 기본 웹 기능 소개"
+        AppLanguage.CHINESE -> "读写会话数据，查看服务器时间和内存"
+        AppLanguage.ENGLISH -> "Edit session values and check server time and memory"
+        AppLanguage.ARABIC -> "عدّل بيانات الجلسة واعرض وقت الخادم والذاكرة"
+        AppLanguage.PORTUGUESE -> "Edite a sessão e veja a hora e a memória do servidor"
+        AppLanguage.SPANISH -> "Edita la sesión y consulta la hora y memoria del servidor"
+        AppLanguage.FRENCH -> "Modifiez la session et consultez l’heure et la mémoire du serveur"
+        AppLanguage.GERMAN -> "Sitzungsdaten bearbeiten, Serverzeit und Speicher prüfen"
+        AppLanguage.RUSSIAN -> "Данные сеанса, время сервера и память"
+        AppLanguage.JAPANESE -> "セッションを編集しサーバー時刻とメモリを確認"
+        AppLanguage.KOREAN -> "세션 편집, 서버 시간 및 메모리 확인"
     }
     val sampleTagMvc: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "MVC"
@@ -7158,76 +7123,76 @@ object StringsD {
         AppLanguage.KOREAN -> "Python 샘플 가져오기"
     }
     val samplePythonFlaskName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Flask 仪表盘"
-        AppLanguage.ENGLISH -> "Flask Dashboard"
-        AppLanguage.ARABIC -> "لوحة تحكم Flask"
-        AppLanguage.PORTUGUESE -> "Painel Flask"
-        AppLanguage.SPANISH -> "Panel Flask"
-        AppLanguage.FRENCH -> "Tableau de bord Flask"
-        AppLanguage.GERMAN -> "Flask-Dashboard"
-        AppLanguage.RUSSIAN -> "Панель Flask"
-        AppLanguage.JAPANESE -> "Flask ダッシュボード"
-        AppLanguage.KOREAN -> "Flask 대시보드"
+        AppLanguage.CHINESE -> "应用日志分析"
+        AppLanguage.ENGLISH -> "App log analyzer"
+        AppLanguage.ARABIC -> "محلل سجلات التطبيق"
+        AppLanguage.PORTUGUESE -> "Análise de logs"
+        AppLanguage.SPANISH -> "Analizador de registros"
+        AppLanguage.FRENCH -> "Analyse de journaux"
+        AppLanguage.GERMAN -> "App-Protokollanalyse"
+        AppLanguage.RUSSIAN -> "Анализ журналов"
+        AppLanguage.JAPANESE -> "アプリログ解析"
+        AppLanguage.KOREAN -> "앱 로그 분석"
     }
     val samplePythonFlaskDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Flask 框架数据仪表盘示例，展示 Jinja2 模板渲染"
-        AppLanguage.ENGLISH -> "Flask dashboard demo with Jinja2 template rendering"
-        AppLanguage.ARABIC -> "عرض لوحة تحكم Flask مع عرض قوالب Jinja2"
-        AppLanguage.PORTUGUESE -> "Demo de painel Flask com renderização de templates Jinja2"
-        AppLanguage.SPANISH -> "Demo de panel Flask con renderizado de plantillas Jinja2"
-        AppLanguage.FRENCH -> "Démo de tableau de bord Flask avec rendu de templates Jinja2"
-        AppLanguage.GERMAN -> "Flask-Dashboard-Demo mit Jinja2-Template-Rendering"
-        AppLanguage.RUSSIAN -> "Демо панели Flask с рендерингом шаблонов Jinja2"
-        AppLanguage.JAPANESE -> "Flask ダッシュボードデモ、Jinja2 テンプレートレンダリングを表示"
-        AppLanguage.KOREAN -> "Flask 대시보드 데모, Jinja2 템플릿 렌더링 포함"
+        AppLanguage.CHINESE -> "导入日志，按级别和关键词筛选并导出"
+        AppLanguage.ENGLISH -> "Import logs, filter by level or keyword and export matches"
+        AppLanguage.ARABIC -> "استورد السجلات وصفّها حسب المستوى أو الكلمة وصدّر النتائج"
+        AppLanguage.PORTUGUESE -> "Importe logs, filtre por nível ou palavra e exporte"
+        AppLanguage.SPANISH -> "Importa registros, filtra por nivel o palabra y exporta"
+        AppLanguage.FRENCH -> "Importer les journaux, filtrer par niveau ou mot et exporter"
+        AppLanguage.GERMAN -> "Protokolle importieren, nach Stufe oder Text filtern und exportieren"
+        AppLanguage.RUSSIAN -> "Импортируйте журналы, фильтруйте по уровню или слову и экспортируйте"
+        AppLanguage.JAPANESE -> "ログを読み込み、レベルや語句で絞り込んで出力"
+        AppLanguage.KOREAN -> "로그 가져오기, 수준 및 키워드 필터링, 내보내기"
     }
     val samplePythonFastapiName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "FastAPI 书店"
-        AppLanguage.ENGLISH -> "FastAPI Bookstore"
-        AppLanguage.ARABIC -> "مكتبة FastAPI"
-        AppLanguage.PORTUGUESE -> "Livraria FastAPI"
-        AppLanguage.SPANISH -> "Librería FastAPI"
-        AppLanguage.FRENCH -> "Librairie FastAPI"
-        AppLanguage.GERMAN -> "FastAPI-Buchhandlung"
-        AppLanguage.RUSSIAN -> "Книжный магазин FastAPI"
-        AppLanguage.JAPANESE -> "FastAPI ブックストア"
-        AppLanguage.KOREAN -> "FastAPI 서점"
+        AppLanguage.CHINESE -> "站点管理器"
+        AppLanguage.ENGLISH -> "Site manager"
+        AppLanguage.ARABIC -> "مدير المواقع"
+        AppLanguage.PORTUGUESE -> "Gerenciador de sites"
+        AppLanguage.SPANISH -> "Gestor de sitios"
+        AppLanguage.FRENCH -> "Gestionnaire de sites"
+        AppLanguage.GERMAN -> "Websiteverwaltung"
+        AppLanguage.RUSSIAN -> "Менеджер сайтов"
+        AppLanguage.JAPANESE -> "サイト管理"
+        AppLanguage.KOREAN -> "사이트 관리"
     }
     val samplePythonFastapiDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "FastAPI 书店 REST API 示例，自动生成 OpenAPI 文档"
-        AppLanguage.ENGLISH -> "FastAPI bookstore REST API with auto-generated OpenAPI docs"
-        AppLanguage.ARABIC -> "API مكتبة FastAPI مع توثيق OpenAPI تلقائي"
-        AppLanguage.PORTUGUESE -> "API REST de livraria FastAPI com docs OpenAPI gerados automaticamente"
-        AppLanguage.SPANISH -> "API REST de librería FastAPI con docs OpenAPI autogenerados"
-        AppLanguage.FRENCH -> "API REST de librairie FastAPI avec docs OpenAPI auto-générés"
-        AppLanguage.GERMAN -> "FastAPI-Buchhandlungs-REST-API mit auto-generierter OpenAPI-Doku"
-        AppLanguage.RUSSIAN -> "REST API книжного магазина FastAPI с автогенерацией OpenAPI-документации"
-        AppLanguage.JAPANESE -> "FastAPI 書店の REST API、OpenAPI ドキュメントを自動生成"
-        AppLanguage.KOREAN -> "FastAPI 서점 REST API, OpenAPI 문서 자동 생성"
+        AppLanguage.CHINESE -> "用 SQLite 收藏、分类和导出网址"
+        AppLanguage.ENGLISH -> "Organize links in SQLite by category and export them"
+        AppLanguage.ARABIC -> "صنّف الروابط في SQLite وصدّرها"
+        AppLanguage.PORTUGUESE -> "Organize links no SQLite e exporte por categoria"
+        AppLanguage.SPANISH -> "Organiza enlaces en SQLite por categoría y expórtalos"
+        AppLanguage.FRENCH -> "Classer les liens dans SQLite et les exporter"
+        AppLanguage.GERMAN -> "Links in SQLite kategorisieren und exportieren"
+        AppLanguage.RUSSIAN -> "Группируйте ссылки в SQLite и экспортируйте их"
+        AppLanguage.JAPANESE -> "SQLite で URL を分類して出力"
+        AppLanguage.KOREAN -> "SQLite에서 링크 분류 및 내보내기"
     }
     val samplePythonDjangoName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Django 站点"
-        AppLanguage.ENGLISH -> "Django Site"
-        AppLanguage.ARABIC -> "موقع Django"
-        AppLanguage.PORTUGUESE -> "Site Django"
-        AppLanguage.SPANISH -> "Sitio Django"
-        AppLanguage.FRENCH -> "Site Django"
-        AppLanguage.GERMAN -> "Django-Site"
-        AppLanguage.RUSSIAN -> "Сайт Django"
-        AppLanguage.JAPANESE -> "Django サイト"
-        AppLanguage.KOREAN -> "Django 사이트"
+        AppLanguage.CHINESE -> "版本更新日志"
+        AppLanguage.ENGLISH -> "Release notes"
+        AppLanguage.ARABIC -> "ملاحظات الإصدار"
+        AppLanguage.PORTUGUESE -> "Notas de versão"
+        AppLanguage.SPANISH -> "Notas de versión"
+        AppLanguage.FRENCH -> "Notes de version"
+        AppLanguage.GERMAN -> "Versionshinweise"
+        AppLanguage.RUSSIAN -> "Журнал версий"
+        AppLanguage.JAPANESE -> "リリースノート"
+        AppLanguage.KOREAN -> "릴리스 노트"
     }
     val samplePythonDjangoDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Django 全栈站点示例，展示 ORM 与管理后台"
-        AppLanguage.ENGLISH -> "Django full-stack site demo with ORM and admin panel"
-        AppLanguage.ARABIC -> "عرض موقع Django كامل مع ORM ولوحة الإدارة"
-        AppLanguage.PORTUGUESE -> "Demo de site Django full-stack com ORM e painel admin"
-        AppLanguage.SPANISH -> "Demo de sitio Django full-stack con ORM y panel admin"
-        AppLanguage.FRENCH -> "Démo de site Django full-stack avec ORM et panneau admin"
-        AppLanguage.GERMAN -> "Django-Fullstack-Site-Demo mit ORM und Admin-Panel"
-        AppLanguage.RUSSIAN -> "Демо fullstack-сайта Django с ORM и админ-панелью"
-        AppLanguage.JAPANESE -> "Django フルスタックサイトデモ、ORMと管理画面を表示"
-        AppLanguage.KOREAN -> "Django 풀스택 사이트 데모, ORM과 관리 패널 포함"
+        AppLanguage.CHINESE -> "保存版本草稿，导出已发布的 Markdown 更新日志"
+        AppLanguage.ENGLISH -> "Save drafts and export published notes as Markdown"
+        AppLanguage.ARABIC -> "احفظ المسودات وصدّر الملاحظات المنشورة بصيغة Markdown"
+        AppLanguage.PORTUGUESE -> "Salve rascunhos e exporte notas publicadas em Markdown"
+        AppLanguage.SPANISH -> "Guarda borradores y exporta notas publicadas en Markdown"
+        AppLanguage.FRENCH -> "Enregistrer les brouillons et exporter les notes publiées en Markdown"
+        AppLanguage.GERMAN -> "Entwürfe speichern und veröffentlichte Hinweise als Markdown exportieren"
+        AppLanguage.RUSSIAN -> "Сохраняйте черновики и экспортируйте опубликованные записи в Markdown"
+        AppLanguage.JAPANESE -> "下書きを保存し、公開済みの変更履歴を Markdown に出力"
+        AppLanguage.KOREAN -> "초안 저장 및 게시한 기록을 Markdown으로 내보내기"
     }
     val sampleTagWsgi: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "WSGI"
@@ -7303,76 +7268,76 @@ object StringsD {
         AppLanguage.KOREAN -> "Go 샘플 가져오기"
     }
     val sampleGoGinName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Gin REST API"
-        AppLanguage.ENGLISH -> "Gin REST API"
-        AppLanguage.ARABIC -> "Gin REST API"
-        AppLanguage.PORTUGUESE -> "Gin REST API"
-        AppLanguage.SPANISH -> "Gin REST API"
-        AppLanguage.FRENCH -> "Gin REST API"
-        AppLanguage.GERMAN -> "Gin REST API"
-        AppLanguage.RUSSIAN -> "Gin REST API"
-        AppLanguage.JAPANESE -> "Gin REST API"
-        AppLanguage.KOREAN -> "Gin REST API"
+        AppLanguage.CHINESE -> "APK 与 ZIP 分析"
+        AppLanguage.ENGLISH -> "APK and ZIP inspector"
+        AppLanguage.ARABIC -> "فحص APK وZIP"
+        AppLanguage.PORTUGUESE -> "Inspetor de APK e ZIP"
+        AppLanguage.SPANISH -> "Inspector de APK y ZIP"
+        AppLanguage.FRENCH -> "Inspection APK et ZIP"
+        AppLanguage.GERMAN -> "APK- und ZIP-Analyse"
+        AppLanguage.RUSSIAN -> "Анализ APK и ZIP"
+        AppLanguage.JAPANESE -> "APK・ZIP 解析"
+        AppLanguage.KOREAN -> "APK 및 ZIP 분석"
     }
     val sampleGoGinDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Gin 框架 RESTful 接口示例，中间件与路由组"
-        AppLanguage.ENGLISH -> "Gin RESTful API demo with middleware and route groups"
-        AppLanguage.ARABIC -> "عرض Gin REST API مع الوسيط ومجموعات التوجيه"
-        AppLanguage.PORTUGUESE -> "Demo de API RESTful Gin com middleware e grupos de rotas"
-        AppLanguage.SPANISH -> "Demo de API RESTful Gin con middleware y grupos de rutas"
-        AppLanguage.FRENCH -> "Démo d'API RESTful Gin avec middleware et groupes de routes"
-        AppLanguage.GERMAN -> "Gin RESTful-API-Demo mit Middleware und Routengruppen"
-        AppLanguage.RUSSIAN -> "Демо RESTful API Gin с middleware и группами маршрутов"
-        AppLanguage.JAPANESE -> "Gin RESTful API デモ、ミドルウェアとルートグループ含む"
-        AppLanguage.KOREAN -> "Gin RESTful API 데모, 미들웨어와 라우트 그룹 포함"
+        AppLanguage.CHINESE -> "查看包内文件、压缩体积和最大资源"
+        AppLanguage.ENGLISH -> "Inspect files, compressed sizes and largest assets"
+        AppLanguage.ARABIC -> "افحص الملفات وأحجامها المضغوطة وأكبر الموارد"
+        AppLanguage.PORTUGUESE -> "Veja arquivos, tamanhos compactados e maiores recursos"
+        AppLanguage.SPANISH -> "Consulta archivos, tamaños comprimidos y recursos más grandes"
+        AppLanguage.FRENCH -> "Examiner les fichiers, leur taille compressée et les ressources volumineuses"
+        AppLanguage.GERMAN -> "Dateien, komprimierte Größen und größte Ressourcen prüfen"
+        AppLanguage.RUSSIAN -> "Смотрите файлы, сжатый размер и крупнейшие ресурсы"
+        AppLanguage.JAPANESE -> "ファイルの圧縮サイズと大きなリソースを確認"
+        AppLanguage.KOREAN -> "파일 크기, 압축 크기 및 대용량 리소스 확인"
     }
     val sampleGoFiberName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Fiber Web 应用"
-        AppLanguage.ENGLISH -> "Fiber Web App"
-        AppLanguage.ARABIC -> "تطبيق Fiber Web"
-        AppLanguage.PORTUGUESE -> "App Web Fiber"
-        AppLanguage.SPANISH -> "App Web Fiber"
-        AppLanguage.FRENCH -> "App Web Fiber"
-        AppLanguage.GERMAN -> "Fiber-Web-App"
-        AppLanguage.RUSSIAN -> "Веб-приложение Fiber"
-        AppLanguage.JAPANESE -> "Fiber Web アプリ"
-        AppLanguage.KOREAN -> "Fiber 웹 앱"
+        AppLanguage.CHINESE -> "Go 内存监控"
+        AppLanguage.ENGLISH -> "Go memory monitor"
+        AppLanguage.ARABIC -> "مراقب ذاكرة Go"
+        AppLanguage.PORTUGUESE -> "Monitor de memória Go"
+        AppLanguage.SPANISH -> "Monitor de memoria Go"
+        AppLanguage.FRENCH -> "Suivi de mémoire Go"
+        AppLanguage.GERMAN -> "Go-Speichermonitor"
+        AppLanguage.RUSSIAN -> "Монитор памяти Go"
+        AppLanguage.JAPANESE -> "Go メモリ監視"
+        AppLanguage.KOREAN -> "Go 메모리 모니터"
     }
     val sampleGoFiberDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Fiber 框架 Web 应用示例，Express 风格高性能路由"
-        AppLanguage.ENGLISH -> "Fiber web app demo with Express-style high-performance routing"
-        AppLanguage.ARABIC -> "عرض Fiber بأسلوب Express مع توجيه عالي الأداء"
-        AppLanguage.PORTUGUESE -> "Demo de app web Fiber com roteamento de alta performance estilo Express"
-        AppLanguage.SPANISH -> "Demo de app web Fiber con enrutamiento de alto rendimiento estilo Express"
-        AppLanguage.FRENCH -> "Démo d'app web Fiber avec routage haute performance style Express"
-        AppLanguage.GERMAN -> "Fiber-Web-App-Demo mit Express-artigem High-Performance-Routing"
-        AppLanguage.RUSSIAN -> "Демо веб-приложения Fiber с высокопроизводительной маршрутизацией в стиле Express"
-        AppLanguage.JAPANESE -> "Fiber Web アプリデモ、Express 風の高性能ルーティング"
-        AppLanguage.KOREAN -> "Fiber 웹 앱 데모, Express 스타일 고성능 라우팅"
+        AppLanguage.CHINESE -> "实时查看堆内存、协程和垃圾回收"
+        AppLanguage.ENGLISH -> "Track heap memory, goroutines and garbage collection"
+        AppLanguage.ARABIC -> "راقب ذاكرة الكومة وGoroutines وجمع المهملات"
+        AppLanguage.PORTUGUESE -> "Monitore heap, goroutines e coleta de lixo"
+        AppLanguage.SPANISH -> "Supervisa heap, goroutines y recolección de basura"
+        AppLanguage.FRENCH -> "Suivez le tas, les goroutines et le ramasse-miettes"
+        AppLanguage.GERMAN -> "Heap, Goroutinen und Garbage Collection verfolgen"
+        AppLanguage.RUSSIAN -> "Память кучи, горутины и сборка мусора"
+        AppLanguage.JAPANESE -> "ヒープ、ゴルーチン、GC を監視"
+        AppLanguage.KOREAN -> "힙, 고루틴, 가비지 컬렉션 모니터링"
     }
     val sampleGoEchoName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Echo 服务器"
-        AppLanguage.ENGLISH -> "Echo Server"
-        AppLanguage.ARABIC -> "خادم Echo"
-        AppLanguage.PORTUGUESE -> "Servidor Echo"
-        AppLanguage.SPANISH -> "Servidor Echo"
-        AppLanguage.FRENCH -> "Serveur Echo"
-        AppLanguage.GERMAN -> "Echo-Server"
-        AppLanguage.RUSSIAN -> "Сервер Echo"
-        AppLanguage.JAPANESE -> "Echo サーバー"
-        AppLanguage.KOREAN -> "Echo 서버"
+        AppLanguage.CHINESE -> "本地服务测速"
+        AppLanguage.ENGLISH -> "Local service latency"
+        AppLanguage.ARABIC -> "زمن استجابة الخدمة المحلية"
+        AppLanguage.PORTUGUESE -> "Latência do serviço local"
+        AppLanguage.SPANISH -> "Latencia del servicio local"
+        AppLanguage.FRENCH -> "Latence du service local"
+        AppLanguage.GERMAN -> "Lokale Dienstlatenz"
+        AppLanguage.RUSSIAN -> "Задержка локального сервиса"
+        AppLanguage.JAPANESE -> "ローカルサービス応答時間"
+        AppLanguage.KOREAN -> "로컬 서비스 응답 시간"
     }
     val sampleGoEchoDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Echo 框架服务器示例，极简 API 与自动绑定"
-        AppLanguage.ENGLISH -> "Echo server demo with minimal API and auto-binding"
-        AppLanguage.ARABIC -> "عرض خادم Echo مع API بسيط وربط تلقائي"
-        AppLanguage.PORTUGUESE -> "Demo de servidor Echo com API minimalista e auto-binding"
-        AppLanguage.SPANISH -> "Demo de servidor Echo con API minimalista y auto-binding"
-        AppLanguage.FRENCH -> "Démo de serveur Echo avec API minimale et auto-binding"
-        AppLanguage.GERMAN -> "Echo-Server-Demo mit minimaler API und Auto-Binding"
-        AppLanguage.RUSSIAN -> "Демо сервера Echo с минималистичным API и авто-биндингом"
-        AppLanguage.JAPANESE -> "Echo サーバーデモ、最小 API と自動バインディング"
-        AppLanguage.KOREAN -> "Echo 서버 데모, 최소 API와 자동 바인딩"
+        AppLanguage.CHINESE -> "测量请求耗时并查看服务统计"
+        AppLanguage.ENGLISH -> "Measure request latency and inspect server statistics"
+        AppLanguage.ARABIC -> "قس زمن الطلب وراجع إحصاءات الخادم"
+        AppLanguage.PORTUGUESE -> "Meça a latência e veja estatísticas do servidor"
+        AppLanguage.SPANISH -> "Mide la latencia y consulta estadísticas del servidor"
+        AppLanguage.FRENCH -> "Mesurez la latence et consultez les statistiques du serveur"
+        AppLanguage.GERMAN -> "Latenz messen und Serverstatistiken ansehen"
+        AppLanguage.RUSSIAN -> "Задержка запросов и статистика сервера"
+        AppLanguage.JAPANESE -> "リクエストの遅延とサーバー統計を確認"
+        AppLanguage.KOREAN -> "요청 지연 시간과 서버 통계 확인"
     }
     val sampleTagMiddleware: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "中间件"
@@ -7424,64 +7389,64 @@ object StringsD {
         AppLanguage.KOREAN -> "Node.js 샘플 가져오기"
     }
     val sampleNodeExpressName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "待办事项应用"
-        AppLanguage.ENGLISH -> "Todo App"
-        AppLanguage.ARABIC -> "تطبيق المهام"
-        AppLanguage.PORTUGUESE -> "App de Tarefas"
-        AppLanguage.SPANISH -> "App de Tareas"
-        AppLanguage.FRENCH -> "App de Tâches"
-        AppLanguage.GERMAN -> "Todo-App"
-        AppLanguage.RUSSIAN -> "Приложение задач"
-        AppLanguage.JAPANESE -> "Todo アプリ"
-        AppLanguage.KOREAN -> "할 일 앱"
+        AppLanguage.CHINESE -> "APK 发布检查清单"
+        AppLanguage.ENGLISH -> "APK release checklist"
+        AppLanguage.ARABIC -> "قائمة فحص إصدار APK"
+        AppLanguage.PORTUGUESE -> "Lista de verificação do APK"
+        AppLanguage.SPANISH -> "Lista de publicación del APK"
+        AppLanguage.FRENCH -> "Liste de contrôle APK"
+        AppLanguage.GERMAN -> "APK-Freigabecheckliste"
+        AppLanguage.RUSSIAN -> "Проверка перед выпуском APK"
+        AppLanguage.JAPANESE -> "APK 公開チェックリスト"
+        AppLanguage.KOREAN -> "APK 출시 체크리스트"
     }
     val sampleNodeExpressDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "完整的待办事项应用，支持添加/完成/删除任务，Material Design 风格 UI"
-        AppLanguage.ENGLISH -> "Full-featured Todo app with add/complete/delete tasks, Material Design UI"
-        AppLanguage.ARABIC -> "تطبيق مهام كامل مع إضافة/إكمال/حذف المهام، واجهة Material Design"
-        AppLanguage.PORTUGUESE -> "App de tarefas completo com adicionar/concluir/excluir, UI Material Design"
-        AppLanguage.SPANISH -> "App de tareas completa con añadir/completar/eliminar, UI Material Design"
-        AppLanguage.FRENCH -> "App de tâches complète avec ajouter/terminer/supprimer, UI Material Design"
-        AppLanguage.GERMAN -> "Vollwertige Todo-App mit Hinzufügen/Erledigen/Löschen, Material Design UI"
-        AppLanguage.RUSSIAN -> "Полноценное приложение задач с добавлением/завершением/удалением, UI Material Design"
-        AppLanguage.JAPANESE -> "フル機能の Todo アプリ、追加/完了/削除対応、Material Design UI"
-        AppLanguage.KOREAN -> "모든 기능의 할 일 앱, 추가/완료/삭제 지원, Material Design UI"
+        AppLanguage.CHINESE -> "跟踪打包和安装测试进度，导出 Markdown 清单"
+        AppLanguage.ENGLISH -> "Track build and install tests and export a Markdown checklist"
+        AppLanguage.ARABIC -> "تابع اختبارات البناء والتثبيت وصدّر قائمة Markdown"
+        AppLanguage.PORTUGUESE -> "Acompanhe testes de criação e instalação e exporte em Markdown"
+        AppLanguage.SPANISH -> "Controla pruebas de compilación e instalación y exporta a Markdown"
+        AppLanguage.FRENCH -> "Suivre les tests de compilation et d’installation et exporter en Markdown"
+        AppLanguage.GERMAN -> "Build- und Installationstests verfolgen und als Markdown exportieren"
+        AppLanguage.RUSSIAN -> "Отмечайте проверки сборки и установки и экспортируйте список в Markdown"
+        AppLanguage.JAPANESE -> "ビルドとインストールのテストを記録して Markdown に出力"
+        AppLanguage.KOREAN -> "빌드 및 설치 테스트 추적, Markdown으로 내보내기"
     }
     val sampleNodeFastifyName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "系统监控仪表盘"
-        AppLanguage.ENGLISH -> "System Monitor Dashboard"
-        AppLanguage.ARABIC -> "لوحة مراقبة النظام"
-        AppLanguage.PORTUGUESE -> "Painel de Monitoramento do Sistema"
-        AppLanguage.SPANISH -> "Panel de Monitorización del Sistema"
-        AppLanguage.FRENCH -> "Tableau de Bord de Surveillance Système"
-        AppLanguage.GERMAN -> "System-Monitor-Dashboard"
-        AppLanguage.RUSSIAN -> "Панель мониторинга системы"
-        AppLanguage.JAPANESE -> "システムモニターダッシュボード"
-        AppLanguage.KOREAN -> "시스템 모니터 대시보드"
+        AppLanguage.CHINESE -> "Node.js 进程监控"
+        AppLanguage.ENGLISH -> "Node.js process monitor"
+        AppLanguage.ARABIC -> "مراقب عمليات Node.js"
+        AppLanguage.PORTUGUESE -> "Monitor de processo Node.js"
+        AppLanguage.SPANISH -> "Monitor de proceso Node.js"
+        AppLanguage.FRENCH -> "Suivi du processus Node.js"
+        AppLanguage.GERMAN -> "Node.js-Prozessmonitor"
+        AppLanguage.RUSSIAN -> "Монитор процесса Node.js"
+        AppLanguage.JAPANESE -> "Node.js プロセス監視"
+        AppLanguage.KOREAN -> "Node.js 프로세스 모니터"
     }
     val sampleNodeFastifyDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "实时系统监控仪表盘，显示 CPU/内存/请求统计，深色主题"
-        AppLanguage.ENGLISH -> "Real-time system monitor showing CPU/memory/request stats, dark theme"
-        AppLanguage.ARABIC -> "مراقب نظام في الوقت الفعلي يعرض إحصائيات CPU/الذاكرة/الطلبات"
-        AppLanguage.PORTUGUESE -> "Monitor de sistema em tempo real com estatísticas de CPU/memória/requisições, tema escuro"
-        AppLanguage.SPANISH -> "Monitor de sistema en tiempo real con estadísticas de CPU/memoria/solicitudes, tema oscuro"
-        AppLanguage.FRENCH -> "Surveillance système en temps réel avec stats CPU/mémoire/requêtes, thème sombre"
-        AppLanguage.GERMAN -> "Echtzeit-Systemmonitor mit CPU-/Speicher-/Request-Statistiken, Dark Theme"
-        AppLanguage.RUSSIAN -> "Мониторинг системы в реальном времени со статистикой CPU/памяти/запросов, тёмная тема"
-        AppLanguage.JAPANESE -> "リアルタイムシステムモニター、CPU/メモリ/リクエスト統計を表示、ダークテーマ"
-        AppLanguage.KOREAN -> "실시간 시스템 모니터, CPU/메모리/요청 통계 표시, 다크 테마"
+        AppLanguage.CHINESE -> "查看进程 CPU、内存和请求量的实时变化"
+        AppLanguage.ENGLISH -> "Track process CPU, memory and requests in real time"
+        AppLanguage.ARABIC -> "تابع المعالج والذاكرة والطلبات لحظيًا"
+        AppLanguage.PORTUGUESE -> "Acompanhe CPU, memória e solicitações em tempo real"
+        AppLanguage.SPANISH -> "Consulta CPU, memoria y solicitudes en tiempo real"
+        AppLanguage.FRENCH -> "Suivez le processeur, la mémoire et les requêtes en direct"
+        AppLanguage.GERMAN -> "CPU, Speicher und Anfragen in Echtzeit verfolgen"
+        AppLanguage.RUSSIAN -> "Процессор, память и запросы в реальном времени"
+        AppLanguage.JAPANESE -> "CPU、メモリ、リクエストをリアルタイムで確認"
+        AppLanguage.KOREAN -> "실시간 CPU, 메모리 및 요청 확인"
     }
     val sampleNodeKoaName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Markdown 笔记"
-        AppLanguage.ENGLISH -> "Markdown Notes"
-        AppLanguage.ARABIC -> "ملاحظات Markdown"
-        AppLanguage.PORTUGUESE -> "Notas Markdown"
-        AppLanguage.SPANISH -> "Notas Markdown"
-        AppLanguage.FRENCH -> "Notes Markdown"
-        AppLanguage.GERMAN -> "Markdown-Notizen"
-        AppLanguage.RUSSIAN -> "Заметки Markdown"
-        AppLanguage.JAPANESE -> "Markdown メモ"
-        AppLanguage.KOREAN -> "Markdown 메모"
+        AppLanguage.CHINESE -> "Markdown 项目笔记"
+        AppLanguage.ENGLISH -> "Markdown project notebook"
+        AppLanguage.ARABIC -> "دفتر المشروع Markdown"
+        AppLanguage.PORTUGUESE -> "Notas de projeto Markdown"
+        AppLanguage.SPANISH -> "Notas de proyecto Markdown"
+        AppLanguage.FRENCH -> "Carnet de projet Markdown"
+        AppLanguage.GERMAN -> "Markdown-Projektnotizen"
+        AppLanguage.RUSSIAN -> "Заметки проекта Markdown"
+        AppLanguage.JAPANESE -> "Markdown プロジェクトノート"
+        AppLanguage.KOREAN -> "Markdown 프로젝트 노트"
     }
     val sampleNodeKoaDesc: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "Markdown 笔记应用，支持创建/编辑/搜索笔记，实时预览"
@@ -7509,76 +7474,76 @@ object StringsD {
         AppLanguage.KOREAN -> "WordPress 사이트 가져오기"
     }
     val sampleWpBlogName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "WordPress 博客"
-        AppLanguage.ENGLISH -> "WordPress Blog"
-        AppLanguage.ARABIC -> "مدونة WordPress"
-        AppLanguage.PORTUGUESE -> "Blog WordPress"
-        AppLanguage.SPANISH -> "Blog WordPress"
-        AppLanguage.FRENCH -> "Blog WordPress"
-        AppLanguage.GERMAN -> "WordPress-Blog"
-        AppLanguage.RUSSIAN -> "Блог WordPress"
-        AppLanguage.JAPANESE -> "WordPress ブログ"
-        AppLanguage.KOREAN -> "WordPress 블로그"
+        AppLanguage.CHINESE -> "WebToApp 知识库"
+        AppLanguage.ENGLISH -> "WebToApp knowledge base"
+        AppLanguage.ARABIC -> "قاعدة معرفة WebToApp"
+        AppLanguage.PORTUGUESE -> "Base de conhecimento WebToApp"
+        AppLanguage.SPANISH -> "Base de conocimientos de WebToApp"
+        AppLanguage.FRENCH -> "Base de connaissances WebToApp"
+        AppLanguage.GERMAN -> "WebToApp-Wissensdatenbank"
+        AppLanguage.RUSSIAN -> "База знаний WebToApp"
+        AppLanguage.JAPANESE -> "WebToApp ナレッジベース"
+        AppLanguage.KOREAN -> "WebToApp 지식 베이스"
     }
     val sampleWpBlogDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "经典 WordPress 博客站点，含默认主题与文章示例"
-        AppLanguage.ENGLISH -> "Classic WordPress blog site with default theme and sample posts"
-        AppLanguage.ARABIC -> "مدونة WordPress كلاسيكية مع السمة الافتراضية ومقالات نموذجية"
-        AppLanguage.PORTUGUESE -> "Site blog WordPress clássico com tema padrão e posts de exemplo"
-        AppLanguage.SPANISH -> "Sitio blog WordPress clásico con tema predeterminado y publicaciones de ejemplo"
-        AppLanguage.FRENCH -> "Site blog WordPress classique avec thème par défaut et articles d'exemple"
-        AppLanguage.GERMAN -> "Klassische WordPress-Blog-Site mit Standard-Theme und Beispielbeiträgen"
-        AppLanguage.RUSSIAN -> "Классический сайт-блог WordPress с темой по умолчанию и примерами постов"
-        AppLanguage.JAPANESE -> "クラシックな WordPress ブログサイト、デフォルトテーマとサンプル記事付き"
-        AppLanguage.KOREAN -> "클래식 WordPress 블로그 사이트, 기본 테마와 샘플 게시물 포함"
+        AppLanguage.CHINESE -> "搜索、收藏并复制打包指南和站点文章"
+        AppLanguage.ENGLISH -> "Search, save and copy build guides and site posts"
+        AppLanguage.ARABIC -> "ابحث في أدلة البناء والمقالات واحفظها وانسخها"
+        AppLanguage.PORTUGUESE -> "Pesquise, salve e copie guias e artigos do site"
+        AppLanguage.SPANISH -> "Busca, guarda y copia guías y artículos"
+        AppLanguage.FRENCH -> "Rechercher, enregistrer et copier les guides et articles"
+        AppLanguage.GERMAN -> "Anleitungen und Beiträge suchen, speichern und kopieren"
+        AppLanguage.RUSSIAN -> "Ищите, сохраняйте и копируйте инструкции и статьи"
+        AppLanguage.JAPANESE -> "ビルドガイドや投稿を検索、保存、コピー"
+        AppLanguage.KOREAN -> "빌드 가이드와 게시물 검색, 저장 및 복사"
     }
     val sampleWpWooName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "WooCommerce 商店"
-        AppLanguage.ENGLISH -> "WooCommerce Store"
-        AppLanguage.ARABIC -> "متجر WooCommerce"
-        AppLanguage.PORTUGUESE -> "Loja WooCommerce"
-        AppLanguage.SPANISH -> "Tienda WooCommerce"
-        AppLanguage.FRENCH -> "Boutique WooCommerce"
-        AppLanguage.GERMAN -> "WooCommerce-Shop"
-        AppLanguage.RUSSIAN -> "Магазин WooCommerce"
-        AppLanguage.JAPANESE -> "WooCommerce ストア"
-        AppLanguage.KOREAN -> "WooCommerce 스토어"
+        AppLanguage.CHINESE -> "项目报价单"
+        AppLanguage.ENGLISH -> "Project estimator"
+        AppLanguage.ARABIC -> "تقدير تكلفة المشروع"
+        AppLanguage.PORTUGUESE -> "Orçamento de projeto"
+        AppLanguage.SPANISH -> "Presupuesto de proyecto"
+        AppLanguage.FRENCH -> "Devis de projet"
+        AppLanguage.GERMAN -> "Projektkalkulation"
+        AppLanguage.RUSSIAN -> "Смета проекта"
+        AppLanguage.JAPANESE -> "プロジェクト見積もり"
+        AppLanguage.KOREAN -> "프로젝트 견적서"
     }
     val sampleWpWooDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "WooCommerce 电商站点示例，展示商品展示与购物车"
-        AppLanguage.ENGLISH -> "WooCommerce e-commerce demo with product display and cart"
-        AppLanguage.ARABIC -> "عرض WooCommerce للتجارة الإلكترونية مع عرض المنتجات وسلة التسوق"
-        AppLanguage.PORTUGUESE -> "Demo de e-commerce WooCommerce com exibição de produtos e carrinho"
-        AppLanguage.SPANISH -> "Demo de e-commerce WooCommerce con exhibición de productos y carrito"
-        AppLanguage.FRENCH -> "Démo e-commerce WooCommerce avec affichage des produits et panier"
-        AppLanguage.GERMAN -> "WooCommerce-E-Commerce-Demo mit Produktanzeige und Warenkorb"
-        AppLanguage.RUSSIAN -> "Демо интернет-магазина WooCommerce с витриной товаров и корзиной"
-        AppLanguage.JAPANESE -> "WooCommerce ECサイトデモ、商品表示とカート機能"
-        AppLanguage.KOREAN -> "WooCommerce 이커머스 데모, 상품 표시와 장바구니"
+        AppLanguage.CHINESE -> "填写开发工时和单价，计算并导出报价"
+        AppLanguage.ENGLISH -> "Enter hours and rates to calculate and export a quote"
+        AppLanguage.ARABIC -> "أدخل الساعات والأسعار لحساب عرض السعر وتصديره"
+        AppLanguage.PORTUGUESE -> "Informe horas e tarifas para calcular e exportar o orçamento"
+        AppLanguage.SPANISH -> "Introduce horas y tarifas para calcular y exportar un presupuesto"
+        AppLanguage.FRENCH -> "Saisir les heures et les tarifs pour calculer et exporter un devis"
+        AppLanguage.GERMAN -> "Stunden und Preise eingeben, Angebot berechnen und exportieren"
+        AppLanguage.RUSSIAN -> "Укажите часы и ставки, рассчитайте и экспортируйте смету"
+        AppLanguage.JAPANESE -> "作業時間と単価で見積もりを計算して出力"
+        AppLanguage.KOREAN -> "작업 시간과 단가를 입력하여 견적 계산 및 내보내기"
     }
     val sampleWpPortfolioName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "WordPress 作品集"
-        AppLanguage.ENGLISH -> "WordPress Portfolio"
-        AppLanguage.ARABIC -> "معرض أعمال WordPress"
-        AppLanguage.PORTUGUESE -> "Portfólio WordPress"
-        AppLanguage.SPANISH -> "Portafolio WordPress"
-        AppLanguage.FRENCH -> "Portfolio WordPress"
-        AppLanguage.GERMAN -> "WordPress-Portfolio"
-        AppLanguage.RUSSIAN -> "Портфолио WordPress"
-        AppLanguage.JAPANESE -> "WordPress ポートフォリオ"
-        AppLanguage.KOREAN -> "WordPress 포트폴리오"
+        AppLanguage.CHINESE -> "项目导航"
+        AppLanguage.ENGLISH -> "Project directory"
+        AppLanguage.ARABIC -> "دليل المشاريع"
+        AppLanguage.PORTUGUESE -> "Diretório de projetos"
+        AppLanguage.SPANISH -> "Directorio de proyectos"
+        AppLanguage.FRENCH -> "Répertoire de projets"
+        AppLanguage.GERMAN -> "Projektverzeichnis"
+        AppLanguage.RUSSIAN -> "Каталог проектов"
+        AppLanguage.JAPANESE -> "プロジェクト一覧"
+        AppLanguage.KOREAN -> "프로젝트 목록"
     }
     val sampleWpPortfolioDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "WordPress 作品集/企业站点，响应式布局与自定义页面"
-        AppLanguage.ENGLISH -> "WordPress portfolio/business site with responsive layout"
-        AppLanguage.ARABIC -> "موقع معرض أعمال WordPress بتصميم متجاوب"
-        AppLanguage.PORTUGUESE -> "Site portfólio/empresarial WordPress com layout responsivo"
-        AppLanguage.SPANISH -> "Sitio portafolio/empresarial WordPress con diseño responsivo"
-        AppLanguage.FRENCH -> "Site portfolio/entreprise WordPress avec mise en page responsive"
-        AppLanguage.GERMAN -> "WordPress-Portfolio-/Business-Site mit responsivem Layout"
-        AppLanguage.RUSSIAN -> "Сайт-портфолио/корпоративный сайт WordPress с адаптивной вёрсткой"
-        AppLanguage.JAPANESE -> "WordPress ポートフォリオ/ビジネスサイト、レスポンシブレイアウト"
-        AppLanguage.KOREAN -> "WordPress 포트폴리오/비즈니스 사이트, 반응형 레이아웃"
+        AppLanguage.CHINESE -> "管理项目链接，搜索站点内容并导出目录"
+        AppLanguage.ENGLISH -> "Manage project links, search site posts and export the directory"
+        AppLanguage.ARABIC -> "أدر روابط المشاريع وابحث في المقالات وصدّر الدليل"
+        AppLanguage.PORTUGUESE -> "Gerencie links, pesquise artigos e exporte o diretório"
+        AppLanguage.SPANISH -> "Gestiona enlaces, busca artículos y exporta el directorio"
+        AppLanguage.FRENCH -> "Gérer les liens, rechercher les articles et exporter l’annuaire"
+        AppLanguage.GERMAN -> "Projektlinks verwalten, Beiträge durchsuchen und Verzeichnis exportieren"
+        AppLanguage.RUSSIAN -> "Управляйте ссылками, ищите записи и экспортируйте каталог"
+        AppLanguage.JAPANESE -> "リンクの管理、投稿の検索、一覧の出力"
+        AppLanguage.KOREAN -> "프로젝트 링크 관리, 게시물 검색 및 목록 내보내기"
     }
     val sampleTagBlog: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "博客"

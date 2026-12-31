@@ -46,7 +46,8 @@ data class PermissionFeatureDefaults(
     val mediaPlayback: Boolean = false,
     val specialUse: Boolean = false,
     val scheduledExactAlarm: Boolean = false,
-    val activationBiometric: Boolean = false
+    val activationBiometric: Boolean = false,
+    val savedLogins: Boolean = false
 )
 
 object ExportPermissionCatalog {
@@ -261,7 +262,7 @@ object ExportPermissionCatalog {
         normal("VIBRATE", ExportPermGroup.SYSTEM, 1, legacy = { it.vibration }),
         normal("REQUEST_DELETE_PACKAGES", ExportPermGroup.SYSTEM, 26, legacy = { it.requestDeletePackages }),
         normal("USE_BIOMETRIC", ExportPermGroup.SYSTEM, 28,
-            feature = { _, defaults -> defaults.activationBiometric }),
+            feature = { _, defaults -> defaults.activationBiometric || defaults.savedLogins }),
         normal("USE_FINGERPRINT", ExportPermGroup.SYSTEM, 23, deprecatedApi = 28,
             feature = { _, defaults -> defaults.activationBiometric }),
         normal("DETECT_SCREEN_CAPTURE", ExportPermGroup.SYSTEM, 34),
@@ -431,6 +432,7 @@ fun ApkRuntimePermissions.exportGranted(
     defaults: PermissionFeatureDefaults = PermissionFeatureDefaults()
 ): Boolean {
     grantMap()[perm.key]?.let { return it }
+    if (perm.key == "READ_EXTERNAL_STORAGE" && mediaReadKinds().isNotEmpty()) return true
     if (perm.legacy(this)) return true
     if (perm.feature(this, defaults)) return true
     return false
@@ -460,7 +462,8 @@ fun ApkRuntimePermissions.withExportGrant(
     val single = singleBooleans[key]
     if (single != null) {
         val next = single(this, enabled)
-        val base = perm.legacy(next) || perm.feature(next, defaults)
+        val base = perm.legacy(next) || perm.feature(next, defaults) ||
+            (key == "READ_EXTERNAL_STORAGE" && next.mediaReadKinds().isNotEmpty())
         val updated = next.grantMap().toMutableMap()
         if (enabled == base) updated.remove(key) else updated[key] = enabled
         return next.copy(grants = updated.ifEmpty { null })
@@ -508,8 +511,20 @@ fun ApkRuntimePermissions.withExportGrant(
     return copy(grants = updated.ifEmpty { null })
 }
 
+private val mediaReadKeys = setOf("READ_MEDIA_AUDIO", "READ_MEDIA_VIDEO", "READ_MEDIA_IMAGES")
+
+internal fun ApkRuntimePermissions.mediaReadKinds(): List<String> = mediaReadKeys.filter {
+    exportGranted(ExportPermissionCatalog.byKey.getValue(it))
+}.map { it.removePrefix("READ_MEDIA_").lowercase() }
+
+internal fun usesLegacyMediaPermission(sdk: Int, targetSdk: Int) = sdk < 33 || targetSdk < 33
+
 fun ExportPerm.requestsAtRuntime(sdk: Int, targetSdk: Int): Boolean {
     if (kind != ExportPermKind.DANGEROUS) return false
+    if (key == "READ_EXTERNAL_STORAGE") return usesLegacyMediaPermission(sdk, targetSdk)
+    if ((key in mediaReadKeys || key == "READ_MEDIA_VISUAL_USER_SELECTED") &&
+        usesLegacyMediaPermission(sdk, targetSdk)
+    ) return false
     if (requestFromApi != null && sdk < requestFromApi) return false
     if (requestUntilApi != null && sdk >= requestUntilApi) return false
     if (key == "POST_NOTIFICATIONS" && targetSdk < 33) return false

@@ -1,10 +1,11 @@
 package com.webtoapp.ui.agent.components
 
+import com.webtoapp.ui.screens.ToolIconButton
+import com.webtoapp.ui.screens.toolAccentSurface
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AttachFile
@@ -38,12 +40,11 @@ import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
@@ -53,8 +54,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -89,9 +91,7 @@ import com.webtoapp.ui.design.WtaCard
 import com.webtoapp.ui.design.WtaCardTone
 import com.webtoapp.ui.design.WtaDropdownMenu
 import com.webtoapp.ui.design.WtaDropdownMenuItem
-import com.webtoapp.ui.design.WtaIconButton
 import com.webtoapp.ui.design.WtaLoadingIndicator
-import com.webtoapp.ui.design.WtaMotion
 import com.webtoapp.ui.design.WtaRadius
 import com.webtoapp.ui.design.WtaSize
 import com.webtoapp.ui.design.WtaSpacing
@@ -119,6 +119,7 @@ fun Composer(
 
     onOpenContextPicker: () -> Unit,
 
+    onOpenAiSettings: () -> Unit,
     onOpenModelPicker: () -> Unit
 ) {
     val commandQuery = state.composerText.takeIf { it.startsWith("/") && it.none(Char::isWhitespace) }
@@ -155,8 +156,14 @@ fun Composer(
         mutableIntStateOf(-1)
     }
     val onDismissSuggestions = if (state.slashOpen) onDismissSlash else onDismissMention
+    val canSubmit = state.canSend && (state.composerText.isNotBlank() || state.pendingAttachments.isNotEmpty())
+    val submit = if (state.modelMissing) onOpenModelPicker else onSend
     val handleSuggestionKey: (KeyEvent) -> Boolean = { event ->
-        if (!suggestionsOpen || event.type != KeyEventType.KeyDown) false
+        if (event.type != KeyEventType.KeyDown) false
+        else if (event.isCtrlPressed && event.key == Key.Enter) {
+            if (canSubmit) submit()
+            true
+        } else if (!suggestionsOpen) false
         else when (event.key) {
             Key.Escape -> {
                 onDismissSuggestions()
@@ -196,19 +203,19 @@ fun Composer(
                 horizontal = WtaSpacing.ScreenHorizontal,
                 vertical = WtaSpacing.Small
             ),
-            shape = RoundedCornerShape(WtaRadius.Dialog),
+            shape = MaterialTheme.shapes.extraLarge,
             contentPadding = PaddingValues(WtaSpacing.Small)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny)) {
                 val attachmentMotion = if (LocalAnimationSettings.current.enabled) {
-                    Modifier.animateContentSize(WtaMotion.standardTween())
+                    Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
                 } else Modifier
                 Box(attachmentMotion) {
                     if (state.pendingAttachments.isNotEmpty()) {
-                        PendingAttachmentsRow(
+                        AgentAttachments(
                             attachments = state.pendingAttachments,
                             onRemove = onRemoveAttachment,
-                            resolveAttachmentPreview = resolveAttachmentPreview
+                            resolve = resolveAttachmentPreview
                         )
                     }
                 }
@@ -230,18 +237,15 @@ fun Composer(
                     )
                     SendButton(
                         working = state.isWorking,
-                        enabled = state.canSend && !state.modelMissing &&
-                            (state.composerText.isNotBlank() || state.pendingAttachments.isNotEmpty()),
-                        onSend = onSend,
+                        needsModel = state.modelMissing,
+                        enabled = canSubmit,
+                        onSend = submit,
                         onCancel = onCancel
                     )
                 }
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = WtaAlpha.Divider)
-                )
                 ComposerActions(
                     state = state,
-                    onOpenModelPicker = onOpenModelPicker,
+                    onOpenModelPicker = if (state.modelMissing) onOpenAiSettings else onOpenModelPicker,
                     onTogglePlanMode = onTogglePlanMode,
                     onOpenContextPicker = onOpenContextPicker
                 )
@@ -257,11 +261,11 @@ private fun RowScope.ComposerField(
     onSuggestionKey: (KeyEvent) -> Boolean,
     placeholder: String
 ) {
-    val shape = RoundedCornerShape(WtaRadius.Control)
+    val shape = MaterialTheme.shapes.large
     var focused by remember { mutableStateOf(false) }
-    val focusBorder by animateColorAsState(
-        if (focused) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = WtaMotion.standardTween(),
+    val fieldColor by animateColorAsState(
+        if (focused) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "composer focus"
     )
     val textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -275,8 +279,7 @@ private fun RowScope.ComposerField(
             .onPreviewKeyEvent(onSuggestionKey)
             .onFocusChanged { focused = it.isFocused }
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow, shape)
-            .border(1.dp, focusBorder, shape)
+            .background(fieldColor, shape)
             .heightIn(min = WtaSize.TouchTarget, max = 120.dp)
             .padding(horizontal = WtaSpacing.Small, vertical = WtaSpacing.Small),
         textStyle = textStyle,
@@ -309,7 +312,7 @@ private fun AttachButton(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
-        WtaIconButton(
+        ToolIconButton(
             onClick = { menuOpen = true },
             icon = Icons.Outlined.Add,
             contentDescription = Strings.agentAttachTooltip,
@@ -323,7 +326,7 @@ private fun AttachButton(
             )
             WtaDropdownMenuItem(
                 text = Strings.agentAttachFile,
-                leadingIcon = Icons.Outlined.InsertDriveFile,
+                leadingIcon = Icons.AutoMirrored.Outlined.InsertDriveFile,
                 onClick = { menuOpen = false; onAttachFile() }
             )
             WtaDropdownMenuItem(
@@ -335,120 +338,16 @@ private fun AttachButton(
     }
 }
 
-@Composable
-private fun PendingAttachmentsRow(
-    attachments: List<UserAttachment>,
-    onRemove: (String) -> Unit,
-    resolveAttachmentPreview: (UserAttachment) -> Any?
-) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(vertical = WtaSpacing.Tiny),
-        horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
-    ) {
-        items(attachments, key = { it.path }) { attachment ->
-            Box(Modifier.animateItem()) {
-                if (attachment.isImage) {
-                    ImageAttachmentChip(attachment, onRemove, resolveAttachmentPreview(attachment))
-                } else {
-                    FileAttachmentChip(attachment, onRemove)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ImageAttachmentChip(att: UserAttachment, onRemove: (String) -> Unit, previewModel: Any?) {
-    Box {
-        Surface(
-            shape = RoundedCornerShape(WtaRadius.Control),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest
-        ) {
-            coil.compose.AsyncImage(
-                model = previewModel,
-                contentDescription = att.displayName,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.size(40.dp)
-            )
-        }
-        AttachmentRemoveBadge(
-            onClick = { onRemove(att.path) },
-            modifier = Modifier.align(Alignment.TopEnd)
-        )
-    }
-}
-
-@Composable
-private fun FileAttachmentChip(att: UserAttachment, onRemove: (String) -> Unit) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.secondaryContainer
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                start = WtaSpacing.Small,
-                end = WtaSpacing.Tiny,
-                top = WtaSpacing.Tiny,
-                bottom = WtaSpacing.Tiny
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (att.path.endsWith("/")) Icons.Outlined.Folder else Icons.Outlined.AttachFile,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(WtaSize.IconSmall)
-            )
-            Spacer(Modifier.width(WtaSpacing.Tiny))
-            Text(
-                text = att.displayName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                maxLines = 1,
-                modifier = Modifier.widthIn(max = 140.dp),
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = Strings.btnDelete,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .size(WtaSize.IconSmall)
-                    .clickable { onRemove(att.path) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun AttachmentRemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(WtaRadius.Pill),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-        modifier = modifier
-            .size(20.dp)
-            .clickable(onClick = onClick)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
-                contentDescription = Strings.btnDelete,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(12.dp)
-            )
-        }
-    }
-}
-
 private fun composerPlaceholder(state: AgentUiState): String = when {
     state.isWorking -> Strings.agentComposerHintWorking
     else -> Strings.agentComposerHintIdle
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SendButton(
     working: Boolean,
+    needsModel: Boolean,
     enabled: Boolean,
     onSend: () -> Unit,
     onCancel: () -> Unit
@@ -456,14 +355,19 @@ private fun SendButton(
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
         targetValue = if (working) colors.secondaryContainer else colors.primary,
-        animationSpec = WtaMotion.standardTween(),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "send container"
     )
-    val description = if (working) Strings.agentStopTooltip else Strings.agentSendTooltip
+    val action = when {
+        working -> Icons.Outlined.Stop to Strings.agentStopTooltip
+        needsModel && enabled -> Icons.Outlined.Add to Strings.addModel
+        else -> Icons.AutoMirrored.Outlined.Send to Strings.agentSendTooltip
+    }
+    val description = action.second
     FilledIconButton(
         onClick = rememberHapticClick(if (working) onCancel else onSend),
         enabled = working || enabled,
-        shape = RoundedCornerShape(WtaRadius.Control),
+        shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = container,
             contentColor = if (working) colors.onSecondaryContainer else colors.onPrimary
@@ -471,12 +375,12 @@ private fun SendButton(
         modifier = Modifier.size(WtaSize.TouchTarget).semantics { contentDescription = description }
     ) {
         Crossfade(
-            targetState = working,
-            animationSpec = WtaMotion.standardTween(WtaMotion.DurationQuick),
+            targetState = action.first,
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "send action"
-        ) { stopping ->
+        ) { icon ->
             Icon(
-                imageVector = if (stopping) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.Send,
+                imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(WtaSize.Icon)
             )
@@ -520,7 +424,7 @@ private fun ComposerSuggestions(
         ) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(WtaSize.IconSmall))
             Text(header, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            WtaIconButton(
+            ToolIconButton(
                 onClick = onDismiss,
                 icon = Icons.Outlined.Close,
                 contentDescription = Strings.close
@@ -584,7 +488,7 @@ private fun ComposerActivity(state: AgentUiState) {
         if (LocalAnimationSettings.current.enabled) WtaLoadingIndicator(size = 14.dp)
         Crossfade(
             targetState = label,
-            animationSpec = WtaMotion.standardTween(WtaMotion.DurationQuick),
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
             label = "turn activity"
         ) { displayed ->
             Text(
@@ -611,9 +515,9 @@ private fun ComposerActions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         ComposerControl(
-            label = if (state.modelMissing) Strings.addModel
+            label = if (state.modelMissing) Strings.aiSettings
                 else state.currentModelLabel.ifBlank { Strings.selectModel },
-            icon = if (state.modelMissing) Icons.Outlined.Add else Icons.Outlined.SmartToy,
+            icon = if (state.modelMissing) Icons.Outlined.Settings else Icons.Outlined.SmartToy,
             onClick = onOpenModelPicker,
             modifier = Modifier.weight(1f).semantics {
                 if (!state.modelMissing) onClick(label = Strings.selectModel, action = null)
@@ -652,14 +556,24 @@ private fun ComposerControl(
     enabled: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
-    val color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = WtaAlpha.Disabled)
-    WtaCard(
-        onClick = onClick,
-        tone = if (active) WtaCardTone.Elevated else WtaCardTone.Surface,
+    val color by animateColorAsState(
+        when {
+            !enabled -> colors.onSurface.copy(alpha = WtaAlpha.Disabled)
+            active -> colors.primary
+            else -> colors.onSurfaceVariant
+        }, MaterialTheme.motionScheme.fastEffectsSpec(), label = "composerControlInk"
+    )
+    val background by animateColorAsState(
+        if (active) colors.toolAccentSurface else androidx.compose.ui.graphics.Color.Transparent,
+        MaterialTheme.motionScheme.fastEffectsSpec(), label = "composerControlSurface"
+    )
+    Surface(
+        onClick = rememberHapticClick(onClick),
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(WtaRadius.Control),
-        contentPadding = PaddingValues(horizontal = WtaSpacing.Tiny)
+        shape = MaterialTheme.shapes.large,
+        color = background,
+        contentColor = color
     ) {
         Row(
             modifier = Modifier

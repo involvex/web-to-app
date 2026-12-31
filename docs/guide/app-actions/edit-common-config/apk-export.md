@@ -30,6 +30,25 @@ This list is the official set a **third-party app can declare and request**, fro
 - SMS, call log, outgoing-call processing, all-files access, usage access, unknown-app install, and exact alarms are each their own row and marked Play-restricted. Turning one on writes it into the manifest. Dangerous permissions prompt on first launch. Page JS has no matching API.
 - Bluetooth no longer pulls in nearby Wi-Fi devices. Reading images no longer pulls in user-selected photos and videos. Those are separate rows. Background location is its own row; turning it on also turns on approximate and precise location.
 
+## File provider
+
+Let file managers such as MT Manager access selected app folders without root. In the editor, open **APK Export Config → File provider**. You can also enable it under **Build APK → App features → File provider**.
+
+The file provider is off by default. When first enabled, it provides read-only access to Shared files. The storage name defaults to the app name. This feature applies to standalone APKs. Preview, launcher APKs and native Godot exports do not expose these folders.
+
+1. Choose folders, build the APK and install it. If activation is required, complete it in the current app process first.
+2. In a file manager that supports the Android Storage Access Framework (SAF), add local storage. For example, open the system folder picker from MT Manager and find the storage name and folder in the sidebar. Each folder appears separately. Grant only the access you need. Some pickers require writable folders for tree grants. The system file picker also supports opening individual files.
+3. **Read and write** allows authorized apps to create, edit, rename and delete files. Rebuild and install an update to change the configuration. Re-enabling the provider, changing folders or switching access modes requires a new grant. To withdraw access immediately, choose **Revoke file access** under **Build APK → App features → File provider** and confirm in the installed app. The files remain in place and future access requires a new grant.
+
+| Folder | Contents |
+| --- | --- |
+| Shared files | A dedicated, initially empty `files/shared` directory. When enabled, local servers can exchange files through `WTA_SHARED_DIR`. |
+| App-specific downloads | The app’s external `Download` directory. Public downloads and separately chosen folders are excluded. |
+| Runtime data | `WTA_DATA_DIR` for Node.js, PHP, Python and Go. Common database and journal suffixes are filtered. |
+| Logs | Internal `logs/run_*.log` files, always read-only. Enable app logging to record new entries. |
+
+Keep secrets and session data outside shared folders. Filename filters cannot identify sensitive contents. Review runtime data and logs before granting access. Hidden paths and symbolic links are blocked. The app sandbox, source tree, WebView storage and preferences are outside the shared folders.
+
 ## Static SAEP policy
 
 The optional **Static SAEP policy** switch is saved per app (`ApkExportConfig.saepEnabled`) in the export drawer and Build APK screen. It defaults to **OFF**, including for older saved configurations: OFF omits SAEP metadata, rather than declaring a deny policy. ON declares **no additional restrictions** through static policy metadata. It does not grant Android permissions, bypass authorization, or guarantee that an agent supports SAEP.
@@ -42,6 +61,21 @@ This applies only to generated APKs, not the builder host. Export writes `com.ob
 
 - **Client Certificate Authentication (mTLS)** — when a server requests a client certificate, the generated app opens Android's system certificate picker and uses the selected device-installed identity. This is separate from trusting a server CA. The selected identity is reused for later connections to the same server.
 
+### Cleartext traffic policy
+
+Open **APK Export Config → Network Trust → Cleartext traffic policy** to choose which hosts may use HTTP. Rebuild and reinstall the app after changing this setting.
+
+| Policy | When to use it |
+| --- | --- |
+| Automatic (recommended) | The default for new projects. HTTPS sites need no HTTP exceptions. HTTP sites allow their entry host. Multi-site apps combine the requirements of enabled sites. Local servers get loopback access when needed. |
+| Block all | Blocks HTTP, including local servers. Use it when all resources use HTTPS. |
+| Only listed domains or IPs | Enter one exact host per line, such as `intranet.example.org`. Omit schemes, ports, paths and wildcards. List each subdomain separately. |
+| Allow all | Any host can use HTTP. Data may be exposed in transit. Prefer HTTPS wherever possible. |
+
+If the project runs a local HTTP server, include `localhost` and `127.0.0.1` in a custom list. Check the hosts used for redirects, APIs and static resources. Mixed content settings also affect HTTP resources embedded in HTTPS pages.
+
+For older projects with a saved **Allow Cleartext Traffic** switch, on maps to **Allow all** and off retains only the two loopback exceptions. Review the required hosts before switching to **Automatic**. Android 6 lacks per-domain system policy support. Runtimes with their own network stacks may handle connections independently.
+
 ## Build-time options (in the Build dialog)
 
 These are chosen when you [Build APK](/guide/app-actions/build-apk):
@@ -49,8 +83,14 @@ These are chosen when you [Build APK](/guide/app-actions/build-apk):
 - **Resource encryption** — PBKDF2 + AES-256-GCM, with an optional custom password. An encrypted HTML site stays ciphertext in the APK and is decrypted in memory for each request.
 - **Isolation** — per-app isolation of storage/WebRTC/Canvas/Audio/WebGL/fonts/headers/IP. Fingerprints identify as a phone, and the request User-Agent matches the client hints. A saved desktop fingerprint is replaced on the next launch. A custom User-Agent, desktop mode, and a desktop kernel flavor stay as you set them.
 - **Background run** — keep a service alive (`backgroundRunConfig`).
-- **Notifications** — scheduled/persistent notifications and polling (`notificationConfig`).
+- **Smart notifications** — receive website notifications automatically. Server addresses are optional. See [Smart notifications](./special-settings#smart-notifications).
 - **Force full rebuild** — skip incremental caching.
+
+## Open a page from a notification
+
+For WebSocket or polling, put `openUrl` in the message data, for example `{"data":{"openUrl":"/orders/123"}}`. WebSocket and polling messages also accept `openUrl` directly on the message object. Existing `url`, `clickUrl` and `link` fields still work. Send one destination field per message.
+
+Paths starting with `/` resolve from the site root. Absolute HTTP and HTTPS URLs must match the app's host restrictions. A notification tap takes priority over the last reading page. Ordinary launches still follow the configured session settings. Rebuild and install an update for APKs created with older templates.
 
 ## Notes
 

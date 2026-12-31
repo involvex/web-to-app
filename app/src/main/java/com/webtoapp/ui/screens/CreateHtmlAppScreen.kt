@@ -1,92 +1,97 @@
 package com.webtoapp.ui.screens
 
+import com.webtoapp.ui.design.WtaToggleRow
+import com.webtoapp.ui.screens.create.CreateAction
+import com.webtoapp.ui.design.WtaTab
+import com.webtoapp.ui.design.WtaTabRow
+import com.webtoapp.ui.components.AppNameTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import com.webtoapp.ui.design.WtaSelectableRow
+import com.webtoapp.ui.design.WtaChip
+import com.webtoapp.ui.design.WtaSearchField
+import com.webtoapp.ui.animation.projectCardBounds
+import com.webtoapp.data.model.WebApp
 import android.net.Uri
-import android.widget.Toast
-import com.webtoapp.ui.design.WtaSwitch
-import com.webtoapp.ui.components.PremiumOutlinedButton
+import com.webtoapp.ui.design.WtaChoiceRow
+import com.webtoapp.core.host.html.HtmlUpdate
+import com.webtoapp.ui.design.WtaSettingCard
 import android.provider.DocumentsContract
 import com.webtoapp.core.logging.AppLogger
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.window.DialogProperties
+import com.webtoapp.ui.design.WtaExpandIn
+import com.webtoapp.ui.design.WtaShrinkOut
+import com.webtoapp.ui.viewmodel.HtmlEditorDraft
+import com.webtoapp.ui.viewmodel.HtmlFileAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.core.linux.HtmlProjectOptimizer
 import com.webtoapp.core.linux.NativeNodeEngine
 import com.webtoapp.data.model.HtmlConfig
-import com.webtoapp.data.model.HtmlFile
 import com.webtoapp.data.model.HtmlFileType
 import com.webtoapp.data.model.HtmlLoadMode
+import com.webtoapp.core.host.icons.IconSource
 import com.webtoapp.ui.components.*
 import com.webtoapp.ui.design.WtaAlertDialog
 import com.webtoapp.ui.design.WtaLoadingIndicator
-import com.webtoapp.ui.design.WtaStatusBanner
-import com.webtoapp.ui.design.WtaStatusTone
 import com.webtoapp.ui.screens.create.WtaCreateFlowScaffold
 import com.webtoapp.ui.screens.create.WtaCreateFlowSection
 import com.webtoapp.util.HtmlProjectProcessor
 import com.webtoapp.util.ZipProjectImporter
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import androidx.compose.ui.graphics.Color
-import com.webtoapp.ui.components.EnhancedElevatedCard
 import com.webtoapp.ui.animation.CardExpandTransition
 import com.webtoapp.ui.animation.CardCollapseTransition
 import com.webtoapp.data.model.PortConflictMode
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import com.webtoapp.ui.theme.LocalShowDescriptions
 import com.webtoapp.ui.theme.ifDescriptionsShown
-import com.webtoapp.ui.design.WtaSettingCard
-import com.webtoapp.ui.design.WtaToggleRow
-import com.webtoapp.ui.design.WtaSectionDivider
-import com.webtoapp.ui.design.WtaSegmentedRow
 import com.webtoapp.ui.design.WtaSpacing
-
-private data class HtmlEditorStateSnapshot(
-    val appName: String = "",
-    val manualFiles: List<HtmlFile> = emptyList(),
-    val appIconPath: String? = null,
-    val enableJavaScript: Boolean = true,
-    val enableLocalStorage: Boolean = true,
-    val loadMode: HtmlLoadMode = HtmlLoadMode.AUTO
-)
 
 private fun HtmlProjectProcessor.ProjectIssue.isActionableAnalysisIssue(): Boolean {
     return severity == HtmlProjectProcessor.IssueSeverity.ERROR ||
@@ -95,8 +100,8 @@ private fun HtmlProjectProcessor.ProjectIssue.isActionableAnalysisIssue(): Boole
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun CreateHtmlAppScreen(
-    existingAppId: Long? = null,
+internal fun CreateHtmlAppScreen(
+    existingApp: WebApp? = null,
     onBack: () -> Unit,
     onCreated: (
         name: String,
@@ -115,26 +120,53 @@ fun CreateHtmlAppScreen(
         port: Int,
         portConflictMode: PortConflictMode
     ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onUpdate: ((HtmlConfig, String?, HtmlUpdate) -> Unit)? = null,
     importDir: String? = null,
     importProjectName: String? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isEditMode = existingAppId != null
+    val isEditMode = existingApp != null
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
 
-    var existingApp by remember { mutableStateOf<com.webtoapp.data.model.WebApp?>(null) }
-    LaunchedEffect(existingAppId) {
-        if (existingAppId != null) {
-            existingApp = org.koin.java.KoinJavaComponent.get<com.webtoapp.data.repository.WebAppRepository>(com.webtoapp.data.repository.WebAppRepository::class.java)
-                .getWebAppById(existingAppId)
-                .first()
-        }
+    val draft: HtmlEditorDraft = viewModel {
+        HtmlEditorDraft(context.applicationContext, existingApp, importDir, importProjectName, createSavedStateHandle())
     }
-    var appName by remember { mutableStateOf(importProjectName ?: "") }
-    var appIconPath by remember { mutableStateOf<String?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { draft.flush() }
+    if (draft.awaitingRecovery) {
+        WtaCreateFlowScaffold(
+            title = if (isEditMode) Strings.editApp else Strings.createHtmlAppTitle,
+            onBack = onBack
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (draft.action != null) WtaLoadingIndicator()
+            }
+        }
+        if (draft.recoveryFailed || draft.error != null) {
+            WtaAlertDialog(
+                onDismissRequest = {},
+                properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+                title = draft.error ?: Strings.loadFailed,
+                text = Strings.htmlDraftRecoveryFailed,
+                confirmButton = {
+                    TextButton(onClick = draft::restore, enabled = draft.action == null) { Text(Strings.btnRetry) }
+                },
+                dismissButton = {
+                    TextButton(onClick = draft::discardRecovery, enabled = draft.action == null) { Text(Strings.discardChanges) }
+                }
+            )
+        }
+        return
+    }
+    var appName by draft.appName
+    var appIconPath by draft.appIconPath
+    val manualFiles = draft.files
+    val fileBusy = draft.action != null
+    val loadingFiles = draft.action == HtmlFileAction.RESTORE
 
+    var showUpdate by remember { mutableStateOf(false) }
+    var updateSource by remember { mutableStateOf<HtmlUpdateSource?>(null) }
     var zipAnalysis by remember { mutableStateOf<ZipProjectImporter.ZipProjectAnalysis?>(null) }
     var zipImporting by remember { mutableStateOf(false) }
     var zipError by remember { mutableStateOf<String?>(null) }
@@ -149,83 +181,17 @@ fun CreateHtmlAppScreen(
     var showFolderEntryFileDialog by remember { mutableStateOf(false) }
     var showFolderFileListDialog by remember { mutableStateOf(false) }
 
-    var manualFiles by remember { mutableStateOf<List<HtmlFile>>(emptyList()) }
+    var enableJavaScript by draft.enableJavaScript
+    var enableLocalStorage by draft.enableLocalStorage
+    var loadMode by draft.loadMode
+    var serverPort by draft.serverPort
+    var portConflictMode by draft.portConflictMode
+    val themeType = existingApp?.themeType ?: "AURORA"
 
-    var enableJavaScript by remember { mutableStateOf(true) }
-    var enableLocalStorage by remember { mutableStateOf(true) }
-    var loadMode by remember { mutableStateOf(HtmlLoadMode.AUTO) }
-    var serverPort by remember { mutableStateOf(0) }
-    var portConflictMode by remember { mutableStateOf(PortConflictMode.AUTO_KILL) }
-
-    var themeType by remember { mutableStateOf("AURORA") }
-
-    var enableOptimize by remember { mutableStateOf(false) }
+    var enableOptimize by draft.enableOptimize
     var isOptimizing by remember { mutableStateOf(false) }
     var optimizeResult by remember { mutableStateOf<HtmlProjectOptimizer.OptimizeResult?>(null) }
     val esbuildAvailable = remember { NativeNodeEngine.isAvailable(context) }
-
-    LaunchedEffect(existingApp) {
-        existingApp?.let { app ->
-
-            appName = app.name
-            appIconPath = app.iconPath
-
-            app.htmlConfig?.let { config ->
-
-                val restoredFiles = config.files.filter { java.io.File(it.path).exists() }.toMutableList()
-
-                if (config.projectId.isNotBlank()) {
-                    val projectDir = java.io.File(context.filesDir, "html_projects/${config.projectId}")
-                    if (projectDir.exists()) {
-                        val restoredNames = restoredFiles.map { it.name }.toSet()
-                        projectDir.listFiles()?.forEach { file ->
-                            if (file.isFile && file.name !in restoredNames) {
-                                val type = getFileType(file.name)
-                                restoredFiles.add(HtmlFile(
-                                    name = file.name,
-                                    path = file.absolutePath,
-                                    type = type
-                                ))
-                            }
-                        }
-                    }
-                }
-                manualFiles = restoredFiles
-
-                enableJavaScript = config.enableJavaScript
-                enableLocalStorage = config.enableLocalStorage
-                loadMode = config.loadMode
-                serverPort = config.port
-                portConflictMode = config.portConflictMode
-            }
-
-            themeType = app.themeType
-        }
-    }
-
-    LaunchedEffect(importDir) {
-        if (importDir != null) {
-            val dir = java.io.File(importDir)
-            if (dir.exists() && dir.isDirectory) {
-                val importedFiles = dir.listFiles()?.mapNotNull { file ->
-                    if (file.isFile) {
-                        HtmlFile(
-                            name = file.name,
-                            path = file.absolutePath,
-                            type = getFileType(file.name)
-                        )
-                    } else null
-                } ?: emptyList()
-                manualFiles = importedFiles
-
-                if (appName.isBlank()) {
-                    appName = importProjectName ?: importedFiles.firstOrNull {
-                        it.type == HtmlFileType.HTML
-                    }?.name?.substringBeforeLast(".") ?: ""
-                }
-            }
-        }
-    }
 
     var projectAnalysis by remember { mutableStateOf<HtmlProjectProcessor.ProjectAnalysis?>(null) }
     var showAnalysisDialog by remember { mutableStateOf(false) }
@@ -237,7 +203,8 @@ fun CreateHtmlAppScreen(
                 HtmlProjectProcessor.analyzeProject(
                     htmlFilePath = htmlFile.path,
                     cssFilePath = manualFiles.firstOrNull { it.type == HtmlFileType.CSS }?.path,
-                    jsFilePath = manualFiles.firstOrNull { it.type == HtmlFileType.JS }?.path
+                    jsFilePath = manualFiles.firstOrNull { it.type == HtmlFileType.JS }?.path,
+                    projectFiles = manualFiles.associate { it.name to it.path }
                 )
             }
         } else {
@@ -267,7 +234,9 @@ fun CreateHtmlAppScreen(
                         ZipProjectImporter.importZip(context, zipUri)
                     }
                     zipAnalysis = analysis
-                    zipEntryFile = analysis.entryFile
+                    zipEntryFile = existingApp?.htmlConfig?.entryFile?.takeIf { entry ->
+                        analysis.htmlFiles.any { it.relativePath == entry }
+                    } ?: analysis.entryFile
                     if (appName.isBlank()) {
                         appName = analysis.suggestedAppName
                     }
@@ -298,7 +267,9 @@ fun CreateHtmlAppScreen(
                         importFolderFromSaf(context, treeUri)
                     }
                     folderAnalysis = analysis
-                    folderEntryFile = analysis.entryFile
+                    folderEntryFile = existingApp?.htmlConfig?.entryFile?.takeIf { entry ->
+                        analysis.htmlFiles.any { it.relativePath == entry }
+                    } ?: analysis.entryFile
                     if (appName.isBlank()) {
                         appName = analysis.suggestedAppName
                     }
@@ -314,78 +285,29 @@ fun CreateHtmlAppScreen(
         }
     }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            val fileName = getFileName(context, it)
-            val tempFile = copyUriToTempFile(context, it, fileName)
-            if (tempFile != null && fileName != null) {
-                val fileType = getFileType(fileName)
-                val newFile = HtmlFile(
-                    name = fileName,
-                    path = tempFile.absolutePath,
-                    type = fileType
-                )
-                manualFiles = manualFiles + newFile
-
-                if (appName.isBlank() && (fileType == HtmlFileType.HTML || fileType == HtmlFileType.OTHER && fileName.endsWith(".html", ignoreCase = true))) {
-                    appName = fileName.substringBeforeLast(".")
-                }
-            }
-        }
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) draft.importFile(uri)
     }
 
-    val entryFile = manualFiles.firstOrNull {
+    val entryFile = existingApp?.htmlConfig?.entryFile?.takeIf { entry ->
+        manualFiles.any { it.name == entry }
+    } ?: manualFiles.firstOrNull {
         it.type == HtmlFileType.HTML || it.name.endsWith(".html", ignoreCase = true) || it.name.endsWith(".htm", ignoreCase = true)
     }?.name?.takeIf { it.isNotBlank() && it.substringBeforeLast(".").isNotBlank() } ?: "index.html"
 
-    var baselineSnapshot by remember { mutableStateOf(HtmlEditorStateSnapshot(appName = importProjectName ?: "")) }
-
-    LaunchedEffect(existingApp) {
-        existingApp?.let {
-
-            kotlinx.coroutines.delay(100)
-            baselineSnapshot = HtmlEditorStateSnapshot(
-                appName = appName,
-                manualFiles = manualFiles,
-                appIconPath = appIconPath,
-                enableJavaScript = enableJavaScript,
-                enableLocalStorage = enableLocalStorage,
-                loadMode = loadMode
-            )
+    val iconSource = remember(selectedTabIndex, manualFiles, entryFile, zipAnalysis, zipEntryFile, folderAnalysis, folderEntryFile) {
+        when (selectedTabIndex) {
+            0 -> manualFiles.takeIf { it.isNotEmpty() }?.let { files ->
+                IconSource.Project(entry = entryFile, files = files.associate { it.name to it.path })
+            }
+            1 -> zipAnalysis?.let { IconSource.Project(it.extractDir, zipEntryFile) }
+            else -> folderAnalysis?.let { IconSource.Project(it.extractDir, folderEntryFile) }
         }
     }
+    val iconDiscovery = rememberAppIconDiscovery(iconSource, appIconPath, !isEditMode) { appIconPath = it }
 
-    LaunchedEffect(importDir) {
-        if (importDir != null) {
-            kotlinx.coroutines.delay(100)
-            baselineSnapshot = HtmlEditorStateSnapshot(
-                appName = appName,
-                manualFiles = manualFiles,
-                appIconPath = appIconPath,
-                enableJavaScript = enableJavaScript,
-                enableLocalStorage = enableLocalStorage,
-                loadMode = loadMode
-            )
-        }
-    }
-
-    val hasUnsavedChanges = remember(appName, manualFiles, appIconPath, enableJavaScript, enableLocalStorage, loadMode, serverPort, portConflictMode, baselineSnapshot) {
-        appName != baselineSnapshot.appName ||
-        manualFiles != baselineSnapshot.manualFiles ||
-        appIconPath != baselineSnapshot.appIconPath ||
-        enableJavaScript != baselineSnapshot.enableJavaScript ||
-        enableLocalStorage != baselineSnapshot.enableLocalStorage ||
-        loadMode != baselineSnapshot.loadMode
-    }
-    var showExitConfirmDialog by remember { mutableStateOf(false) }
-
-    var showCodeEditorDialog by remember { mutableStateOf(false) }
-    var codeEditorType by remember { mutableStateOf(HtmlFileType.HTML) }
-    var codeEditorContent by remember { mutableStateOf("") }
-
-    var codeEditorFileName by remember { mutableStateOf<String?>(null) }
+    val hasUnsavedChanges = draft.modified || zipAnalysis != null || folderAnalysis != null
+    var showExitConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = hasUnsavedChanges) {
         showExitConfirmDialog = true
@@ -394,8 +316,6 @@ fun CreateHtmlAppScreen(
     if (showExitConfirmDialog) {
         WtaAlertDialog(
             onDismissRequest = { showExitConfirmDialog = false },
-            icon = Icons.Outlined.Warning,
-            iconTint = MaterialTheme.colorScheme.error,
             title = Strings.unsavedChangesTitle,
             text = Strings.unsavedChangesMessage,
             confirmButton = {
@@ -419,883 +339,441 @@ fun CreateHtmlAppScreen(
         )
     }
 
-    if (showCodeEditorDialog) {
+    draft.document?.let { document ->
         CodeEditorDialog(
-            fileType = codeEditorType,
-            initialContent = codeEditorContent,
-            onSave = { content ->
+            fileType = document.type,
+            initialContent = document.initial,
+            draft = document.editor,
+            notice = { HtmlDraftNotice(draft) },
+            saving = draft.action == HtmlFileAction.WRITE,
+            onSave = draft::saveDocument,
+            onDismiss = draft::closeDocument
+        )
+    }
 
-                val fileName = codeEditorFileName ?: when (codeEditorType) {
-                    HtmlFileType.HTML -> "index.html"
-                    HtmlFileType.CSS -> "style.css"
-                    HtmlFileType.JS -> "script.js"
-                    else -> "file.txt"
-                }
-
-                scope.launch {
-
-                    val existingIndex = manualFiles.indexOfFirst { it.name == fileName }
-                    val existing = existingIndex.takeIf { it >= 0 }?.let { manualFiles[it] }
-
-                    val file = withContext(Dispatchers.IO) {
-                        val targetFile = if (existing != null) {
-                            File(existing.path)
-                        } else {
-                            val tempDir = File(context.cacheDir, "html_temp").apply { mkdirs() }
-                            File(tempDir, fileName)
-                        }
-                        targetFile.parentFile?.mkdirs()
-                        targetFile.writeText(content)
-                        targetFile
-                    }
-                    val htmlFileObj = HtmlFile(
-                        name = fileName,
-                        path = file.absolutePath,
-                        type = existing?.type ?: codeEditorType
-                    )
-
-                    if (existingIndex >= 0) {
-                        manualFiles = manualFiles.toMutableList().also { it[existingIndex] = htmlFileObj }
-                    } else {
-                        manualFiles = manualFiles + htmlFileObj
-                    }
-                    if (appName.isBlank() && codeEditorType == HtmlFileType.HTML) appName = "index"
-                }
-                showCodeEditorDialog = false
-                codeEditorFileName = null
+    draft.pendingReplacement?.let { file ->
+        WtaAlertDialog(
+            onDismissRequest = { draft.confirmReplacement(false) },
+            title = Strings.codeEditorReplace,
+            text = file.name,
+            confirmButton = {
+                TextButton(onClick = { draft.confirmReplacement(true) }) { Text(Strings.codeEditorReplace) }
             },
-            onDismiss = {
-                showCodeEditorDialog = false
-                codeEditorFileName = null
+            dismissButton = {
+                TextButton(onClick = { draft.confirmReplacement(false) }) { Text(Strings.btnCancel) }
+            }
+        )
+    }
+
+    draft.error?.let { message ->
+        WtaAlertDialog(
+            onDismissRequest = draft::dismissError,
+            title = message,
+            confirmButton = {
+                TextButton(onClick = draft::dismissError) { Text(Strings.btnOk) }
             }
         )
     }
 
     WtaCreateFlowScaffold(
-        title = Strings.createHtmlAppTitle,
+        title = if (isEditMode) Strings.editApp else Strings.createHtmlAppTitle,
         onBack = {
             if (hasUnsavedChanges) showExitConfirmDialog = true else onBack()
         },
         actions = {
-            TextButton(
+            CreateAction(
+                label = when {
+                    isOptimizing -> Strings.optimizing
+                    draft.action == HtmlFileAction.IMPORT -> Strings.importing
+                    draft.action == HtmlFileAction.READ -> Strings.loading
+                    !isEditMode -> Strings.btnCreate
+                    selectedTabIndex == 0 -> Strings.btnSave
+                    else -> Strings.htmlUpdateProject
+                },
+                small = true, busy = isOptimizing || fileBusy,
                 onClick = {
                     val finalIconUri = appIconPath?.let { Uri.fromFile(File(it)) }
 
                     when (selectedTabIndex) {
                         0 -> {
-
-                            if (enableOptimize && !isOptimizing) {
+                            val name = appName.ifBlank { Strings.createHtmlApp }
+                            val project = (existingApp?.htmlConfig ?: HtmlConfig()).copy(
+                                entryFile = entryFile,
+                                files = manualFiles,
+                                enableJavaScript = enableJavaScript,
+                                enableLocalStorage = enableLocalStorage,
+                                loadMode = loadMode,
+                                port = serverPort,
+                                portConflictMode = portConflictMode
+                            )
+                            if (enableOptimize) {
                                 isOptimizing = true
                                 scope.launch {
-                                    val result = HtmlProjectOptimizer.optimizeFiles(
-                                        context = context,
-                                        jsFilePath = manualFiles.firstOrNull { it.type == HtmlFileType.JS }?.path,
-                                        cssFilePath = manualFiles.firstOrNull { it.type == HtmlFileType.CSS }?.path
-                                    )
-                                    optimizeResult = result
-                                    isOptimizing = false
-
-                                    val config = HtmlConfig(
-                                        entryFile = entryFile,
-                                        files = manualFiles,
-                                        enableJavaScript = enableJavaScript,
-                                        enableLocalStorage = enableLocalStorage,
-                                        loadMode = loadMode,
-                                        port = serverPort,
-                                        portConflictMode = portConflictMode
-                                    )
-                                    onCreated(
-                                        appName.ifBlank { Strings.createHtmlApp },
-                                        config,
-                                        finalIconUri,
-                                        themeType
-                                    )
+                                    try {
+                                        val (optimized, result) = draft.optimize(project) ?: return@launch
+                                        optimizeResult = result
+                                        onCreated(name, optimized, finalIconUri, themeType)
+                                    } finally {
+                                        isOptimizing = false
+                                    }
                                 }
                             } else {
-                                val config = HtmlConfig(
-                                    entryFile = entryFile,
-                                    files = manualFiles,
-                                    enableJavaScript = enableJavaScript,
-                                    enableLocalStorage = enableLocalStorage,
-                                    loadMode = loadMode,
-                                    port = serverPort,
-                                    portConflictMode = portConflictMode
-                                )
-                                onCreated(
-                                    appName.ifBlank { Strings.createHtmlApp },
-                                    config,
-                                    finalIconUri,
-                                    themeType
-                                )
+                                onCreated(name, project, finalIconUri, themeType)
                             }
                         }
-                        1 -> {
-
-                            zipAnalysis?.let { analysis ->
-                                if (enableOptimize && !isOptimizing) {
-                                    isOptimizing = true
-                                    scope.launch {
-                                        val result = HtmlProjectOptimizer.optimizeDirectory(
-                                            context = context,
-                                            projectDir = analysis.extractDir
-                                        )
-                                        optimizeResult = result
-                                        isOptimizing = false
-
-                                        onZipCreated(
-                                            appName.ifBlank { analysis.suggestedAppName },
-                                            analysis.extractDir,
-                                            zipEntryFile,
-                                            finalIconUri,
-                                            enableJavaScript,
-                                            enableLocalStorage,
-                                            loadMode,
-                                            serverPort,
-                                            portConflictMode
-                                        )
-                                    }
+                        1, 2 -> {
+                            val analysis = (if (selectedTabIndex == 1) zipAnalysis else folderAnalysis)
+                                ?: return@CreateAction
+                            val entry = if (selectedTabIndex == 1) zipEntryFile else folderEntryFile
+                            fun submitImport() {
+                                if (isEditMode) {
+                                    updateSource = HtmlUpdateSource(analysis.extractDir, entry)
+                                    showUpdate = true
                                 } else {
                                     onZipCreated(
                                         appName.ifBlank { analysis.suggestedAppName },
-                                        analysis.extractDir,
-                                        zipEntryFile,
-                                        finalIconUri,
-                                        enableJavaScript,
-                                        enableLocalStorage,
-                                        loadMode,
-                                        serverPort,
-                                        portConflictMode
+                                        analysis.extractDir, entry, finalIconUri, enableJavaScript,
+                                        enableLocalStorage, loadMode, serverPort, portConflictMode
                                     )
                                 }
                             }
-                        }
-                        2 -> {
-
-                            folderAnalysis?.let { analysis ->
-                                if (enableOptimize && !isOptimizing) {
-                                    isOptimizing = true
-                                    scope.launch {
-                                        val result = HtmlProjectOptimizer.optimizeDirectory(
-                                            context = context,
-                                            projectDir = analysis.extractDir
-                                        )
-                                        optimizeResult = result
+                            if (enableOptimize) {
+                                isOptimizing = true
+                                scope.launch {
+                                    try {
+                                        optimizeResult = HtmlProjectOptimizer.optimizeDirectory(context, analysis.extractDir)
+                                        submitImport()
+                                    } finally {
                                         isOptimizing = false
-
-                                        onZipCreated(
-                                            appName.ifBlank { analysis.suggestedAppName },
-                                            analysis.extractDir,
-                                            folderEntryFile,
-                                            finalIconUri,
-                                            enableJavaScript,
-                                            enableLocalStorage,
-                                            loadMode,
-                                            serverPort,
-                                            portConflictMode
-                                        )
                                     }
-                                } else {
-                                    onZipCreated(
-                                        appName.ifBlank { analysis.suggestedAppName },
-                                        analysis.extractDir,
-                                        folderEntryFile,
-                                        finalIconUri,
-                                        enableJavaScript,
-                                        enableLocalStorage,
-                                        loadMode,
-                                        serverPort,
-                                        portConflictMode
-                                    )
                                 }
-                            }
+                            } else submitImport()
                         }
                     }
                 },
-                enabled = canCreate && !isOptimizing
-            ) {
-                if (isOptimizing) {
-                    WtaLoadingIndicator(size = 16.dp)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(Strings.optimizing)
-                } else {
-                    Text(Strings.btnCreate)
-                }
-            }
+                enabled = canCreate
+            )
         }
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
 
-            WtaCreateFlowSection(title = Strings.importProject) {
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    ScrollableTabRow(
-                        selectedTabIndex = selectedTabIndex,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium),
-                        edgePadding = 0.dp
+            if (draft.document == null) HtmlDraftNotice(draft)
+            if (existingApp?.htmlConfig != null) {
+                WtaSettingCard {
+                    WtaChoiceRow(
+                        title = Strings.versionHistoryTitle,
+                        value = existingApp.apkExportConfig?.customVersionName ?: "1.0.0",
+                        icon = Icons.Outlined.History,
+                        enabled = !fileBusy && !isOptimizing,
+                        onClick = { updateSource = null; showUpdate = true }
+                    )
+                }
+            }
+            WtaCreateFlowSection(title = if (isEditMode) Strings.htmlUpdateProject else Strings.importProject) {
+                WtaTabRow(
+                    listOf(WtaTab(Strings.manualSelectMode), WtaTab(Strings.zipImportMode), WtaTab(Strings.folderImportMode)),
+                    selectedTabIndex, { selectedTabIndex = it }, Modifier.projectCardBounds(existingApp)
+                )
+
+                val motion = MaterialTheme.motionScheme
+                AnimatedContent(
+                    targetState = selectedTabIndex,
+                    transitionSpec = {
+                        val direction = if (targetState > initialState) SlideDirection.Start else SlideDirection.End
+                        val enter = slideIntoContainer(direction, motion.fastSpatialSpec()) { it / 12 } +
+                            fadeIn(motion.fastEffectsSpec())
+                        val exit = slideOutOfContainer(direction, motion.fastSpatialSpec()) { it / 12 } +
+                            fadeOut(motion.fastEffectsSpec())
+                        (enter togetherWith exit).using(SizeTransform { _, _ -> motion.fastSpatialSpec() })
+                    },
+                    label = "htmlImportMode"
+                ) { mode ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(WtaSpacing.CardGap)
                     ) {
-                        Tab(
-                            selected = selectedTabIndex == 0,
-                            onClick = { selectedTabIndex = 0 },
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Outlined.TouchApp,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(Strings.manualSelectMode)
+                        when {
+                            mode == 0 && loadingFiles -> {
+                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                    WtaLoadingIndicator()
                                 }
                             }
-                        )
-                        Tab(
-                            selected = selectedTabIndex == 1,
-                            onClick = { selectedTabIndex = 1 },
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Outlined.FolderZip,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(Strings.zipImportMode)
+                            mode == 0 && !draft.initialized -> {
+                                TextButton(onClick = draft::restore) { Text(Strings.btnRetry) }
+                            }
+                            mode == 0 -> {
+                                WtaSettingCard(
+                                    modifier = Modifier.animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = Strings.selectFiles,
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        if (LocalShowDescriptions.current) {
+                                            Text(
+                                                text = Strings.selectFilesHint,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.height(16.dp))
+                                        }
+
+                                        manualFiles.forEachIndexed { index, file ->
+                                            val (icon, label) = when (file.type) {
+                                                HtmlFileType.HTML -> Icons.Outlined.Code to Strings.htmlFile
+                                                HtmlFileType.CSS -> Icons.Outlined.Palette to Strings.cssFile
+                                                HtmlFileType.JS -> Icons.Outlined.Javascript to Strings.jsFile
+                                                HtmlFileType.IMAGE -> Icons.Outlined.Image to Strings.image
+                                                HtmlFileType.FONT -> Icons.Outlined.FontDownload to file.name.substringAfterLast('.').uppercase()
+                                                HtmlFileType.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile to file.name.substringAfterLast(".", Strings.codeEditorTitle)
+                                            }
+                                            key(file.path) {
+                                                HtmlFileSlot(
+                                                    label = label,
+                                                    icon = icon,
+                                                    file = file,
+                                                    required = file.type == HtmlFileType.HTML,
+                                                    onSelect = { filePickerLauncher.launch("*/*") },
+                                                    enabled = !fileBusy && !isOptimizing,
+                                                    onClear = { draft.remove(file) },
+                                                    onEdit = { draft.open(file.type, file) }
+                                                )
+                                            }
+                                            if (index < manualFiles.lastIndex) {
+                                                Spacer(modifier = Modifier.height(12.dp))
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        CreateAction(
+                                            Strings.htmlAddFiles, !fileBusy && !isOptimizing,
+                                            { filePickerLauncher.launch("*/*") }, Modifier.fillMaxWidth(),
+                                            busy = draft.action == HtmlFileAction.IMPORT, icon = Icons.Outlined.Add
+                                        )
+                                    }
+                                }
+
+                                WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Terminal,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = Strings.writeCode,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        if (LocalShowDescriptions.current) {
+                                            Text(
+                                                text = Strings.writeCodeHint,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+
+                                            listOf(
+                                                Triple(HtmlFileType.HTML, "HTML", Icons.Outlined.Code),
+                                                Triple(HtmlFileType.CSS, "CSS", Icons.Outlined.Palette),
+                                                Triple(HtmlFileType.JS, "JS", Icons.Outlined.Javascript)
+                                            ).forEach { (type, label, icon) ->
+                                                ToolSecondary(
+                                                    { draft.open(type) }, label, Modifier.weight(1f),
+                                                    enabled = !fileBusy && !isOptimizing, leadingIcon = icon,
+                                                    contentPadding = PaddingValues(6.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                        )
-                        Tab(
-                            selected = selectedTabIndex == 2,
-                            onClick = { selectedTabIndex = 2 },
-                            text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Outlined.FolderOpen,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(Strings.folderImportMode)
-                                }
+                            mode == 1 -> {
+                                ZipImportSection(
+                                    zipAnalysis = zipAnalysis,
+                                    zipImporting = zipImporting,
+                                    zipError = zipError,
+                                    zipEntryFile = zipEntryFile,
+                                    onSelectZip = { zipPickerLauncher.launch("application/zip") },
+                                    onChangeEntry = { showEntryFileDialog = true },
+                                    onShowFileList = { showFileListDialog = true },
+                                    onReimport = {
+                                        zipAnalysis = null
+                                        zipError = null
+                                        zipPickerLauncher.launch("application/zip")
+                                    }
+                                )
                             }
-                        )
-                    }
-                }
-            }
-
-            if (selectedTabIndex == 0) {
-
-                EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = Strings.selectFiles,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = Strings.selectFilesHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        manualFiles.forEachIndexed { index, file ->
-                            val (icon, label) = when (file.type) {
-                                HtmlFileType.HTML -> Icons.Outlined.Code to Strings.htmlFile
-                                HtmlFileType.CSS -> Icons.Outlined.Palette to Strings.cssFile
-                                HtmlFileType.JS -> Icons.Outlined.Javascript to Strings.jsFile
-                                HtmlFileType.IMAGE -> Icons.Outlined.Image to "Image"
-                                HtmlFileType.FONT -> Icons.Outlined.FontDownload to "Font"
-                                HtmlFileType.OTHER -> Icons.AutoMirrored.Outlined.InsertDriveFile to file.name.substringAfterLast(".", "File")
-                            }
-                            HtmlFileSlot(
-                                label = label,
-                                icon = icon,
-                                file = file,
-                                required = file.type == HtmlFileType.HTML,
-                                onSelect = { filePickerLauncher.launch("*/*") },
-                                onClear = { manualFiles = manualFiles.toMutableList().also { it.removeAt(index) } },
-                                onEdit = {
-                                    val editFile = File(file.path)
-                                    if (!isFileEditableInCodeEditor(context, editFile)) return@HtmlFileSlot
-                                    codeEditorType = file.type.takeIf { it == HtmlFileType.HTML || it == HtmlFileType.CSS || it == HtmlFileType.JS } ?: HtmlFileType.OTHER
-                                    codeEditorContent = try { editFile.readText() } catch (e: Exception) { "" }
-
-                                    codeEditorFileName = file.name
-                                    showCodeEditorDialog = true
-                                }
-                            )
-                            if (index < manualFiles.lastIndex) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { filePickerLauncher.launch("*/*") },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(Strings.htmlAddFiles)
-                        }
-                    }
-                }
-
-                EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                Icons.Outlined.Terminal,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = Strings.writeCode,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = Strings.writeCodeHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-
-                            PremiumOutlinedButton(
-                                onClick = {
-                                    codeEditorType = HtmlFileType.HTML
-                                    val existingHtml = manualFiles.firstOrNull { it.type == HtmlFileType.HTML || it.name.endsWith(".html", ignoreCase = true) }
-                                    if (existingHtml != null && !isFileEditableInCodeEditor(context, File(existingHtml.path))) return@PremiumOutlinedButton
-                                    codeEditorContent = if (existingHtml != null) {
-                                        try { File(existingHtml.path).readText() } catch (e: Exception) { "" }
-                                    } else "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>My App</title>\n</head>\n<body>\n    <h1>Hello World</h1>\n</body>\n</html>"
-                                    codeEditorFileName = existingHtml?.name
-                                    showCodeEditorDialog = true
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Outlined.Code, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("HTML", maxLines = 1)
-                            }
-
-                            PremiumOutlinedButton(
-                                onClick = {
-                                    codeEditorType = HtmlFileType.CSS
-                                    val existingCss = manualFiles.firstOrNull { it.type == HtmlFileType.CSS }
-                                    if (existingCss != null && !isFileEditableInCodeEditor(context, File(existingCss.path))) return@PremiumOutlinedButton
-                                    codeEditorContent = if (existingCss != null) {
-                                        try { File(existingCss.path).readText() } catch (e: Exception) { "" }
-                                    } else "/* Styles */\nbody {\n    margin: 0;\n    padding: 0;\n    font-family: sans-serif;\n}\n"
-                                    codeEditorFileName = existingCss?.name
-                                    showCodeEditorDialog = true
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Outlined.Palette, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("CSS", maxLines = 1)
-                            }
-
-                            PremiumOutlinedButton(
-                                onClick = {
-                                    codeEditorType = HtmlFileType.JS
-                                    val existingJs = manualFiles.firstOrNull { it.type == HtmlFileType.JS }
-                                    if (existingJs != null && !isFileEditableInCodeEditor(context, File(existingJs.path))) return@PremiumOutlinedButton
-                                    codeEditorContent = if (existingJs != null) {
-                                        try { File(existingJs.path).readText() } catch (e: Exception) { "" }
-                                    } else "// JavaScript\ndocument.addEventListener('DOMContentLoaded', () => {\n    console.log('App loaded');\n});\n"
-                                    codeEditorFileName = existingJs?.name
-                                    showCodeEditorDialog = true
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Outlined.Javascript, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("JS", maxLines = 1)
+                            else -> {
+                                FolderImportSection(
+                                    folderAnalysis = folderAnalysis,
+                                    folderImporting = folderImporting,
+                                    folderError = folderError,
+                                    folderEntryFile = folderEntryFile,
+                                    onSelectFolder = { folderPickerLauncher.launch(null) },
+                                    onChangeEntry = { showFolderEntryFileDialog = true },
+                                    onShowFileList = { showFolderFileListDialog = true },
+                                    onReimport = {
+                                        folderAnalysis = null
+                                        folderError = null
+                                        folderPickerLauncher.launch(null)
+                                    }
+                                )
                             }
                         }
                     }
                 }
-            }
-
-            if (selectedTabIndex == 1) {
-                ZipImportSection(
-                    zipAnalysis = zipAnalysis,
-                    zipImporting = zipImporting,
-                    zipError = zipError,
-                    zipEntryFile = zipEntryFile,
-                    onSelectZip = { zipPickerLauncher.launch("application/zip") },
-                    onChangeEntry = { showEntryFileDialog = true },
-                    onShowFileList = { showFileListDialog = true },
-                    onReimport = {
-                        zipAnalysis = null
-                        zipError = null
-                        zipPickerLauncher.launch("application/zip")
-                    }
-                )
-            }
-
-            if (selectedTabIndex == 2) {
-                FolderImportSection(
-                    folderAnalysis = folderAnalysis,
-                    folderImporting = folderImporting,
-                    folderError = folderError,
-                    folderEntryFile = folderEntryFile,
-                    onSelectFolder = { folderPickerLauncher.launch(null) },
-                    onChangeEntry = { showFolderEntryFileDialog = true },
-                    onShowFileList = { showFolderFileListDialog = true },
-                    onReimport = {
-                        folderAnalysis = null
-                        folderError = null
-                        folderPickerLauncher.launch(null)
-                    }
-                )
-            }
             }
 
             WtaCreateFlowSection(title = Strings.appConfig) {
-            if (!isEditMode) {
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = Strings.labelAppInfo,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    AppNameTextFieldSimple(
-                        value = appName,
-                        onValueChange = { appName = it }
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    IconPickerWithLibrary(
-                        iconPath = appIconPath,
-                        onSelectFromLibrary = { appIconPath = it }
-                    )
+                if (!isEditMode) {
+                    WtaSettingCard(contentPadding = PaddingValues(vertical = WtaSpacing.Medium)) {
+                        IconPickerWithLibrary(
+                            appName = appName,
+                            iconBackgroundColor = existingApp?.apkExportConfig?.iconBackgroundColor,
+                            iconPath = appIconPath,
+                            iconDiscovery = iconDiscovery,
+                            identityField = { AppNameTextField(appName, { appName = it }, imeAction = ImeAction.Done) },
+                            onSelectFromLibrary = { appIconPath = it }
+                        )
+                    }
                 }
-            }
-            }
 
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = Strings.labelAdvancedConfig,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(weight = 1f, fill = true)) {
-                            Text(Strings.enableJavaScript)
-                            Text(
-                                text = Strings.enableJsHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        WtaSwitch(
-                            checked = enableJavaScript,
-                            onCheckedChange = { enableJavaScript = it }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(weight = 1f, fill = true)) {
-                            Text(Strings.enableLocalStorage)
-                            Text(
-                                text = Strings.enableLocalStorageHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        WtaSwitch(
-                            checked = enableLocalStorage,
-                            onCheckedChange = { enableLocalStorage = it }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val isLocalServer = loadMode == HtmlLoadMode.LOCAL_HTTP
-                    Text(
-                        text = Strings.htmlLoadModeTitle,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    if (LocalShowDescriptions.current) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                WtaSettingCard {
+                    WtaToggleRow(Strings.enableJavaScript, enableJavaScript, { enableJavaScript = it },
+                        subtitle = Strings.enableJsHint.ifDescriptionsShown(), icon = Icons.Outlined.Javascript)
+                    WtaToggleRow(Strings.enableLocalStorage, enableLocalStorage, { enableLocalStorage = it },
+                        subtitle = Strings.enableLocalStorageHint.ifDescriptionsShown(), icon = Icons.Outlined.Storage)
+                    Column(Modifier.padding(horizontal = WtaSpacing.RowHorizontal, vertical = WtaSpacing.Medium)) {
+                        val isLocalServer = loadMode == HtmlLoadMode.LOCAL_HTTP
                         Text(
-                            text = Strings.htmlLoadModeHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = Strings.htmlLoadModeTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
                         )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val loadModes = listOf(HtmlLoadMode.AUTO, HtmlLoadMode.FILE, HtmlLoadMode.LOCAL_HTTP)
-                    WtaSegmentedRow(
-                        options = listOf(
-                            Strings.htmlLoadModeAuto,
-                            Strings.htmlLoadModeFile,
-                            Strings.htmlLoadModeServer
-                        ),
-                        selectedIndex = loadModes.indexOf(loadMode).coerceAtLeast(0),
-                        onSelect = { index -> loadMode = loadModes[index] }
-                    )
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = isLocalServer,
-                        enter = CardExpandTransition,
-                        exit = CardCollapseTransition
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(0.dp)
-                        ) {
-                            HorizontalDivider()
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = Strings.portConfigTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            var htmlPortInput by remember {
-                                mutableStateOf(if (serverPort > 0) serverPort.toString() else "")
-                            }
-                            androidx.compose.runtime.LaunchedEffect(serverPort == 0) {
-                                if (serverPort > 0 && htmlPortInput.toIntOrNull() != serverPort) {
-                                    htmlPortInput = serverPort.toString()
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = Strings.portAutoAssign,
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text(
-                                        text = Strings.portAutoAssignHint,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                WtaSwitch(
-                                    checked = serverPort == 0,
-                                    onCheckedChange = { auto ->
-                                        if (auto) {
-                                            serverPort = 0
-                                        } else {
-                                            val restored = htmlPortInput.toIntOrNull()?.takeIf { it in 1024..65535 } ?: 8080
-                                            htmlPortInput = restored.toString()
-                                            serverPort = restored
-                                        }
-                                    }
-                                )
-                            }
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = serverPort > 0,
-                                enter = CardExpandTransition,
-                                exit = CardCollapseTransition
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = Strings.portDefaultLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier.width(100.dp)
-                                    ) {
-                                        BasicTextField(
-                                            value = htmlPortInput,
-                                            onValueChange = { text ->
-                                                val digits = text.filter { it.isDigit() }.take(5)
-                                                htmlPortInput = digits
-                                                val num = digits.toIntOrNull()
-                                                if (num != null && num in 1024..65535) serverPort = num
-                                            },
-                                            singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                                textAlign = TextAlign.Center
-                                            ),
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider()
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = Strings.portConflictTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                        if (LocalShowDescriptions.current) {
                             Spacer(modifier = Modifier.height(4.dp))
-
-                            WtaSegmentedRow(
-                                options = listOf(Strings.portConflictAutoKill, Strings.portConflictAlert),
-                                selectedIndex = if (portConflictMode == PortConflictMode.AUTO_KILL) 0 else 1,
-                                onSelect = { index ->
-                                    portConflictMode = if (index == 0) PortConflictMode.AUTO_KILL else PortConflictMode.ALERT
-                                }
+                            Text(
+                                text = Strings.htmlLoadModeHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            val conflictHint = if (portConflictMode == PortConflictMode.AUTO_KILL) {
-                                Strings.portConflictAutoKillHint
-                            } else {
-                                Strings.portConflictAlertHint
-                            }
-                            conflictHint.ifDescriptionsShown()?.let { hint ->
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = hint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val loadModes = listOf(HtmlLoadMode.AUTO, HtmlLoadMode.FILE, HtmlLoadMode.LOCAL_HTTP)
+                        WtaTabRow(
+                            listOf(WtaTab(Strings.htmlLoadModeAuto), WtaTab(Strings.htmlLoadModeFile), WtaTab(Strings.htmlLoadModeServer)),
+                            loadModes.indexOf(loadMode).coerceAtLeast(0),
+                            { index -> loadMode = loadModes[index] }
+                        )
+
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isLocalServer,
+                            enter = CardExpandTransition,
+                            exit = CardCollapseTransition
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                Text(Strings.portConfigTitle, style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary)
+                                RuntimePortFields(serverPort, portConflictMode, { serverPort = it }, { portConflictMode = it })
                             }
                         }
+
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(weight = 1f, fill = true)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(Strings.optimizeCode)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (esbuildAvailable) "esbuild" else "built-in",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (esbuildAvailable)
-                                        MaterialTheme.colorScheme.primary
+                    WtaToggleRow(
+                        title = "${Strings.optimizeCode} · ${if (esbuildAvailable) "esbuild" else "built-in"}",
+                        checked = enableOptimize,
+                        onCheckedChange = { enableOptimize = it },
+                        icon = Icons.Outlined.AutoFixHigh,
+                        subtitle = if (!esbuildAvailable && enableOptimize) Strings.optimizeJsSkippedNoEsbuild
+                            else Strings.optimizeCodeHint.ifDescriptionsShown()
+                    )
+                    Column(Modifier.padding(horizontal = WtaSpacing.RowHorizontal)) {
+                        if (optimizeResult != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val result = optimizeResult!!
+                            Card(
+                                shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (result.success)
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                     else
-                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .background(
-                                            if (esbuildAvailable)
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            else
-                                                MaterialTheme.colorScheme.surfaceVariant,
-                                            MaterialTheme.shapes.extraSmall
-                                        )
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
                                 )
-                            }
-                            Text(
-                                text = Strings.optimizeCodeHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (!esbuildAvailable) {
-                                Text(
-                                    text = Strings.optimizeJsSkippedNoEsbuild,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        WtaSwitch(
-                            checked = enableOptimize,
-                            onCheckedChange = { enableOptimize = it }
-                        )
-                    }
-
-                    if (optimizeResult != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val result = optimizeResult!!
-                        EnhancedElevatedCard(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (result.success)
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                else
-                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-                            )
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                if (result.success) {
-                                    Text(
-                                        text = Strings.optimizeComplete,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    if (result.jsFilesOptimized > 0) {
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    if (result.success) {
                                         Text(
-                                            text = Strings.optimizeResultJs.replace("%d", result.jsFilesOptimized.toString()),
+                                            text = Strings.optimizeComplete,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        if (result.jsFilesOptimized > 0) {
+                                            Text(
+                                                text = Strings.optimizeResultJs.replace("%d", result.jsFilesOptimized.toString()),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (result.cssFilesOptimized > 0) {
+                                            Text(
+                                                text = Strings.optimizeResultCss.replace("%d", result.cssFilesOptimized.toString()),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (result.tsFilesCompiled > 0) {
+                                            Text(
+                                                text = Strings.optimizeResultTs.replace("%d", result.tsFilesCompiled.toString()),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (result.savedBytes > 0) {
+                                            Text(
+                                                text = Strings.optimizeResultSaved.replace("%s", formatFileSize(result.savedBytes)),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = Strings.optimizeFailed.replace("%s", result.error ?: ""),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.error
                                         )
                                     }
-                                    if (result.cssFilesOptimized > 0) {
-                                        Text(
-                                            text = Strings.optimizeResultCss.replace("%d", result.cssFilesOptimized.toString()),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (result.tsFilesCompiled > 0) {
-                                        Text(
-                                            text = Strings.optimizeResultTs.replace("%d", result.tsFilesCompiled.toString()),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (result.savedBytes > 0) {
-                                        Text(
-                                            text = Strings.optimizeResultSaved.replace("%s", formatFileSize(result.savedBytes)),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        text = Strings.optimizeFailed.replace("%s", result.error ?: ""),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-            }
 
-            WtaCreateFlowSection(title = Strings.preview) {
-                if (hasIssues && projectAnalysis != null) {
-                    val errorCount = projectAnalysis!!.issues.count {
-                        it.severity == HtmlProjectProcessor.IssueSeverity.ERROR
-                    }
-                    val warningCount = projectAnalysis!!.issues.count {
-                        it.severity == HtmlProjectProcessor.IssueSeverity.WARNING
-                    }
-                    WtaStatusBanner(
-                        title = Strings.projectIssuesDetected,
-                        message = buildString {
-                            if (errorCount > 0) append(Strings.errorsCount.replace("%d", errorCount.toString()))
-                            if (errorCount > 0 && warningCount > 0) append(", ")
-                            if (warningCount > 0) append(Strings.warningsCount.replace("%d", warningCount.toString()))
-                            if (isNotEmpty()) append("\n")
-                            append(Strings.autoFixHint)
-                        },
-                        tone = if (errorCount > 0) WtaStatusTone.Error else WtaStatusTone.Warning,
-                        actionLabel = Strings.viewAnalysisResult,
-                        onAction = { showAnalysisDialog = true },
-                        messageMaxLines = 4
-                    )
+            if (hasIssues) {
+                TextButton(onClick = { showAnalysisDialog = true }) {
+                    Text(Strings.viewAnalysisResult)
                 }
-
-                WtaStatusBanner(
-                    message = when (selectedTabIndex) {
-                            0 -> Strings.htmlAppTip
-                            1 -> Strings.zipTip
-                            2 -> Strings.folderTip
-                            else -> Strings.htmlAppTip
-                    },
-                    tone = WtaStatusTone.Info,
-                    messageMaxLines = 4
-                )
-
-                WtaStatusBanner(
-                    message = Strings.featureTip,
-                    tone = WtaStatusTone.Warning,
-                    messageMaxLines = 4
-                )
-
-            if (selectedTabIndex == 0) {
-                EnhancedElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (com.webtoapp.ui.theme.LocalIsDarkTheme.current) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.72f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            Icons.Outlined.FolderOpen,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = Strings.aboutFileReference,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = Strings.fileReferenceHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                            )
-                        }
-                    }
-                }
-            }
             }
         }
     }
@@ -1304,6 +782,26 @@ fun CreateHtmlAppScreen(
         ProjectAnalysisDialog(
             analysis = projectAnalysis!!,
             onDismiss = { showAnalysisDialog = false }
+        )
+    }
+
+    if (showUpdate && existingApp?.htmlConfig != null) {
+        HtmlUpdateDialog(
+            app = existingApp,
+            source = updateSource,
+            manualChanges = draft.filesModified,
+            onClose = { showUpdate = false },
+            onApply = { update ->
+                val settings = existingApp.htmlConfig.copy(
+                    enableJavaScript = enableJavaScript,
+                    enableLocalStorage = enableLocalStorage,
+                    loadMode = loadMode,
+                    port = serverPort,
+                    portConflictMode = portConflictMode
+                )
+                requireNotNull(onUpdate)(settings, updateSource?.directory, update)
+                showUpdate = false
+            }
         )
     }
 
@@ -1322,6 +820,7 @@ fun CreateHtmlAppScreen(
     if (showFileListDialog && zipAnalysis != null) {
         ZipFileListDialog(
             analysis = zipAnalysis!!,
+            selectedPath = zipEntryFile,
             onDismiss = { showFileListDialog = false }
         )
     }
@@ -1341,6 +840,7 @@ fun CreateHtmlAppScreen(
     if (showFolderFileListDialog && folderAnalysis != null) {
         ZipFileListDialog(
             analysis = folderAnalysis!!,
+            selectedPath = folderEntryFile,
             onDismiss = { showFolderFileListDialog = false }
         )
     }
@@ -1388,56 +888,28 @@ private fun ProjectAnalysisDialog(
 
 @Composable
 private fun IssueCard(issue: HtmlProjectProcessor.ProjectIssue) {
-    val (icon, contentColor) = when (issue.severity) {
-        HtmlProjectProcessor.IssueSeverity.ERROR -> Pair(
-            Icons.Outlined.Error,
-            MaterialTheme.colorScheme.onSurface
+    val contentColor = MaterialTheme.colorScheme.onSurface
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(
+            text = issue.message,
+            style = MaterialTheme.typography.bodySmall,
+            color = contentColor
         )
-        HtmlProjectProcessor.IssueSeverity.WARNING -> Pair(
-            Icons.Outlined.Warning,
-            MaterialTheme.colorScheme.onSurface
-        )
-        HtmlProjectProcessor.IssueSeverity.INFO -> Pair(
-            Icons.Outlined.Info,
-            MaterialTheme.colorScheme.onSurface
-        )
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        issue.file?.let {
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = issue.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor
+                text = Strings.fileLabel.format(it),
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.7f)
             )
-            issue.file?.let {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = Strings.fileLabel.format(it),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.7f)
-                )
-            }
-            issue.suggestion?.let {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = contentColor.copy(alpha = 0.8f)
-                )
-            }
+        }
+        issue.suggestion?.let {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.8f)
+            )
         }
     }
 }
@@ -1451,9 +923,60 @@ private fun formatFileSize(size: Long): String {
 }
 
 @Composable
+private fun HtmlDraftNotice(draft: HtmlEditorDraft) {
+    val accessibility = LocalAccessibilityManager.current
+    val failed = draft.checkpointFailed
+    val restored = draft.recovered
+    LaunchedEffect(restored, failed, accessibility) {
+        if (restored && !failed) {
+            delay(accessibility?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = 4000L,
+                containsText = true,
+                containsControls = true
+            ) ?: 4000L)
+            draft.dismissRecoveryNotice()
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = failed,
+        enter = WtaExpandIn,
+        exit = WtaShrinkOut
+    ) {
+        HtmlDraftMessage(Strings.htmlDraftCheckpointFailed, Strings.btnRetry, MaterialTheme.colorScheme.errorContainer, draft::flush)
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = restored && !failed,
+        enter = WtaExpandIn,
+        exit = WtaShrinkOut
+    ) {
+        HtmlDraftMessage(Strings.htmlDraftRestored, Strings.close, MaterialTheme.colorScheme.secondaryContainer, draft::dismissRecoveryNotice)
+    }
+}
+
+@Composable
+private fun HtmlDraftMessage(message: String, action: String, color: Color, onClick: () -> Unit) {
+    Surface(color = color, shape = MaterialTheme.shapes.medium) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = WtaSpacing.Large, end = WtaSpacing.Small),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(vertical = WtaSpacing.Small)
+            )
+            TextButton(onClick = onClick) { Text(action) }
+        }
+    }
+}
+
+@Composable
 private fun CodeEditorDialog(
     fileType: HtmlFileType,
     initialContent: String,
+    draft: CodeEditorDraft,
+    notice: @Composable () -> Unit,
+    saving: Boolean,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1473,89 +996,13 @@ private fun CodeEditorDialog(
     com.webtoapp.ui.components.WtaCodeEditorDialog(
         language = language,
         initialContent = initialContent,
+        draft = draft,
+        saving = saving,
+        notice = notice,
         placeholder = placeholder,
         onSave = onSave,
         onDismiss = onDismiss
     )
-}
-
-private fun getFileName(context: android.content.Context, uri: Uri): String? {
-    var result: String? = null
-    if (uri.scheme == "content") {
-        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) {
-                    result = cursor.getString(index)
-                }
-            }
-        }
-    }
-    if (result == null) {
-        result = uri.path?.substringAfterLast('/')
-    }
-    return result
-}
-
-private fun copyUriToTempFile(
-    context: android.content.Context,
-    uri: Uri,
-    fileName: String?
-): File? {
-    return try {
-        val tempDir = File(context.cacheDir, "html_temp").apply { mkdirs() }
-        val targetFile = File(tempDir, fileName ?: "file_${System.currentTimeMillis()}")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            targetFile.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-        targetFile
-    } catch (e: Exception) {
-        AppLogger.e("CreateHtmlAppScreen", "Operation failed", e)
-        null
-    }
-}
-
-private fun getFileType(fileName: String): HtmlFileType {
-    val extension = fileName.substringAfterLast('.', "").lowercase()
-    return when (extension) {
-        "html", "htm" -> HtmlFileType.HTML
-        "css" -> HtmlFileType.CSS
-        "js" -> HtmlFileType.JS
-        "png", "jpg", "jpeg", "gif", "webp", "svg", "ico" -> HtmlFileType.IMAGE
-        "ttf", "otf", "woff", "woff2", "eot" -> HtmlFileType.FONT
-        else -> HtmlFileType.OTHER
-    }
-}
-
-private const val CODE_EDITOR_RENDER_LIMIT_CHARS = 256 * 1024
-
-private fun isFileEditableInCodeEditor(context: android.content.Context, file: File?): Boolean {
-    if (file == null) return true
-    if (file.length() > CODE_EDITOR_RENDER_LIMIT_CHARS) {
-        Toast.makeText(context, Strings.codeEditorFileTooLarge, Toast.LENGTH_SHORT).show()
-        return false
-    }
-    val sample = try {
-        file.inputStream().use { input ->
-            val buffer = ByteArray(4096)
-            val read = input.read(buffer)
-            if (read > 0) buffer.copyOf(read) else ByteArray(0)
-        }
-    } catch (e: Exception) {
-        Toast.makeText(context, Strings.codeEditorBinaryFile, Toast.LENGTH_SHORT).show()
-        return false
-    }
-    val isBinary = sample.any { b ->
-        val v = b.toInt() and 0xFF
-        v < 32 && v != '\n'.code && v != '\r'.code && v != '\t'.code
-    }
-    if (isBinary) {
-        Toast.makeText(context, Strings.codeEditorBinaryFile, Toast.LENGTH_SHORT).show()
-        return false
-    }
-    return true
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1572,7 +1019,7 @@ private fun ZipImportSection(
 ) {
     if (zipImporting) {
 
-        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1589,7 +1036,7 @@ private fun ZipImportSection(
         }
     } else if (zipAnalysis != null) {
 
-        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
 
                 Row(
@@ -1692,7 +1139,7 @@ private fun ZipImportSection(
                             onClick = { onShowFileList() },
                             label = {
                                 Text(
-                                    "${stat.type.icon} ${stat.type.label}: ${stat.count}",
+                                    "${stat.type.label}: ${stat.count}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
@@ -1734,40 +1181,9 @@ private fun ZipImportSection(
                 }
             }
         }
-
-        if (zipAnalysis.warnings.isNotEmpty()) {
-            EnhancedElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    zipAnalysis.warnings.forEach { warning ->
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        ) {
-                            Icon(
-                                Icons.Outlined.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = warning,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
     } else {
 
-        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -1785,22 +1201,15 @@ private fun ZipImportSection(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
-                PremiumOutlinedButton(
-                    onClick = onSelectZip,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        Icons.Outlined.FolderZip,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(Strings.selectZipFile)
-                }
+                CreateAction(
+                    Strings.selectZipFile, true, onSelectZip, Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.FolderZip
+                )
 
                 if (zipError != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    EnhancedElevatedCard(
+                    Card(
+                        shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         )
@@ -1836,127 +1245,124 @@ private fun ZipEntryFileDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val term = search.trim()
+    val matches = remember(htmlFiles, term) { htmlFiles.distinct().filter { it.contains(term, true) } }
+    val list = rememberLazyListState()
+    LaunchedEffect(term, currentEntry) {
+        val index = if (term.isEmpty()) matches.indexOf(currentEntry).coerceAtLeast(0) else 0
+        list.scrollToItem(index)
+    }
     WtaAlertDialog(
         onDismissRequest = onDismiss,
         icon = Icons.Outlined.Home,
-        iconTint = MaterialTheme.colorScheme.primary,
         title = Strings.zipSelectEntryTitle,
         content = {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(htmlFiles, key = { it }) { file ->
-                    val isSelected = file == currentEntry
-                    Row(
-                        modifier = Modifier
-                            .animateItem()
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.small)
-                            .background(
-                                if (isSelected)
-                                    MaterialTheme.colorScheme.primaryContainer
-                                else
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                            )
-                            .clickable { onSelect(file) }
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (isSelected) Icons.Filled.CheckCircle
-                            else Icons.Outlined.Circle,
-                            contentDescription = null,
-                            tint = if (isSelected)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = file,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (isSelected)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
-                        )
-                    }
+            if (htmlFiles.size > 5) WtaSearchField(search, { search = it }, Modifier.fillMaxWidth())
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), state = list) {
+                if (matches.isEmpty()) item {
+                    Text(Strings.noSearchResult, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(matches, key = { it }) { file ->
+                    WtaSelectableRow(
+                        title = file.substringAfterLast('/'),
+                        selected = file == currentEntry,
+                        onClick = { onSelect(file) },
+                        subtitle = file.substringBeforeLast('/', "").ifBlank { null },
+                        modifier = Modifier.animateItem()
+                    )
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(Strings.gotIt)
-            }
-        }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } }
     )
 }
 
 @Composable
 private fun ZipFileListDialog(
     analysis: ZipProjectImporter.ZipProjectAnalysis,
+    selectedPath: String,
     onDismiss: () -> Unit
 ) {
-    WtaAlertDialog(
-        onDismissRequest = onDismiss,
-        icon = Icons.Outlined.FolderOpen,
-        iconTint = MaterialTheme.colorScheme.primary,
-        title = Strings.zipFileTreeTitle + " (${analysis.totalFileCount})",
-        content = {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-
-                analysis.stats.forEach { stat ->
-                    item {
-                        Text(
-                            text = "${stat.type.icon} ${stat.type.label} (${stat.count})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                        )
-                    }
-
-                    val filesOfType = analysis.allFiles.filter { it.resourceType == stat.type }
-                    items(filesOfType, key = { it.relativePath }) { file ->
-                        Row(
-                            modifier = Modifier
-                                .animateItem()
-                                .fillMaxWidth()
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                                    MaterialTheme.shapes.small
-                                )
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = file.relativePath,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(weight = 1f, fill = true),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = file.size.toFileSizeString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+    var search by rememberSaveable(analysis.extractDir) { mutableStateOf("") }
+    var type by rememberSaveable(analysis.extractDir) { mutableStateOf<ZipProjectImporter.ResourceType?>(null) }
+    val term = search.trim()
+    val grouped = remember(analysis, term) {
+        analysis.allFiles.filter { it.relativePath.contains(term, ignoreCase = true) }.groupBy { it.resourceType }
+    }
+    val files = remember(grouped, type) {
+        if (type == null) grouped.values.flatten() else grouped[type].orEmpty()
+    }
+    val bytes = remember(files) { files.sumOf { it.size } }
+    val colors = MaterialTheme.colorScheme
+    val list = rememberLazyListState()
+    LaunchedEffect(term, type) { list.scrollToItem(0) }
+    WorkspaceDialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(Strings.zipFileTreeTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("${files.size} · ${bytes.toFileSizeString()}", style = MaterialTheme.typography.labelLarge,
+                    color = colors.primary)
+                ToolIconButton(onDismiss, Icons.Outlined.Close, Strings.close)
+            }
+            WtaSearchField(search, { search = it }, Modifier.fillMaxWidth())
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { WtaChip(type == null, { type = null }, Strings.all, showSelectedCheck = false) }
+                items(analysis.stats, key = { it.type.name }) { stat ->
+                    val count = grouped[stat.type]?.size ?: 0
+                    WtaChip(type == stat.type, { type = if (type == stat.type) null else stat.type },
+                        "${stat.type.label} · $count", showSelectedCheck = false)
+                }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (files.isEmpty()) item {
+                    Text(Strings.noSearchResult, Modifier.padding(16.dp), color = colors.onSurfaceVariant)
+                }
+                items(files.size) { index ->
+                    val file = files[index]
+                    key(file.relativePath) {
+                        ArchiveFileRow(file.relativePath, file.size.toFileSizeString(), file.relativePath == selectedPath)
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(Strings.gotIt)
+        }
+    }
+}
+
+@Composable
+private fun ArchiveFileRow(path: String, size: String, entry: Boolean) {
+    var expanded by rememberSaveable(path) { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            kotlinx.coroutines.delay(1500)
+            copied = false
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
+        Column {
+            WtaChoiceRow(path.substringAfterLast('/'), size,
+                icon = if (entry) Icons.Outlined.Home else Icons.AutoMirrored.Outlined.InsertDriveFile,
+                isExpanded = expanded, subtitle = if (expanded) null else path.substringBeforeLast('/', "").ifBlank { null }
+            ) { expanded = !expanded }
+            androidx.compose.animation.AnimatedVisibility(expanded, enter = WtaExpandIn, exit = WtaShrinkOut) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    SelectionContainer(Modifier.weight(1f)) {
+                        Text(path, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    ToolIconButton({
+                        clipboard.setText(AnnotatedString(path))
+                        copied = true
+                    }, if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        if (copied) Strings.copied else Strings.copy)
+                }
             }
         }
-    )
+    }
 }
 
 private fun Long.toFileSizeString(): String = when {
@@ -1979,7 +1385,7 @@ private fun FolderImportSection(
 ) {
     if (folderImporting) {
 
-        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1996,7 +1402,7 @@ private fun FolderImportSection(
         }
     } else if (folderAnalysis != null) {
 
-        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
             Column(modifier = Modifier.padding(16.dp)) {
 
                 Row(
@@ -2099,7 +1505,7 @@ private fun FolderImportSection(
                             onClick = { onShowFileList() },
                             label = {
                                 Text(
-                                    "${stat.type.icon} ${stat.type.label}: ${stat.count}",
+                                    "${stat.type.label}: ${stat.count}",
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
@@ -2141,40 +1547,9 @@ private fun FolderImportSection(
                 }
             }
         }
-
-        if (folderAnalysis.warnings.isNotEmpty()) {
-            EnhancedElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    folderAnalysis.warnings.forEach { warning ->
-                        Row(
-                            verticalAlignment = Alignment.Top,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        ) {
-                            Icon(
-                                Icons.Outlined.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = warning,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
     } else {
 
-        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -2192,22 +1567,15 @@ private fun FolderImportSection(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
-                PremiumOutlinedButton(
-                    onClick = onSelectFolder,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        Icons.Outlined.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(Strings.folderSelectFolder)
-                }
+                CreateAction(
+                    Strings.folderSelectFolder, true, onSelectFolder, Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.FolderOpen
+                )
 
                 if (folderError != null) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    EnhancedElevatedCard(
+                    Card(
+                        shape = MaterialTheme.shapes.large,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         )
@@ -2294,39 +1662,34 @@ private fun copyDocumentTree(
         ),
         null, null, null
     )?.use { cursor ->
-        val docIdIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-        val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-
+        val docIdIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        val nameIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val mimeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
         while (cursor.moveToNext()) {
-            val childDocId = cursor.getString(docIdIndex)
-            val childName = cursor.getString(nameIndex) ?: continue
-            val mimeType = cursor.getString(mimeIndex) ?: ""
-
-            if (FOLDER_SKIP_PATTERNS.any { childName.equals(it, ignoreCase = true) }) {
-                continue
-            }
-
-            if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-
-                val subDir = File(targetDir, childName).apply { mkdirs() }
-                copyDocumentTree(context, treeUri, childDocId, subDir)
+            val childDocId = cursor.getString(docIdIndex) ?: throw java.io.IOException()
+            val childName = cursor.getString(nameIndex) ?: throw java.io.IOException()
+            if (FOLDER_SKIP_PATTERNS.any { childName.equals(it, ignoreCase = true) }) continue
+            val target = File(targetDir, childName)
+            if (childName.isBlank() || target.canonicalFile.parentFile != targetDir.canonicalFile ||
+                target.exists() || '/' in childName || '\\' in childName) throw java.io.IOException(childName)
+            if (cursor.getString(mimeIndex) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                if (!target.mkdir()) throw java.io.IOException(childName)
+                copyDocumentTree(context, treeUri, childDocId, target)
             } else {
-
-                val targetFile = File(targetDir, childName)
                 val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childDocId)
-                try {
-                    context.contentResolver.openInputStream(fileUri)?.use { input ->
-                        targetFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                } catch (e: Exception) {
-                    AppLogger.w("FolderImport", "复制文件失败: $childName", e)
+                val size = context.contentResolver.openInputStream(fileUri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw java.io.IOException(childName)
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                    val expected = cursor.getLong(sizeIndex)
+                    if (expected >= 0 && size != expected) throw java.io.IOException(childName)
                 }
             }
         }
-    }
+        if (cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+            cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR)) throw java.io.IOException()
+    } ?: throw java.io.IOException()
 }
 
 private fun unwrapSingleRootDir(dir: File): File {

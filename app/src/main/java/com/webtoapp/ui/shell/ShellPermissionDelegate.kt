@@ -1,5 +1,14 @@
 package com.webtoapp.ui.shell
 
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.Icons
+import com.webtoapp.core.share.SharedContentInbox
+import com.webtoapp.core.share.SharedItem
+import com.webtoapp.core.webview.FileChooserLifetime
+import com.webtoapp.data.model.ShareDeliveryMode
+import com.webtoapp.data.model.asDownloadLocation
+import com.webtoapp.data.model.DownloadLocationMode
+import com.webtoapp.core.shell.WebViewShellConfig
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -8,7 +17,6 @@ import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.provider.MediaStore
 import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
@@ -33,7 +41,7 @@ private const val KEY_PENDING_CAMERA_PHOTO = "wta_pending_camera_photo"
 
 class ShellPermissionDelegate(
     private val activity: AppCompatActivity,
-    private val openDownloadedApks: () -> Boolean = { false }
+    private val webSettings: () -> WebViewShellConfig?
 ) {
 
     private val capturePermission = com.webtoapp.core.webview.CapturePermissionBridge()
@@ -41,40 +49,7 @@ class ShellPermissionDelegate(
     private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
     private val pendingLocationAccessCallbacks = mutableListOf<(Boolean) -> Unit>()
 
-    private var pendingDownload: PendingDownload? = null
-
-    private data class PendingDownload(
-        val url: String,
-        val userAgent: String,
-        val contentDisposition: String,
-        val mimeType: String,
-        val referrer: String?
-    )
-
-    private fun resolveDownloadLocationConfig(): Pair<com.webtoapp.data.model.DownloadLocationMode, String> {
-        val config = try {
-            com.webtoapp.WebToAppApplication.shellMode.getConfig()
-        } catch (e: Exception) {
-            null
-        }
-        val mode = try {
-            com.webtoapp.data.model.DownloadLocationMode.valueOf(
-                config?.webViewConfig?.downloadLocationMode ?: "SYSTEM_DOWNLOAD"
-            )
-        } catch (e: Exception) {
-            com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD
-        }
-        return mode to (config?.webViewConfig?.customDownloadDirUri ?: "")
-    }
-
-    private fun resolveAlbumName(): String {
-        val config = try {
-            com.webtoapp.WebToAppApplication.shellMode.getConfig()
-        } catch (e: Exception) {
-            null
-        }
-        return config?.webViewConfig?.mediaAlbumName ?: ""
-    }
+    private val pendingDownloads = ArrayDeque<() -> Unit>()
 
     private var cameraPhotoUri: Uri? = null
 
@@ -86,8 +61,8 @@ class ShellPermissionDelegate(
 
     fun onRestoreInstanceState(state: Bundle?) {
         val uri = state?.getString(KEY_PENDING_CAMERA_PHOTO)?.let(Uri::parse) ?: return
-        if (com.webtoapp.core.webview.FileChooserLifetime.isOpen()) {
-            com.webtoapp.core.webview.FileChooserLifetime.holdCamera(uri)
+        if (FileChooserLifetime.isOpen()) {
+            FileChooserLifetime.holdCamera(uri)
             cameraPhotoUri = uri
             return
         }
@@ -99,9 +74,9 @@ class ShellPermissionDelegate(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         val photoUri = cameraPhotoUri
-            ?: com.webtoapp.core.webview.FileChooserLifetime.cameraUri()
+            ?: FileChooserLifetime.cameraUri()
         val callback = pendingFilePathCallback
-            ?: com.webtoapp.core.webview.FileChooserLifetime.callback()
+            ?: FileChooserLifetime.callback()
         try {
             if (callback == null) {
                 AppLogger.w("ShellPermission", "fileChooserActivityLauncher: no pending callback")
@@ -143,7 +118,7 @@ class ShellPermissionDelegate(
             com.webtoapp.core.webview.CameraCaptureIntents.revokeOutput(activity, photoUri)
             pendingFilePathCallback = null
             cameraPhotoUri = null
-            com.webtoapp.core.webview.FileChooserLifetime.markClosed()
+            FileChooserLifetime.markClosed()
         }
     }
 
@@ -161,9 +136,10 @@ class ShellPermissionDelegate(
         fileChooserParams: WebChromeClient.FileChooserParams?
     ): Boolean {
 
+        sharePrompt.clear()
         pendingFilePathCallback?.onReceiveValue(null)
         pendingFilePathCallback = filePathCallback
-        com.webtoapp.core.webview.FileChooserLifetime.holdCallback(filePathCallback)
+        FileChooserLifetime.holdCallback(filePathCallback)
 
         if (filePathCallback == null) return false
 
@@ -175,7 +151,7 @@ class ShellPermissionDelegate(
     }
 
     private fun continueWithSystemPicker(fileChooserParams: WebChromeClient.FileChooserParams?) {
-        com.webtoapp.core.webview.FileChooserLifetime.markOpen()
+        FileChooserLifetime.markOpen()
         val needsCamera = isCameraRequired(fileChooserParams)
         val hasCameraPermission = ContextCompat.checkSelfPermission(
             activity, Manifest.permission.CAMERA
@@ -196,101 +172,72 @@ class ShellPermissionDelegate(
     }
 
     private fun tryUseSharedContent(fileChooserParams: WebChromeClient.FileChooserParams?): Boolean {
-        val config = try {
-            com.webtoapp.WebToAppApplication.shellMode.getConfig()
-        } catch (e: Exception) {
-            null
-        }
-        val wv = config?.webViewConfig ?: return false
-        if (!wv.receiveShareImages && !wv.openWithEnabled) return false
-
-        val mode = try {
-            com.webtoapp.data.model.ShareDeliveryMode.valueOf(wv.shareDeliveryMode)
-        } catch (e: Exception) {
-            com.webtoapp.data.model.ShareDeliveryMode.BOTH
-        }
-        if (mode == com.webtoapp.data.model.ShareDeliveryMode.JS_EVENT) return false
-
-        val acceptTypes = fileChooserParams?.acceptTypes
-            ?.filter { !it.isNullOrBlank() }
-            ?.map { it.trim() }
-
+        val callback = pendingFilePathCallback ?: return false
+        val wv = webSettings() ?: return false
+        if (!wv.receiveShareImages && !wv.receiveShareText && !wv.openWithEnabled) return false
+        if (wv.shareDeliveryMode == ShareDeliveryMode.JS_EVENT.name) return false
+        if (fileChooserParams?.isCaptureEnabled == true) return false
+        val mode = fileChooserParams?.mode
+        if (mode != null && mode != WebChromeClient.FileChooserParams.MODE_OPEN &&
+            mode != WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) return false
         activity.lifecycleScope.launch {
-            try {
-                val item = com.webtoapp.core.share.SharedContentInbox.findForFileChooser(
-                    activity,
-                    acceptTypes
+            val item = try {
+                SharedContentInbox.findForFileChooser(
+                    activity, fileChooserParams?.acceptTypes?.filterNotNull(),
+                    allowText = wv.receiveShareText, allowImages = wv.receiveShareImages, allowFiles = wv.openWithEnabled
                 )
-                if (item == null) {
-                    continueWithSystemPicker(fileChooserParams)
-                } else if (wv.sharePromptBeforeUse) {
-                    promptForSharedContent(item, fileChooserParams)
-                } else {
-                    answerWithSharedContent(item)
-                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                AppLogger.e("ShellPermission", "Shared-content file chooser path failed", e)
-                if (pendingFilePathCallback != null) {
-                    continueWithSystemPicker(fileChooserParams)
-                }
+                AppLogger.e("ShellPermission", "Cannot read shared content", e)
+                null
+            }
+            if (pendingFilePathCallback !== callback) return@launch
+            if (item == null) {
+                continueWithSystemPicker(fileChooserParams)
+            } else if (!wv.sharePromptBeforeUse) {
+                answerWithSharedContent(item, fileChooserParams)
+            } else {
+                sharePrompt.show(
+                    Icons.Outlined.Share, Strings.shareReceivedPickTitle,
+                    if (item.name.isBlank()) Strings.shareReceivedPickMessage else Strings.shareReceivedPickMessageNamed(item.name),
+                    Strings.shareReceivedPickUse, Strings.shareReceivedPickChoose,
+                    confirm = { if (pendingFilePathCallback === callback) answerWithSharedContent(item, fileChooserParams) },
+                    decline = { if (pendingFilePathCallback === callback) continueWithSystemPicker(fileChooserParams) },
+                    dismiss = {
+                        if (pendingFilePathCallback === callback) {
+                            pendingFilePathCallback = null
+                            FileChooserLifetime.markClosed()
+                            callback.onReceiveValue(null)
+                        }
+                    }
+                )
             }
         }
-
         return true
     }
 
-    private fun promptForSharedContent(
-        item: com.webtoapp.core.share.SharedItem,
-        fileChooserParams: WebChromeClient.FileChooserParams?
-    ) {
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle(Strings.shareReceivedPickTitle)
-            .setMessage(
-                if (item.name.isBlank()) Strings.shareReceivedPickMessage
-                else Strings.shareReceivedPickMessageNamed(item.name)
-            )
-            .setPositiveButton(Strings.shareReceivedPickUse) { _, _ ->
-                answerWithSharedContent(item)
-            }
-            .setNegativeButton(Strings.shareReceivedPickChoose) { _, _ ->
-                continueWithSystemPicker(fileChooserParams)
-            }
-            .setOnCancelListener {
-                pendingFilePathCallback?.onReceiveValue(null)
-                pendingFilePathCallback = null
-            }
-            .show()
-    }
-
-    private fun answerWithSharedContent(item: com.webtoapp.core.share.SharedItem) {
-        val callback = pendingFilePathCallback
-        pendingFilePathCallback = null
-        cameraPhotoUri = null
-
+    private fun answerWithSharedContent(item: SharedItem, params: WebChromeClient.FileChooserParams?) {
+        val callback = pendingFilePathCallback ?: return
         activity.lifecycleScope.launch {
-            com.webtoapp.core.share.SharedContentInbox.claim(activity, item.id)
+            val uri = try {
+                SharedContentInbox.claimForUpload(activity, item.id)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e("ShellPermission", "Cannot prepare shared upload", e)
+                null
+            }
+            if (pendingFilePathCallback !== callback) return@launch
+            if (uri == null) {
+                continueWithSystemPicker(params)
+                return@launch
+            }
+            pendingFilePathCallback = null
+            cameraPhotoUri = null
+            FileChooserLifetime.markClosed()
+            callback.onReceiveValue(arrayOf(uri))
         }
-
-        val uri = sharedItemUri(item)
-        if (uri == null) {
-            AppLogger.w("ShellPermission", "Shared item ${item.id} vanished before the chooser used it")
-            callback?.onReceiveValue(null)
-            return
-        }
-        AppLogger.i("ShellPermission", "Answered file chooser with shared item ${item.name}")
-        callback?.onReceiveValue(arrayOf(uri))
-    }
-
-    private fun sharedItemUri(item: com.webtoapp.core.share.SharedItem): Uri? = try {
-        val file = item.path?.let { File(it) }
-        if (file == null || !file.exists()) {
-            null
-        } else {
-            FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
-        }
-    } catch (e: Exception) {
-        AppLogger.e("ShellPermission", "Failed to expose shared item to the chooser", e)
-        null
     }
 
     private fun isCameraRequired(params: WebChromeClient.FileChooserParams?): Boolean {
@@ -339,7 +286,7 @@ class ShellPermissionDelegate(
                             photoFile
                         )
                         cameraPhotoUri = output
-                        com.webtoapp.core.webview.FileChooserLifetime.holdCamera(output)
+                        FileChooserLifetime.holdCamera(output)
                         com.webtoapp.core.webview.CameraCaptureIntents.attachOutput(
                             activity, captureIntent, output
                         )
@@ -371,7 +318,7 @@ class ShellPermissionDelegate(
                         photoFile
                     )
                     cameraPhotoUri = output
-                    com.webtoapp.core.webview.FileChooserLifetime.holdCamera(output)
+                    FileChooserLifetime.holdCamera(output)
 
                     val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                         com.webtoapp.core.webview.CameraCaptureIntents.attachOutput(
@@ -439,7 +386,7 @@ class ShellPermissionDelegate(
             AppLogger.e("ShellPermission", "Failed to launch file chooser", e)
             pendingFilePathCallback?.onReceiveValue(null)
             pendingFilePathCallback = null
-            com.webtoapp.core.webview.FileChooserLifetime.markClosed()
+            FileChooserLifetime.markClosed()
         }
     }
 
@@ -454,50 +401,19 @@ class ShellPermissionDelegate(
     private val storagePermissionLauncher = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val allGranted = permissions.values.all { it }
-        if (allGranted) {
-
-            pendingDownload?.let { download ->
-                val (mode, customDir) = resolveDownloadLocationConfig()
-                DownloadHelper.handleDownload(
-                    context = activity,
-                    url = download.url,
-                    userAgent = download.userAgent,
-                    contentDisposition = download.contentDisposition,
-                    mimeType = download.mimeType,
-                    referrer = download.referrer,
-                    downloadLocationMode = mode,
-                    customDownloadDirUri = customDir,
-                    albumName = resolveAlbumName(),
-                    openDownloadedApks = openDownloadedApks()
-                )
-            }
+        val downloads = pendingDownloads.toList()
+        pendingDownloads.clear()
+        if (permissions[Manifest.permission.WRITE_EXTERNAL_STORAGE] == true) {
+            downloads.forEach { it() }
         } else {
             Toast.makeText(activity, Strings.storagePermissionRequired, Toast.LENGTH_SHORT).show()
-
-            pendingDownload?.let { download ->
-                val (mode, customDir) = resolveDownloadLocationConfig()
-                DownloadHelper.handleDownload(
-                    context = activity,
-                    url = download.url,
-                    userAgent = download.userAgent,
-                    contentDisposition = download.contentDisposition,
-                    mimeType = download.mimeType,
-                    referrer = download.referrer,
-                    downloadLocationMode = mode,
-                    customDownloadDirUri = customDir,
-                    albumName = resolveAlbumName(),
-                    openDownloadedApks = openDownloadedApks()
-                )
-            }
         }
-        pendingDownload = null
     }
 
     private val permissionLauncher = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        com.webtoapp.core.webview.FileChooserLifetime.endPermissionDialog()
+        FileChooserLifetime.endPermissionDialog()
         AppLogger.d("ShellActivity", "Permission result received: $permissions")
         val allGranted = permissions.isNotEmpty() && permissions.values.all { it }
         AppLogger.d("ShellActivity", "All permissions granted: $allGranted")
@@ -526,7 +442,7 @@ class ShellPermissionDelegate(
     private val androidPermissionLauncher = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        com.webtoapp.core.webview.FileChooserLifetime.endPermissionDialog()
+        FileChooserLifetime.endPermissionDialog()
         val allGranted = permissions.values.all { it }
         AppLogger.d("ShellActivity", "Android permissions (engine) result: $permissions allGranted=$allGranted")
         val callback = pendingAndroidPermissionsCallback
@@ -551,7 +467,7 @@ class ShellPermissionDelegate(
             return
         }
         pendingAndroidPermissionsCallback = onResult
-        val launched = com.webtoapp.core.webview.FileChooserLifetime.runPermissionDialog {
+        val launched = FileChooserLifetime.runPermissionDialog {
             androidPermissionLauncher.launch(notGranted.toTypedArray())
         }
         if (!launched) {
@@ -611,31 +527,24 @@ class ShellPermissionDelegate(
             lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)
     }
 
+    internal val sharePrompt = RuntimePrompt()
+    internal val locationPrompt = RuntimePrompt()
+
     private fun showLocationSettingsDialog() {
-        androidx.appcompat.app.AlertDialog.Builder(activity)
-            .setTitle(Strings.geolocationLocationOffTitle)
-            .setMessage(Strings.geolocationLocationOffMessage)
-            .setPositiveButton(Strings.geolocationLocationOffOpenSettings) { _, _ ->
-                try {
-                    locationSettingsLauncher.launch(
-                        android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
-                    )
-                } catch (e: Exception) {
-                    AppLogger.w("ShellPermission", "location settings intent failed: ${e.message}")
-                    settleLocationAccess(false)
-                    pendingGeolocationCallback?.invoke(pendingGeolocationOrigin, false, false)
-                    pendingGeolocationOrigin = null
-                    pendingGeolocationCallback = null
-                }
+        fun decline() {
+            settleLocationAccess(false)
+            pendingGeolocationCallback?.invoke(pendingGeolocationOrigin, false, false)
+            pendingGeolocationOrigin = null
+            pendingGeolocationCallback = null
+        }
+        locationPrompt.location(open = {
+            try {
+                locationSettingsLauncher.launch(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            } catch (e: Exception) {
+                AppLogger.w("ShellPermission", "location settings intent failed: ${e.message}")
+                decline()
             }
-            .setNegativeButton(Strings.geolocationLocationOffCancel) { _, _ ->
-                settleLocationAccess(false)
-                pendingGeolocationCallback?.invoke(pendingGeolocationOrigin, false, false)
-                pendingGeolocationOrigin = null
-                pendingGeolocationCallback = null
-            }
-            .setCancelable(false)
-            .show()
+        }, cancel = ::decline)
     }
 
     fun requestLocationAccess(accuracy: String, onResult: (Boolean) -> Unit) {
@@ -750,7 +659,7 @@ class ShellPermissionDelegate(
 
             AppLogger.d("ShellActivity", "Requesting Android permissions: ${notGranted.joinToString()}")
             capturePermission.remember(request)
-            val launched = com.webtoapp.core.webview.FileChooserLifetime.runPermissionDialog {
+            val launched = FileChooserLifetime.runPermissionDialog {
                 permissionLauncher.launch(notGranted.toTypedArray())
             }
             if (!launched) {
@@ -901,11 +810,13 @@ class ShellPermissionDelegate(
             """.trimIndent(), null)
         }
 
-        val (downloadLocationMode, customDownloadDirUri) = resolveDownloadLocationConfig()
-
-        if (downloadLocationMode == com.webtoapp.data.model.DownloadLocationMode.ASK ||
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-        ) {
+        val settings = webSettings()?.takeIf { it.downloadEnabled } ?: return
+        val downloadLocationMode = settings.downloadLocationMode.asDownloadLocation()
+        val customDownloadDirUri = settings.customDownloadDirUri
+        val requiresLegacyAccess = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            (downloadLocationMode == DownloadLocationMode.SYSTEM_DOWNLOAD ||
+                (downloadLocationMode == DownloadLocationMode.CUSTOM && customDownloadDirUri.startsWith("/")))
+        val save: () -> Unit = {
             DownloadHelper.handleDownload(
                 context = activity,
                 url = url,
@@ -916,37 +827,20 @@ class ShellPermissionDelegate(
                 onBlobDownload = onBlobDownload,
                 downloadLocationMode = downloadLocationMode,
                 customDownloadDirUri = customDownloadDirUri,
-                albumName = resolveAlbumName(),
-                openDownloadedApks = openDownloadedApks()
+                albumName = settings.mediaAlbumName,
+                openDownloadedApks = settings.openDownloadedApks
             )
-            return
         }
-
-        val hasPermission = ContextCompat.checkSelfPermission(
-            activity,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-        ) == PackageManager.PERMISSION_GRANTED
-
-        if (hasPermission) {
-            DownloadHelper.handleDownload(
-                context = activity,
-                url = url,
-                userAgent = userAgent,
-                contentDisposition = contentDisposition,
-                mimeType = mimeType,
-                referrer = referrer,
-                onBlobDownload = onBlobDownload,
-                downloadLocationMode = downloadLocationMode,
-                customDownloadDirUri = customDownloadDirUri,
-                albumName = resolveAlbumName(),
-                openDownloadedApks = openDownloadedApks()
-            )
+        if (!requiresLegacyAccess || ContextCompat.checkSelfPermission(
+                activity, Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            save()
         } else {
-
-            pendingDownload = PendingDownload(url, userAgent, contentDisposition, mimeType, referrer)
-            storagePermissionLauncher.launch(
-                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            )
+            pendingDownloads.addLast(save)
+            if (pendingDownloads.size == 1) {
+                storagePermissionLauncher.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
+            }
         }
     }
 }

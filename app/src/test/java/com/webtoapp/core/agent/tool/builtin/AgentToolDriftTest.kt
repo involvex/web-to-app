@@ -10,7 +10,7 @@ import com.webtoapp.core.agent.permission.PermissionPrompter
 import com.webtoapp.core.agent.todo.TodoManager
 import com.webtoapp.core.agent.tool.ToolContext
 import com.webtoapp.core.engine.EngineType
-import com.webtoapp.data.dao.WebAppDao
+import com.webtoapp.core.agent.AgentTestWebAppDao
 import com.webtoapp.data.dao.WebAppStartupCandidate
 import com.webtoapp.data.dao.WebAppSummary
 import com.webtoapp.data.model.AiModel
@@ -118,8 +118,10 @@ class AgentToolDriftTest {
     }
 
     @Test
-    fun `preview always asks because even a snapshot opens a task and tags the page`() {
+    fun `preview preserves approval checks even for snapshots`() {
         val tool = PreviewTool()
+        assertThat(tool.parametersSchema.asJsonObject.getAsJsonObject("properties").has("reload")).isTrue()
+        assertThat(tool.description).contains("background")
         assertThat(tool.isReadOnly()).isFalse()
         assertThat(tool.isReadOnly(JsonObject().apply { addProperty("appId", 1L) })).isFalse()
         assertThat(tool.isReadOnly(JsonObject().apply {
@@ -210,13 +212,13 @@ class AgentToolDriftTest {
         )
     }
 
-    private class FakeRepo(seed: WebApp? = null) : WebAppDao {
+    private class FakeRepo(seed: WebApp? = null) : AgentTestWebAppDao {
         val apps = kotlinx.coroutines.flow.MutableStateFlow(seed?.let { listOf(it) } ?: emptyList<WebApp>())
         private val nextId = kotlinx.coroutines.flow.MutableStateFlow(seed?.id?.plus(1) ?: 1L)
 
         override fun getAllWebApps(): Flow<List<WebApp>> = apps
         override fun getAllWebAppSummaries(): Flow<List<WebAppSummary>> = flowOf(emptyList())
-        override fun getHttpWebApps(appType: AppType): Flow<List<WebApp>> = flowOf(emptyList())
+        override fun getHttpWebApps(appType: AppType): Flow<List<WebAppStartupCandidate>> = flowOf(emptyList())
         override suspend fun getStartupCandidatesWithoutIcons(appType: AppType, limit: Int): List<WebAppStartupCandidate> = emptyList()
         override suspend fun getWebAppById(id: Long): WebApp? = apps.value.firstOrNull { it.id == id }
         override fun getWebAppByIdFlow(id: Long): Flow<WebApp?> = flowOf(apps.value.firstOrNull { it.id == id })

@@ -11,6 +11,23 @@ class WebViewStatePersistenceParityTest {
     private val shellScreenSrc = readSanitized("com/webtoapp/ui/shell/ShellScreen.kt")
 
     @Test
+    fun `multi-site preview preserves the refresh zone and both surfaces rebind after restoration`() {
+        val multi = activitySrc.substringAfter("val mwApp = webApp")
+            .substringBefore("com.webtoapp.ui.shell.MultiWebShellMode(")
+        assertWithMessage("Preview must use the shared browser and site configuration")
+            .that(multi).contains("mwApp.buildMultiWebPreview(context)")
+        assertWithMessage("The preview shell must not fall back to TOP_EDGE")
+            .that(multi).contains("swipeRefreshZone = swipeRefreshZone.name")
+        val browser = readSanitized("com/webtoapp/ui/shell/ShellBrowserView.kt")
+        for (source in listOf(activitySrc, browser)) {
+            val update = source.substringAfter("update = { swipeLayout ->", "")
+                .substringBefore("onRelease =")
+            assertWithMessage("Reattached browsers must use the same live refresh settings")
+                .that(update).contains("swipeLayout.bindRefresh(")
+        }
+    }
+
+    @Test
     fun `host preview saves WebView state into the instance bundle`() {
         val onSave = activitySrc.substringAfter("override fun onSaveInstanceState")
             .substringBefore("private fun", "")
@@ -25,7 +42,7 @@ class WebViewStatePersistenceParityTest {
     @Test
     fun `host preview restores the WebView bundle before the initial load`() {
         val restore = activitySrc.substringAfter("val savedState = host?.consumeWebViewState()", "")
-            .substringBefore("swipeChildWebView = createdWebView", "")
+            .substringBefore("addView(createdWebView)", "")
         assertWithMessage("WebViewActivity must restore the captured history")
             .that(restore).contains("restoreGuard.restoreHistory(this, it)")
         assertWithMessage("WebViewActivity must read the saved URL for oversized history")

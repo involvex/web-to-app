@@ -1,12 +1,18 @@
-# Export Pipeline
+# Android export pipeline
 
 The export pipeline turns a `WebApp` model into a signed APK. It lives in `app/src/main/java/com/webtoapp/core/apkbuilder/`.
+
+Windows, macOS and Linux use a separate [desktop export pipeline](/developer/desktop-export). Both pipelines start from the same project and maintain distinct configuration formats and templates.
 
 ## Key classes
 
 | File | Role |
 | --- | --- |
-| `ApkBuilder.kt` | Orchestrates APK assembly + signing. Contains `WebApp.toApkConfig(...)`. |
+| `ApkBuilder.kt` | Coordinates preparation, assembly, signing and publication. |
+| `ApkConfigMapper.kt` | Maps editor settings to the export model via `WebApp.toApkConfig(...)`. |
+| `MultiWebExport.kt` / `PluginExport.kt` | Resolve linked sites and configured plugins. |
+| `ApkBuildInputs.kt` | Shares project directories and media lists across preflight, caching, packaging and verification. The content fingerprint includes linked web projects. |
+| `UnsignedApkAssembler.kt` | Executes the build plan. An unavailable cache or failed overlay triggers a rebuild from the original template. Cancellation stops assembly. |
 | `ApkConfig.kt` | The master config schema: `data class ApkConfig(meta, activation, adBlock, webView, proxy, dns, nodejs, phpApp, pythonApp, goApp, multiWeb, ...)`. Everything an exported APK can encode. |
 | `ApkConfigJsonFactory.kt` | Serializes `ApkConfig` to the assets JSON the shell reads; includes `ApkConfigValidator`. |
 | `ApkTemplate.kt` / `ShellTemplateProvider.kt` | Locate and load the shell template APK. |
@@ -25,7 +31,7 @@ Related: `core/playstore/aab/` handles AAB/Play packaging; `core/crypto/` (`Asse
 
 ```text
 WebApp (editor model)
-  → WebApp.toApkConfig()          [ApkBuilder.kt]
+  → WebApp.toApkConfig()          [ApkConfigMapper.kt]
   → ApkConfig                     [typed schema, *Block sub-objects]
   → ApkConfigJsonFactory          [serialize to app_config.json]
   → embed into template assets

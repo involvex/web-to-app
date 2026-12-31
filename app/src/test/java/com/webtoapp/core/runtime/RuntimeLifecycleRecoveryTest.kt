@@ -72,24 +72,29 @@ class RuntimeLifecycleRecoveryTest {
     @Test
     fun `local http start failure releases the claimed port even when bind never succeeded`() {
         val server = readSanitized("com/webtoapp/core/webview/LocalHttpServer.kt")
-        assertWithMessage("the claimed port must be tracked before bind")
-            .that(server).contains("claimedPort = allocatedPort")
-        val catchBlock = server.substringAfter("} catch (e: Exception) {")
-            .substringBefore("fun stop()")
-        assertWithMessage("failure cleanup must fall back to the claimed port")
-            .that(catchBlock).contains("if (actualPort > 0) actualPort else claimedPort")
+        val start = server.substringAfter("fun start(").substringBefore("fun stop()")
+        val beforeBind = start.substringBefore("val listener = ServerSocket(")
+        assertWithMessage("the allocation must be retained before binding the listener")
+            .that(beforeBind).contains("claimed = PortManager.claimLocalHttp(")
+        assertWithMessage("the listener must bind the port of the retained allocation")
+            .that(beforeBind).contains("val bindPort = claimed?.port ?: 0")
+        val failure = start.substringAfterLast("} catch (e: Exception) {").substringBefore("throw e")
+        assertWithMessage("failed binds must release only the original allocation")
+            .that(failure).contains("claimed?.let(PortManager::releaseIfCurrent)")
+        assertWithMessage("cleanup must never release a replacement by port number")
+            .that(failure).doesNotContain("PortManager.release(")
     }
 
     @Test
     fun `polling notifications dedupe by content fingerprint`() {
         val service = readSanitized("com/webtoapp/core/notification/NotificationPollingService.kt")
-        assertWithMessage("a bounded seen-set must exist")
-            .that(service).contains("seenNotificationFingerprints")
-        val showFn = service.substringAfter("private fun showPollNotification")
-        assertWithMessage("already-seen content must be skipped")
-            .that(showFn).contains("if (seenNotificationFingerprints.containsKey(fingerprint)) return")
-        assertWithMessage("the notification id must be content-stable, not time-derived")
-            .that(showFn).doesNotContain("System.currentTimeMillis()")
+        assertWithMessage("polling must request persistent deduplication")
+            .that(service).contains("SmartNotifications.receive(this, result, appName, clickUrl, true)")
+        val policy = readSanitized("com/webtoapp/core/notification/SmartNotifications.kt")
+        assertWithMessage("deduplication without an id must use the content fingerprint")
+            .that(policy).contains("val stable = if (id.isBlank()) fingerprint")
+        assertWithMessage("already-seen content must be skipped").that(policy).contains("if (digest in seen ||")
+        assertWithMessage("persisted history must be bounded").that(policy).contains("seen.takeLast(255) + digest")
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.webtoapp.core.engine
 
+import com.webtoapp.core.kernel.runtimeBrowserIdentity
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -19,11 +20,9 @@ object EngineViewFactory {
         context: Context
     ): EngineType {
         if (!EngineType.GECKOVIEW.supported) return EngineType.SYSTEM_WEBVIEW
-        val raw = requested?.takeIf { it.isNotBlank() } ?: "SYSTEM_WEBVIEW"
-        var type = EngineType.fromString(raw)
-        if (config.dnsConfig.echEffective) {
-            type = EngineType.GECKOVIEW
-        }
+        val raw = requested?.takeIf { it.isNotBlank() }
+            ?: if (config.dnsConfig.echEffective) "GECKOVIEW" else "SYSTEM_WEBVIEW"
+        val type = EngineType.fromString(raw)
         if (type == EngineType.GECKOVIEW) {
             val available = EngineFileManager(context).isEngineDownloaded(
                 EngineType.GECKOVIEW,
@@ -40,14 +39,15 @@ object EngineViewFactory {
 
     private fun isBundledGeckoAvailable(context: Context): Boolean {
         return try {
-            context.assets.open("omni.ja").close()
-            true
+            val loader = context.classLoader as? dalvik.system.BaseDexClassLoader ?: return false
+            if (loader.findLibrary("mozglue") == null || loader.findLibrary("xul") == null) return false
+            context.assets.open("omni.ja").use { it.read() >= 0 }
         } catch (_: Exception) {
             false
         }
     }
 
-    fun create(
+    internal fun create(
         context: Context,
         engineTypeName: String?,
         config: WebViewConfig,
@@ -64,7 +64,8 @@ object EngineViewFactory {
         browserDisguiseConfig: com.webtoapp.core.appearance.BrowserDisguiseConfig? = null,
         deviceDisguiseConfig: com.webtoapp.core.appearance.DeviceDisguiseConfig? = null,
         appOriginUrl: String = "",
-        webProfileName: String? = null
+        webProfileName: String? = null,
+        loginScope: LoginScope? = null
     ): BrowserSurface {
         val engineType = resolveEngineType(engineTypeName, config, context)
         AppLogger.i(
@@ -72,6 +73,8 @@ object EngineViewFactory {
             "create: requested=$engineTypeName resolved=$engineType ech=${config.dnsConfig.echEffective} dnsMode=${config.dnsMode}"
         )
 
+        val offlineOwner = listOf(context.packageName, loginScope?.owner?.name, loginScope?.siteId, appOriginUrl)
+            .joinToString("|").let { java.util.UUID.nameUUIDFromBytes(it.toByteArray()).toString() }
         if (engineType == EngineType.GECKOVIEW) {
             if (webProfileName != null) {
                 AppLogger.w(TAG, "GeckoView has no per-site profile support; independent sessions share cookies on this engine")
@@ -80,11 +83,15 @@ object EngineViewFactory {
             val engine = EngineManager.getInstance(context).createEngine(EngineType.GECKOVIEW, adBlocker())
             val geckoEngine = engine as GeckoViewEngine
             geckoEngine.appOriginUrl = appOriginUrl
+            geckoEngine.loginScope = loginScope.takeIf { config.geckoLoginsEnabled }
             geckoEngine.setPluginPayloads(
                 payloads = pluginPayloads,
                 enabled = pluginsEnabled,
                 allowEmpty = pluginPayloads.isEmpty()
             )
+            geckoEngine.projectIdentity = config.runtimeBrowserIdentity(deviceDisguiseConfig)
+            geckoEngine.identityDevice = deviceDisguiseConfig
+            geckoEngine.offlineOwner = offlineOwner
             val view = geckoEngine.createView(
                 context = context,
                 config = config,
@@ -97,12 +104,15 @@ object EngineViewFactory {
             return BrowserSurface.fromEngine(geckoEngine, view)
         }
 
-        val webView = com.webtoapp.core.webview.WtaWebView(context).apply {
+        val webView = com.webtoapp.core.webview.WtaWebView(
+            com.webtoapp.core.webview.ControlAccentTheme.wrap(context, config.controlAccent)
+        ).apply {
             com.webtoapp.core.webview.SiteWebProfiles.applyTo(this, webProfileName)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            com.webtoapp.core.webview.PwaOfflineSupport.bind(this, offlineOwner)
             webViewManager.configureWebView(
                 this,
                 config,
@@ -115,6 +125,9 @@ object EngineViewFactory {
                 browserDisguiseConfig = browserDisguiseConfig,
                 deviceDisguiseConfig = deviceDisguiseConfig
             )
+        }
+        if (loginScope != null && config.webViewLoginsEnabled && !config.errorPageConfig.ignoreSslErrors) {
+            webView.logins = WebViewLogins.install(webView, loginScope)
         }
         return BrowserSurface.fromWebView(webView)
     }
@@ -150,43 +163,19 @@ object EngineViewFactory {
             GeckoViewEngine.setTlsMitmActive(false)
         }
 
-        when (config.proxyMode) {
-            "STATIC" -> {
-                if (config.proxyHost.isNotBlank() && config.proxyPort > 0) {
-                    GeckoViewEngine.applyProxyConfig(
-                        ProxyConfig(
-                            mode = "STATIC",
-                            host = config.proxyHost,
-                            port = config.proxyPort,
-                            type = config.proxyType.ifBlank { "HTTP" },
-                            username = config.proxyUsername,
-                            password = config.proxyPassword
-                        )
-                    )
-                } else {
-                    GeckoViewEngine.applyProxyConfig(ProxyConfig(mode = "NONE"))
-                }
-            }
-            "PAC" -> {
-                if (config.pacUrl.isNotBlank()) {
-                    GeckoViewEngine.applyProxyConfig(
-                        ProxyConfig(
-                            mode = "PAC",
-                            pacUrl = config.pacUrl
-                        )
-                    )
-                } else {
-                    GeckoViewEngine.applyProxyConfig(ProxyConfig(mode = "NONE"))
-                }
-            }
-            else -> GeckoViewEngine.applyProxyConfig(ProxyConfig(mode = "NONE"))
-        }
+        GeckoViewEngine.applyProxyConfig(ProxyConfig.from(config).forBrowser())
     }
 }
 
 fun WebViewCallbacks.toBrowserEngineCallback(): BrowserEngineCallback {
     val source = this
     return object : BrowserEngineCallback {
+        override fun permitsNavigation(url: String): Boolean {
+            if (source.cleartextPolicy?.permits(url) != false) return true
+            source.onError(android.webkit.WebViewClient.ERROR_UNSUPPORTED_SCHEME, com.webtoapp.core.i18n.Strings.cleartextBlocked)
+            return false
+        }
+
         override fun onPageStarted(url: String?) = source.onPageStarted(url)
         override fun onPageFinished(url: String?) = source.onPageFinished(url)
         override fun onProgressChanged(progress: Int) = source.onProgressChanged(progress)

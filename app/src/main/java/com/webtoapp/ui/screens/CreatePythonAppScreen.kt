@@ -1,12 +1,16 @@
 package com.webtoapp.ui.screens
 
+import com.webtoapp.ui.screens.create.ProjectImportFeedback
+import com.webtoapp.ui.screens.create.CreateAction
+import com.webtoapp.ui.screens.create.ProjectSourceActions
+import com.webtoapp.core.download.RuntimeDownloadConsent
+import com.webtoapp.ui.animation.projectCardBounds
+import com.webtoapp.data.model.WebApp
 import android.net.Uri
-import com.webtoapp.ui.components.PremiumButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.documentfile.provider.DocumentFile
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,13 +23,10 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.theme.LocalShowDescriptions
@@ -42,13 +43,14 @@ import com.webtoapp.ui.screens.create.WtaCreateFlowSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
 import java.io.File
+import com.webtoapp.ui.design.WtaSettingCard
+import com.webtoapp.ui.design.WtaTextField
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CreatePythonAppScreen(
-    existingAppId: Long = 0L,
+    existingApp: WebApp? = null,
     onBack: () -> Unit,
     onCreated: (
         name: String,
@@ -60,37 +62,37 @@ fun CreatePythonAppScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isEdit = existingAppId > 0L
+    val isEdit = existingApp != null
 
-    var appName by remember { mutableStateOf("") }
-    var appIcon by remember { mutableStateOf<Uri?>(null) }
+    var appName by remember { mutableStateOf(existingApp?.name.orEmpty()) }
+    var appIcon by remember { mutableStateOf(existingApp?.iconPath?.let(Uri::parse)) }
 
     var entryFile by remember { mutableStateOf("app.py") }
     var entryModule by remember { mutableStateOf("") }
     var serverPort by remember { mutableStateOf(0) }
     var portConflictMode by remember { mutableStateOf(com.webtoapp.data.model.PortConflictMode.AUTO_KILL) }
     var envVars by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var newEnvKey by remember { mutableStateOf("") }
-    var newEnvValue by remember { mutableStateOf("") }
     var customPythonExtensions by remember { mutableStateOf<List<com.webtoapp.data.model.CustomPythonExtension>>(emptyList()) }
 
     var selectedProjectDir by remember { mutableStateOf<String?>(null) }
     var sourceProjectPath by remember { mutableStateOf<String?>(null) }
     var localProjectDir by remember { mutableStateOf<String?>(null) }
-    var detectedFramework by remember { mutableStateOf<String?>(null) }
+    var detectedFramework by remember { mutableStateOf(existingApp?.pythonAppConfig?.framework) }
     var projectId by remember { mutableStateOf<String?>(null) }
 
     var requirements by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var requirementsSource by remember { mutableStateOf("") }
-    var showAllDeps by remember { mutableStateOf(false) }
 
-    var venvDetected by remember { mutableStateOf(false) }
     var venvPath by remember { mutableStateOf<String?>(null) }
 
     var pythonVersion by remember { mutableStateOf<String?>(null) }
 
     var djangoSettingsModule by remember { mutableStateOf("") }
     var djangoStaticDir by remember { mutableStateOf("static") }
+    val iconDiscovery = rememberProjectIconDiscovery(
+        localProjectDir, appIcon, isEdit, djangoStaticDir
+    ) { appIcon = it }
+
 
     var fastapiDocsEnabled by remember { mutableStateOf(true) }
 
@@ -102,27 +104,27 @@ fun CreatePythonAppScreen(
     var showDownloadDialog by remember { mutableStateOf(false) }
     var downloadCancelled by remember { mutableStateOf(false) }
 
-    LaunchedEffect(existingAppId) {
-        if (existingAppId > 0L) {
-            val existingApp = org.koin.java.KoinJavaComponent.get<com.webtoapp.data.repository.WebAppRepository>(com.webtoapp.data.repository.WebAppRepository::class.java)
-                .getWebAppById(existingAppId).first()
-            existingApp?.let { app ->
-                appName = app.name
-                app.iconPath?.let { appIcon = android.net.Uri.parse(it) }
-                app.pythonAppConfig?.let { config ->
-                    entryFile = config.entryFile
-                    entryModule = config.entryModule
-                    serverPort = config.serverPort
-                    portConflictMode = config.portConflictMode
-                    envVars = config.envVars.toMutableMap()
-                    customPythonExtensions = config.customPythonExtensions
-                    detectedFramework = config.framework
-                    projectId = config.projectId
-                    selectedProjectDir = config.projectName
-                    sourceProjectPath = config.sourceProjectPath.takeIf { it.isNotBlank() }
-                    localProjectDir = PythonRuntime(context).getProjectDir(config.projectId).absolutePath
-                }
-            }
+    suspend fun downloadRuntime() = RuntimeDownloadConsent.runDownload(
+        onDeclined = {
+            downloadCancelled = true
+            errorMessage = null
+            if (projectId == null) selectedProjectDir = null
+        }
+    ) { PythonDependencyManager.downloadPythonRuntime(context) }
+
+
+    LaunchedEffect(existingApp) {
+        existingApp?.pythonAppConfig?.let { config ->
+            entryFile = config.entryFile
+            entryModule = config.entryModule
+            serverPort = config.serverPort
+            portConflictMode = config.portConflictMode
+            envVars = config.envVars.toMutableMap()
+            customPythonExtensions = config.customPythonExtensions
+            projectId = config.projectId
+            selectedProjectDir = config.projectName
+            sourceProjectPath = config.sourceProjectPath.takeIf { it.isNotBlank() }
+            localProjectDir = PythonRuntime(context).getProjectDir(config.projectId).absolutePath
         }
     }
 
@@ -161,20 +163,9 @@ fun CreatePythonAppScreen(
                         val detected = runtime.detectEntryFile(copiedDir, framework)
                         entryFile = detected
 
-                        val venvDirs = listOf("venv", ".venv", "env", ".env")
-                        for (vDir in venvDirs) {
-                            val venvDir = File(copiedDir, vDir)
-                            if (venvDir.isDirectory && File(venvDir, "bin/python").exists()) {
-                                venvDetected = true
-                                venvPath = vDir
-                                break
-                            }
-
-                            if (venvDir.isDirectory && File(venvDir, "Scripts/python.exe").exists()) {
-                                venvDetected = true
-                                venvPath = vDir
-                                break
-                            }
+                        venvPath = listOf("venv", ".venv", "env", ".env").firstOrNull { name ->
+                            val dir = File(copiedDir, name)
+                            File(dir, "bin/python").isFile || File(dir, "Scripts/python.exe").isFile
                         }
 
                         val reqFile = File(copiedDir, "requirements.txt")
@@ -304,7 +295,7 @@ fun CreatePythonAppScreen(
                         if (!PythonDependencyManager.isPythonReady(context)) {
                             showDownloadDialog = true
                             creationPhase = Strings.preparingPythonEnv
-                            val success = PythonDependencyManager.downloadPythonRuntime(context)
+                            val success = downloadRuntime()
                             showDownloadDialog = false
                             if (!success) {
                                 if (!downloadCancelled) errorMessage = Strings.pythonRuntimeDownloadFailed
@@ -326,15 +317,17 @@ fun CreatePythonAppScreen(
         }
     }
 
-    val canCreate = projectId != null
+    val canCreate = projectId != null && !isCreating
 
-    val accentColor = MaterialTheme.colorScheme.onSurface
+    val accentColor = MaterialTheme.colorScheme.primary
 
     WtaCreateFlowScaffold(
         title = Strings.createPythonApp,
         onBack = onBack,
         actions = {
-            TextButton(
+            CreateAction(
+                label = if (isEdit) Strings.btnSave else Strings.btnCreate,
+                small = true,
                 onClick = {
                     projectId?.let { pid ->
                         onCreated(
@@ -368,113 +361,21 @@ fun CreatePythonAppScreen(
                         )
                     }
                 },
-                enabled = canCreate && !isCreating
-            ) {
-                Text(if (isEdit) Strings.btnSave else Strings.btnCreate)
-            }
+                enabled = canCreate
+            )
         }
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            WtaCreateFlowSection(title = Strings.importProject) {
-
-            PythonHeroSection(
-                detectedFramework = detectedFramework,
-                accentColor = accentColor,
-                pythonVersion = pythonVersion
-            )
-
-            if (selectedProjectDir == null) {
-                TypedSampleProjectsCard(
-                    title = Strings.sampleProjects,
-                    subtitle = Strings.samplePythonSubtitle.ifDescriptionsShown(),
-                    samples = remember { PythonSampleManager.getSampleProjects() },
-                    onSelectSample = { sample ->
-                        scope.launch {
-                            val result = PythonSampleManager.extractSampleProject(context, sample.id)
-                            result.onSuccess { path ->
-                                selectedProjectDir = path
-                                sourceProjectPath = path
-                                localProjectDir = null
-                                isCreating = true
-                                creationPhase = Strings.frameworkDetected
-                                try {
-                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        val projectDir = java.io.File(path)
-                                        val runtime = PythonRuntime(context)
-                                        val framework = runtime.detectFramework(projectDir)
-                                        detectedFramework = framework
-                                        entryFile = runtime.detectEntryFile(projectDir, framework)
-                                        appName = sample.name
-                                        creationPhase = Strings.copyingProjectFiles
-                                        val newProjectId = java.util.UUID.randomUUID().toString()
-                                        val importedDir = runtime.createProject(newProjectId, projectDir)
-                                        projectId = newProjectId
-                                        localProjectDir = importedDir.absolutePath
-                                        if (!PythonDependencyManager.isPythonReady(context)) {
-                                            showDownloadDialog = true
-                                            creationPhase = Strings.preparingPythonEnv
-                                            val success = PythonDependencyManager.downloadPythonRuntime(context)
-                                            showDownloadDialog = false
-                                            if (!success) {
-                                                if (!downloadCancelled) errorMessage = Strings.pythonRuntimeDownloadFailed
-                                                downloadCancelled = false
-                                                return@withContext
-                                            }
-                                        }
-                                        creationPhase = Strings.pyProjectReady
-                                    }
-                                } catch (e: Exception) {
-                                    errorMessage = e.message
-                                    errorThrowable = e
-                                } finally {
-                                    isCreating = false
-                                }
-                            }
-                        }
-                    }
-                )
-            }
-
-            if (!isEdit) {
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    RuntimeSectionHeader(
-                        icon = Icons.Outlined.Settings,
-                        title = Strings.njsBasicConfig
+            WtaSettingCard(contentPadding = PaddingValues(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PythonHeroSection(
+                        modifier = Modifier.projectCardBounds(existingApp),
+                        detectedFramework = detectedFramework,
+                        accentColor = accentColor,
+                        pythonVersion = pythonVersion
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PremiumTextField(
-                        value = appName,
-                        onValueChange = { appName = it },
-                        label = { Text(Strings.labelAppName) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                }
-            }
-
-            RuntimeIconPickerCard(
-                appIcon = appIcon,
-                onIconSelected = { appIcon = it }
-            )
-            }
-
-            EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    RuntimeSectionHeader(
-                        icon = Icons.Outlined.Folder,
-                        title = Strings.pySelectProject
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = Strings.pySupportedFrameworks,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
                     if (selectedProjectDir != null) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -514,119 +415,153 @@ fun CreatePythonAppScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
                     }
-
-                    PremiumButton(
-                        onClick = { folderPickerLauncher.launch(null) },
-                        enabled = !isCreating,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(Strings.pySelectProject)
-                    }
+                    ProjectSourceActions(
+                        label = Strings.pySelectProject,
+                        busy = isCreating,
+                        onFolder = { folderPickerLauncher.launch(null) },
+                        hint = Strings.pySupportedFrameworks
+                    )
                 }
             }
+            ProjectImportFeedback(isCreating, creationPhase, errorMessage, errorThrowable, "Python app create") {
+                errorMessage = null
+                errorThrowable = null
+            }
+            if (selectedProjectDir == null && !isCreating) {
+                TypedSampleProjectsCard(
+                    title = Strings.sampleProjects,
+                    subtitle = Strings.samplePythonSubtitle.ifDescriptionsShown(),
+                    samples = remember { PythonSampleManager.getSampleProjects() },
+                    onSelectSample = { sample ->
+                        isCreating = true
+                        creationPhase = Strings.importing
+                        errorMessage = null
+                        errorThrowable = null
+                        scope.launch {
+                            val result = PythonSampleManager.extractSampleProject(context, sample.id)
+                            result.onFailure {
+                                errorMessage = it.message ?: Strings.projectImportFailed
+                                errorThrowable = it
+                                isCreating = false
+                            }
+                            result.onSuccess { path ->
+                                selectedProjectDir = path
+                                sourceProjectPath = path
+                                localProjectDir = null
+                                creationPhase = Strings.frameworkDetected
+                                try {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        val projectDir = java.io.File(path)
+                                        val runtime = PythonRuntime(context)
+                                        val framework = runtime.detectFramework(projectDir)
+                                        detectedFramework = framework
+                                        entryFile = runtime.detectEntryFile(projectDir, framework)
+                                        appName = sample.name
+                                        creationPhase = Strings.copyingProjectFiles
+                                        val newProjectId = java.util.UUID.randomUUID().toString()
+                                        val importedDir = runtime.createProject(newProjectId, projectDir)
+                                        projectId = newProjectId
+                                        localProjectDir = importedDir.absolutePath
+                                        if (!PythonDependencyManager.isPythonReady(context)) {
+                                            showDownloadDialog = true
+                                            creationPhase = Strings.preparingPythonEnv
+                                            val success = downloadRuntime()
+                                            showDownloadDialog = false
+                                            if (!success) {
+                                                if (!downloadCancelled) errorMessage = Strings.pythonRuntimeDownloadFailed
+                                                downloadCancelled = false
+                                                return@withContext
+                                            }
+                                        }
+                                        creationPhase = Strings.pyProjectReady
+                                    }
+                                } catch (e: Exception) {
+                                    errorMessage = e.message ?: Strings.projectImportFailed
+                                    errorThrowable = e
+                                } finally {
+                                    isCreating = false
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            if (!isEdit) {
+                RuntimeIconPickerCard(
+                    iconDiscovery = iconDiscovery,
+                    appName = appName,
+                    onNameChange = { appName = it },
+                    iconBackgroundColor = existingApp?.apkExportConfig?.iconBackgroundColor,
+                    appIcon = appIcon,
+                    onIconSelected = { appIcon = it }
+                )
             }
 
-            WtaCreateFlowSection(title = Strings.appConfig) {
             if (projectId != null) {
+                WtaCreateFlowSection(title = Strings.appConfig) {
 
-                PythonVenvIndicator(
-                    venvDetected = venvDetected,
-                    venvPath = venvPath,
-                    accentColor = accentColor
-                )
+                    venvPath?.let { path ->
+                        Text("${Strings.pyVenvDetected} · $path/", style = MaterialTheme.typography.bodySmall)
+                    }
 
-                if (requirements.isNotEmpty()) {
-                    PythonRequirementsCard(
-                        requirements = requirements,
-                        source = requirementsSource,
-                        showAll = showAllDeps,
-                        onToggleShowAll = { showAllDeps = !showAllDeps },
+                    if (requirements.isNotEmpty()) {
+                        ProjectDependencies(
+                            Strings.pyRequirements,
+                            DependencyGroup("${Strings.pyRequirementsFile} · $requirementsSource", requirements)
+                        )
+                    }
+
+                    if (localProjectDir != null && com.webtoapp.core.python.PythonDependencyManager.hasInstallableRequirements(File(localProjectDir!!, "requirements.txt"))) {
+                        InstallProjectDepsCard(
+                            kind = DepsKind.PYTHON,
+                            projectDir = localProjectDir,
+                            onOpenBuildEnvScreen = onOpenLinuxEnv,
+                        )
+                    }
+
+                    PythonServerTypeCard(
+                        detectedFramework = detectedFramework,
                         accentColor = accentColor
                     )
-                }
 
-                if (localProjectDir != null && com.webtoapp.core.python.PythonDependencyManager.hasInstallableRequirements(File(localProjectDir!!, "requirements.txt"))) {
-                    InstallProjectDepsCard(
-                        kind = DepsKind.PYTHON,
-                        projectDir = localProjectDir,
-                        accentColor = accentColor,
-                        onOpenBuildEnvScreen = onOpenLinuxEnv,
+                    PythonModuleConfigCard(
+                        entryFile = entryFile,
+                        onEntryFileChange = { entryFile = it },
+                        entryModule = entryModule,
+                        onEntryModuleChange = { entryModule = it },
+                        detectedFramework = detectedFramework
                     )
-                }
 
-                PythonServerTypeCard(
-                    detectedFramework = detectedFramework,
-                    accentColor = accentColor
-                )
-
-                PythonModuleConfigCard(
-                    entryFile = entryFile,
-                    onEntryFileChange = { entryFile = it },
-                    entryModule = entryModule,
-                    onEntryModuleChange = { entryModule = it },
-                    detectedFramework = detectedFramework
-                )
-
-                if (detectedFramework == "django") {
-                    PythonDjangoCard(
-                        settingsModule = djangoSettingsModule,
-                        onSettingsModuleChange = { djangoSettingsModule = it },
-                        staticDir = djangoStaticDir,
-                        onStaticDirChange = { djangoStaticDir = it }
-                    )
-                }
-
-                if (detectedFramework == "fastapi") {
-                    PythonFastapiCard(
-                        docsEnabled = fastapiDocsEnabled,
-                        onDocsEnabledChange = { fastapiDocsEnabled = it }
-                    )
-                }
-
-                PythonFrameworkTipCard(framework = detectedFramework)
-
-                RuntimeEnvVarsCard(
-                    envVars = envVars,
-                    newEnvKey = newEnvKey,
-                    newEnvValue = newEnvValue,
-                    onNewKeyChange = { newEnvKey = it },
-                    onNewValueChange = { newEnvValue = it },
-                    onAdd = {
-                        if (newEnvKey.isNotBlank()) {
-                            envVars = envVars.toMutableMap().apply { put(newEnvKey.trim(), newEnvValue.trim()) }
-                            newEnvKey = ""; newEnvValue = ""
-                        }
-                    },
-                    onRemove = { key -> envVars = envVars.toMutableMap().apply { remove(key) } }
-                )
-
-                com.webtoapp.ui.components.RuntimePortConfigSection(
-                    port = serverPort,
-                    portConflictMode = portConflictMode,
-                    onPortChange = { serverPort = it },
-                    onPortConflictModeChange = { portConflictMode = it }
-                )
-
-                PythonExtensionsCard(
-                    customExtensions = customPythonExtensions,
-                    onCustomExtensionsChange = { customPythonExtensions = it }
-                )
-            }
-            }
-
-            if (isCreating || errorMessage != null) {
-                WtaCreateFlowSection(title = Strings.preview) {
-                    if (isCreating) {
-                        RuntimeLoadingCard(creationPhase)
+                    if (detectedFramework == "django") {
+                        PythonDjangoCard(
+                            settingsModule = djangoSettingsModule,
+                            onSettingsModuleChange = { djangoSettingsModule = it },
+                            staticDir = djangoStaticDir,
+                            onStaticDirChange = { djangoStaticDir = it }
+                        )
                     }
 
-                    errorMessage?.let { error ->
-                        RuntimeErrorCard(error = error, onDismiss = { errorMessage = null; errorThrowable = null }, scope = "Python app create", throwable = errorThrowable)
+                    if (detectedFramework == "fastapi") {
+                        PythonFastapiCard(
+                            docsEnabled = fastapiDocsEnabled,
+                            onDocsEnabledChange = { fastapiDocsEnabled = it }
+                        )
                     }
+
+                    RuntimeEnvVarsCard(envVars) { envVars = it }
+
+                    com.webtoapp.ui.components.RuntimePortConfigSection(
+                        port = serverPort,
+                        portConflictMode = portConflictMode,
+                        onPortChange = { serverPort = it },
+                        onPortConflictModeChange = { portConflictMode = it }
+                    )
+
+                    PythonExtensionsCard(
+                        customExtensions = customPythonExtensions,
+                        onCustomExtensionsChange = { customPythonExtensions = it }
+                    )
                 }
             }
 
@@ -644,11 +579,7 @@ fun CreatePythonAppScreen(
                         is PythonDependencyManager.DownloadState.Downloading -> {
                             Text(Strings.preparingPythonEnv)
                             Spacer(modifier = Modifier.height(12.dp))
-                            LinearProgressIndicator(
-                                progress = { state.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                                gapSize = ProgressIndicatorDefaults.LinearIndicatorTrackGapSize
-                            )
+                            TaskProgressBar(state.progress)
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "${(state.bytesDownloaded / 1024 / 1024)}MB / ${(state.totalBytes / 1024 / 1024)}MB",
@@ -658,7 +589,7 @@ fun CreatePythonAppScreen(
                         is PythonDependencyManager.DownloadState.Extracting -> {
                             Text(Strings.extracting.format(state.fileName))
                             Spacer(modifier = Modifier.height(12.dp))
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), gapSize = ProgressIndicatorDefaults.LinearIndicatorTrackGapSize)
+                            TaskProgressBar(null)
                         }
                         is PythonDependencyManager.DownloadState.Complete -> {
                             Text(Strings.pyProjectReady)
@@ -666,11 +597,7 @@ fun CreatePythonAppScreen(
                         is PythonDependencyManager.DownloadState.Paused -> {
                             Text(Strings.preparingPythonEnv)
                             Spacer(modifier = Modifier.height(12.dp))
-                            LinearProgressIndicator(
-                                progress = { state.progress },
-                                modifier = Modifier.fillMaxWidth(),
-                                gapSize = ProgressIndicatorDefaults.LinearIndicatorTrackGapSize
-                            )
+                            TaskProgressBar(state.progress)
                         }
                         is PythonDependencyManager.DownloadState.Error -> {
                             Text(text = state.message, color = MaterialTheme.colorScheme.error)
@@ -678,7 +605,7 @@ fun CreatePythonAppScreen(
                         else -> {
                             Text(Strings.preparingPythonEnv)
                             Spacer(modifier = Modifier.height(12.dp))
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), gapSize = ProgressIndicatorDefaults.LinearIndicatorTrackGapSize)
+                            TaskProgressBar(null)
                         }
                     }
                 }
@@ -699,6 +626,7 @@ fun CreatePythonAppScreen(
 
 @Composable
 private fun PythonHeroSection(
+    modifier: Modifier,
     detectedFramework: String?,
     accentColor: Color,
     pythonVersion: String?
@@ -712,6 +640,7 @@ private fun PythonHeroSection(
     }
 
     RuntimeHeroSection(
+        modifier = modifier,
         icon = Icons.Outlined.Code,
         title = title,
         subtitle = Strings.pyHeroDesc.ifDescriptionsShown(),
@@ -721,142 +650,17 @@ private fun PythonHeroSection(
 }
 
 @Composable
-private fun PythonVenvIndicator(
-    venvDetected: Boolean,
-    venvPath: String?,
-    accentColor: Color
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if (venvDetected) accentColor.copy(alpha = 0.08f)
-        else if (com.webtoapp.ui.theme.LocalIsDarkTheme.current) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.72f)
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                if (venvDetected) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
-                null,
-                tint = if (venvDetected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(weight = 1f, fill = true)) {
-                Text(
-                    text = Strings.pyVenvDetected,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (venvDetected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = if (venvDetected) "${Strings.pyVenvFound} ($venvPath/)"
-                    else Strings.pyVenvNotFound,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (venvDetected) {
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = accentColor.copy(alpha = 0.12f)
-                ) {
-                    Text(
-                        text = "venv",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = accentColor
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PythonRequirementsCard(
-    requirements: List<Pair<String, String>>,
-    source: String,
-    showAll: Boolean,
-    onToggleShowAll: () -> Unit,
-    accentColor: Color
-) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            RuntimeSectionHeader(
-                icon = Icons.Outlined.Extension,
-                title = Strings.pyRequirements,
-                brandColor = accentColor
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = accentColor.copy(alpha = 0.1f)
-                ) {
-                    Text(
-                        text = "${requirements.size}",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                "${Strings.pyRequirementsFile}: $source",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-            val visibleDeps = if (showAll) requirements else requirements.take(8)
-            visibleDeps.forEach { (name, version) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.weight(weight = 1f, fill = true),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (version.isNotBlank()) {
-                        Text(
-                            version,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            if (requirements.size > 8) {
-                TextButton(onClick = onToggleShowAll, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showAll) Strings.close else "${Strings.more} (${requirements.size - 8})")
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PythonServerTypeCard(
     detectedFramework: String?,
     accentColor: Color
 ) {
     val serverMode = when (detectedFramework?.lowercase()) {
         "fastapi" -> Strings.pyServerUvicorn
+        "django" -> "Gunicorn"
         else -> Strings.pyServerBuiltin
     }
 
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Dns,
@@ -903,7 +707,7 @@ private fun PythonModuleConfigCard(
     onEntryModuleChange: (String) -> Unit,
     detectedFramework: String?
 ) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Code,
@@ -911,7 +715,7 @@ private fun PythonModuleConfigCard(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            PremiumTextField(
+            WtaTextField(
                 value = entryFile,
                 onValueChange = onEntryFileChange,
                 label = { Text(Strings.entryFile) },
@@ -922,7 +726,7 @@ private fun PythonModuleConfigCard(
             AnimatedVisibility(visible = detectedFramework?.lowercase() == "fastapi") {
                 Column {
                     Spacer(modifier = Modifier.height(8.dp))
-                    PremiumTextField(
+                    WtaTextField(
                         value = entryModule,
                         onValueChange = onEntryModuleChange,
                         label = { Text(Strings.pyWsgiModule) },
@@ -950,16 +754,16 @@ private fun PythonDjangoCard(
     staticDir: String,
     onStaticDirChange: (String) -> Unit
 ) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Settings,
                 title = Strings.pyDjangoSettings,
-                brandColor = MaterialTheme.colorScheme.onSurface
+                brandColor = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            PremiumTextField(
+            WtaTextField(
                 value = settingsModule,
                 onValueChange = onSettingsModuleChange,
                 label = { Text(Strings.pyDjangoSettingsModule) },
@@ -968,7 +772,7 @@ private fun PythonDjangoCard(
                 singleLine = true
             )
             Spacer(modifier = Modifier.height(8.dp))
-            PremiumTextField(
+            WtaTextField(
                 value = staticDir,
                 onValueChange = onStaticDirChange,
                 label = { Text(Strings.pyDjangoStaticDir) },
@@ -976,24 +780,6 @@ private fun PythonDjangoCard(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            if (LocalShowDescriptions.current) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                ) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            Strings.pyDjangoAllowedHosts,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -1003,12 +789,12 @@ private fun PythonFastapiCard(
     docsEnabled: Boolean,
     onDocsEnabledChange: (Boolean) -> Unit
 ) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             RuntimeSectionHeader(
                 icon = Icons.Outlined.Api,
                 title = Strings.pyFastapiConfig,
-                brandColor = MaterialTheme.colorScheme.onSurface
+                brandColor = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1023,53 +809,6 @@ private fun PythonFastapiCard(
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (LocalShowDescriptions.current) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            Strings.pyFastapiAsgiHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PythonFrameworkTipCard(framework: String?) {
-    data class FrameworkTip(val tip: String, val color: Color)
-
-    val tipText = Strings.pyFrameworkTip(framework)
-    val tipColor = when (framework?.lowercase()) {
-        "flask", "tornado" -> MaterialTheme.colorScheme.onSurface
-        else -> null
-    }
-    val tipData = if (tipText != null && tipColor != null) FrameworkTip(tipText, tipColor) else null
-
-    if (tipData != null) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            color = tipData.color.copy(alpha = 0.08f)
-        ) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.Lightbulb, null, tint = tipData.color, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        Strings.phpFrameworkTip,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tipData.color
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        tipData.tip,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

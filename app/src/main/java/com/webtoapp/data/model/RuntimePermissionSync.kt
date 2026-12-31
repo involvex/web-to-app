@@ -47,11 +47,13 @@ fun featureRequiredRuntimePermissions(
     apkExportConfig: ApkExportConfig? = null,
     webViewConfig: WebViewConfig = WebViewConfig(),
     autoStartConfig: AutoStartConfig? = null,
-    bgmEnabled: Boolean = false
+    bgmEnabled: Boolean = false,
+    notificationDiscovery: Boolean = true
 ): ApkRuntimePermissions {
     var required = ApkRuntimePermissions()
-    val export = apkExportConfig
     val webView = webViewConfig
+    val export = (apkExportConfig ?: if (webView.legacyNotifications) ApkExportConfig() else null)
+        ?.withSmartNotifications(webView)
 
     if (export?.backgroundRunEnabled == true) {
         required = required.copy(
@@ -62,11 +64,13 @@ fun featureRequiredRuntimePermissions(
         )
     }
     if (export?.notificationEnabled == true) {
-        required = required.copy(
-            notifications = true,
-            foregroundService = true,
-            wakeLock = true
-        )
+        required = required.copy(notifications = true, vibration = required.vibration || export.notificationConfig.vibration)
+        if (export.needsNotificationJob(webView, notificationDiscovery)) {
+            required = required.copy(bootCompleted = true)
+        }
+        if (export.needsNotificationService(webView, notificationDiscovery)) {
+            required = required.copy(foregroundService = true, wakeLock = true)
+        }
     }
     if (autoStartConfig?.bootStartEnabled == true) {
         required = required.copy(bootCompleted = true, wakeLock = true)
@@ -80,19 +84,13 @@ fun featureRequiredRuntimePermissions(
             foregroundService = true
         )
     }
-    if (webView.enableNativeBridge && webView.nativeBridgeCapabilities.notification) {
-        required = required.copy(notifications = true)
-    }
-    if (webView.enableNotificationPolyfill) {
-        required = required.copy(notifications = true)
-    }
-    if (webView.geolocationEnabled) {
+    if (webView.locationPolicy != GeolocationPolicy.DENY_ALL) {
         required = required.copy(location = true)
     }
     if (bgmEnabled) {
         required = required.copy(notifications = true)
     }
-    if (webView.enableMediaSession || webView.backgroundMediaPlayback) {
+    if (webView.playbackMode != PlaybackMode.PAGE) {
         required = required.copy(
             foregroundService = true,
             wakeLock = true
@@ -101,12 +99,10 @@ fun featureRequiredRuntimePermissions(
     if (webView.downloadEnabled && webView.openDownloadedApks) {
         required = required.copy(installPackages = true, notifications = true)
     }
-    if (webView.downloadEnabled &&
-        webView.downloadLocationMode == DownloadLocationMode.CUSTOM
-    ) {
+    if (webView.needsLegacyDownloadPermission) {
         required = required.copy(writeExternalStorage = true)
     }
-    if (webView.screenAwakeMode != ScreenAwakeMode.OFF || webView.keepScreenOn) {
+    if (webView.awakeMode != ScreenAwakeMode.OFF) {
         required = required.copy(wakeLock = true)
     }
 
@@ -118,37 +114,35 @@ fun WebApp.featureRequiredRuntimePermissions(): ApkRuntimePermissions =
         apkExportConfig = apkExportConfig,
         webViewConfig = webViewConfig,
         autoStartConfig = autoStartConfig,
-        bgmEnabled = bgmEnabled
+        bgmEnabled = bgmEnabled,
+        notificationDiscovery = supportsNotificationDiscovery(appType, url)
     )
 
-fun WebApp.withRuntimePermissionsSyncedFromFeatures(): WebApp {
+fun WebApp.withRuntimePermissionsSyncedFromFeatures(): WebApp = unifyNotifications().syncFeaturePermissions()
+
+private fun WebApp.syncFeaturePermissions(): WebApp {
     val required = featureRequiredRuntimePermissions()
     val currentExport = apkExportConfig ?: ApkExportConfig()
     val manual = currentExport.runtimePermissions.manualBeyond(currentExport.autoEnabledPermissions)
     val merged = manual.enableFrom(required)
-    val effectiveGeolocation = webViewConfig.geolocationEnabled || merged.location
     val permissionsChanged = merged != currentExport.runtimePermissions ||
         required != currentExport.autoEnabledPermissions || apkExportConfig == null
-    val geolocationChanged = effectiveGeolocation != webViewConfig.geolocationEnabled
-    if (!permissionsChanged && !geolocationChanged) {
-        return this
-    }
-    return copy(
-        apkExportConfig = currentExport.copy(runtimePermissions = merged, autoEnabledPermissions = required),
-        webViewConfig = webViewConfig.copy(geolocationEnabled = effectiveGeolocation)
-    )
+    if (!permissionsChanged) return this
+    return copy(apkExportConfig = currentExport.copy(runtimePermissions = merged, autoEnabledPermissions = required))
 }
 
 fun ApkExportConfig.withRuntimePermissionsSyncedFromFeatures(
     webViewConfig: WebViewConfig = WebViewConfig(),
     autoStartConfig: AutoStartConfig? = null,
-    bgmEnabled: Boolean = false
+    bgmEnabled: Boolean = false,
+    notificationDiscovery: Boolean = true
 ): ApkExportConfig {
     val required = featureRequiredRuntimePermissions(
         apkExportConfig = this,
         webViewConfig = webViewConfig,
         autoStartConfig = autoStartConfig,
-        bgmEnabled = bgmEnabled
+        bgmEnabled = bgmEnabled,
+        notificationDiscovery = notificationDiscovery
     )
     val manual = runtimePermissions.manualBeyond(autoEnabledPermissions)
     val merged = manual.enableFrom(required)
@@ -175,7 +169,8 @@ fun featurePermissionReasons(
     apkExportConfig: ApkExportConfig? = null,
     webViewConfig: WebViewConfig = WebViewConfig(),
     autoStartConfig: AutoStartConfig? = null,
-    bgmEnabled: Boolean = false
+    bgmEnabled: Boolean = false,
+    notificationDiscovery: Boolean = true
 ): Map<String, List<PermissionFeatureReason>> {
     val map = linkedMapOf<String, MutableList<PermissionFeatureReason>>()
 
@@ -185,8 +180,9 @@ fun featurePermissionReasons(
         }
     }
 
-    val export = apkExportConfig
     val webView = webViewConfig
+    val export = (apkExportConfig ?: if (webView.legacyNotifications) ApkExportConfig() else null)
+        ?.withSmartNotifications(webView)
 
     if (export?.backgroundRunEnabled == true) {
         add("notifications", PermissionFeatureReason.BACKGROUND_RUN)
@@ -196,8 +192,14 @@ fun featurePermissionReasons(
     }
     if (export?.notificationEnabled == true) {
         add("notifications", PermissionFeatureReason.NOTIFICATION)
-        add("foregroundService", PermissionFeatureReason.NOTIFICATION)
-        add("wakeLock", PermissionFeatureReason.NOTIFICATION)
+        if (export.notificationConfig.vibration) add("vibration", PermissionFeatureReason.NOTIFICATION)
+        if (export.needsNotificationJob(webView, notificationDiscovery)) {
+            add("bootCompleted", PermissionFeatureReason.NOTIFICATION)
+        }
+        if (export.needsNotificationService(webView, notificationDiscovery)) {
+            add("foregroundService", PermissionFeatureReason.NOTIFICATION)
+            add("wakeLock", PermissionFeatureReason.NOTIFICATION)
+        }
     }
     if (autoStartConfig?.bootStartEnabled == true) {
         add("bootCompleted", PermissionFeatureReason.BOOT_START)
@@ -210,19 +212,13 @@ fun featurePermissionReasons(
         add("systemAlertWindow", PermissionFeatureReason.FLOATING_WINDOW)
         add("foregroundService", PermissionFeatureReason.FLOATING_WINDOW)
     }
-    if (webView.enableNativeBridge && webView.nativeBridgeCapabilities.notification) {
-        add("notifications", PermissionFeatureReason.NATIVE_BRIDGE_NOTIFICATION)
-    }
-    if (webView.enableNotificationPolyfill) {
-        add("notifications", PermissionFeatureReason.NOTIFICATION_POLYFILL)
-    }
-    if (webView.geolocationEnabled) {
+    if (webView.locationPolicy != GeolocationPolicy.DENY_ALL) {
         add("location", PermissionFeatureReason.GEOLOCATION)
     }
     if (bgmEnabled) {
         add("notifications", PermissionFeatureReason.BGM)
     }
-    if (webView.enableMediaSession || webView.backgroundMediaPlayback) {
+    if (webView.playbackMode != PlaybackMode.PAGE) {
         add("foregroundService", PermissionFeatureReason.MEDIA_SESSION)
         add("wakeLock", PermissionFeatureReason.MEDIA_SESSION)
     }
@@ -230,10 +226,10 @@ fun featurePermissionReasons(
         add("installPackages", PermissionFeatureReason.APK_DOWNLOAD)
         add("notifications", PermissionFeatureReason.APK_DOWNLOAD)
     }
-    if (webView.downloadEnabled && webView.downloadLocationMode == DownloadLocationMode.CUSTOM) {
+    if (webView.needsLegacyDownloadPermission) {
         add("writeExternalStorage", PermissionFeatureReason.CUSTOM_DOWNLOAD)
     }
-    if (webView.screenAwakeMode != ScreenAwakeMode.OFF || webView.keepScreenOn) {
+    if (webView.awakeMode != ScreenAwakeMode.OFF) {
         add("wakeLock", PermissionFeatureReason.SCREEN_AWAKE)
     }
 
@@ -245,6 +241,7 @@ fun WebApp.featurePermissionReasons(): Map<String, List<PermissionFeatureReason>
         apkExportConfig = apkExportConfig,
         webViewConfig = webViewConfig,
         autoStartConfig = autoStartConfig,
-        bgmEnabled = bgmEnabled
+        bgmEnabled = bgmEnabled,
+        notificationDiscovery = supportsNotificationDiscovery(appType, url)
     )
 

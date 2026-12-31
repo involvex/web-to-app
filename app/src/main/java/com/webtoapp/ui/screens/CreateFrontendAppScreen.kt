@@ -1,7 +1,14 @@
 package com.webtoapp.ui.screens
+
+import com.webtoapp.ui.screens.create.CreateAction
+import com.webtoapp.ui.screens.create.CreateDisclosure
+import com.webtoapp.ui.screens.create.ProjectSourceActions
+import com.webtoapp.ui.theme.ifDescriptionsShown
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.webtoapp.ui.design.WtaLineViewer
+import com.webtoapp.ui.animation.projectCardBounds
+import com.webtoapp.data.model.WebApp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.webtoapp.ui.components.PremiumButton
-import com.webtoapp.ui.components.PremiumOutlinedButton
 
 import android.net.Uri
 import android.widget.Toast
@@ -9,14 +16,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.documentfile.provider.DocumentFile
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -24,7 +28,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -33,24 +36,24 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.webtoapp.core.frontend.*
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.theme.LocalShowDescriptions
 import com.webtoapp.core.linux.*
 import com.webtoapp.ui.components.*
 import com.webtoapp.ui.design.WtaAlertDialog
+import com.webtoapp.ui.design.WtaButton
+import com.webtoapp.ui.design.WtaButtonVariant
 import com.webtoapp.ui.design.WtaLoadingIndicator
-import com.webtoapp.ui.design.WtaStatusBanner
-import com.webtoapp.ui.design.WtaStatusTone
 import com.webtoapp.ui.screens.create.WtaCreateFlowScaffold
 import com.webtoapp.ui.screens.create.WtaCreateFlowSection
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.webtoapp.util.ZipProjectImporter
 import java.io.File
+import com.webtoapp.ui.design.WtaSettingCard
+import com.webtoapp.ui.design.WtaTextField
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,41 +67,23 @@ fun CreateFrontendAppScreen(
     ) -> Unit,
     @Suppress("UNUSED_PARAMETER")
     onNavigateToLinuxEnv: () -> Unit = {},
-    existingAppId: Long? = null
+    existingApp: WebApp? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isEditMode = existingAppId != null
+    val isEditMode = existingApp != null
 
     val linuxEnv = remember { LinuxEnvironmentManager.getInstance(context) }
     val linuxState by linuxEnv.state.collectAsStateWithLifecycle()
 
     var buildMode by remember { mutableStateOf(BuildMode.IMPORT_DIST) }
 
-    var projectPath by remember { mutableStateOf<String?>(null) }
-    var folderImportPath by remember { mutableStateOf<String?>(null) }
-    var projectName by remember { mutableStateOf("") }
-    var appIcon by remember { mutableStateOf<Uri?>(null) }
-    var existingApp by remember { mutableStateOf<com.webtoapp.data.model.WebApp?>(null) }
-
-    LaunchedEffect(existingAppId) {
-        if (existingAppId != null) {
-            existingApp = org.koin.java.KoinJavaComponent.get<com.webtoapp.data.repository.WebAppRepository>(com.webtoapp.data.repository.WebAppRepository::class.java)
-                .getWebAppById(existingAppId)
-                .first()
-            existingApp?.let { app ->
-                projectName = app.name
-                app.iconPath?.let { path -> appIcon = Uri.fromFile(File(path)) }
-
-                app.htmlConfig?.files?.firstOrNull()?.path?.let { firstFilePath ->
-                    val projectDir = File(firstFilePath).parentFile?.absolutePath
-                    if (projectDir != null) {
-                        projectPath = projectDir
-                    }
-                }
-            }
-        }
+    var projectPath by remember {
+        mutableStateOf(existingApp?.htmlConfig?.files?.firstOrNull()?.path?.let { File(it).parentFile?.absolutePath })
     }
+    var folderImportPath by remember { mutableStateOf<String?>(null) }
+    var projectName by remember { mutableStateOf(existingApp?.name.orEmpty()) }
+    var appIcon by remember { mutableStateOf(existingApp?.iconPath?.let { Uri.fromFile(File(it)) }) }
 
     var detectionResult by remember { mutableStateOf<ProjectDetectionResult?>(null) }
     var isDetecting by remember { mutableStateOf(false) }
@@ -106,6 +91,9 @@ fun CreateFrontendAppScreen(
     val importBuilder = remember { FrontendProjectBuilder(context) }
     val nodeBuilder = remember { NodeProjectBuilder(context) }
     val githubFetcher = remember { GitHubRepoFetcher(context) }
+    val remoteState by githubFetcher.state.collectAsStateWithLifecycle()
+    val fetching = remoteState is GitHubFetchState.Resolving || remoteState is GitHubFetchState.Downloading ||
+        remoteState is GitHubFetchState.Extracting
 
     val importState by importBuilder.buildState.collectAsStateWithLifecycle()
     val importLogs by importBuilder.buildLogs.collectAsStateWithLifecycle()
@@ -137,11 +125,17 @@ fun CreateFrontendAppScreen(
         linuxEnv.checkEnvironment()
     }
 
+    val iconDiscovery = rememberProjectIconDiscovery(
+        projectPath, appIcon, isEditMode, detectionResult?.outputDir?.let { File(it).name }
+    ) { appIcon = it }
+
+    var sourceError by remember { mutableStateOf<String?>(null) }
     val folderPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         uri?.let {
             scope.launch {
+                sourceError = null
                 isDetecting = true
                 try {
                     folderImportPath?.let { path -> File(path).deleteRecursively() }
@@ -180,14 +174,13 @@ fun CreateFrontendAppScreen(
     }
 
     var zipImporting by remember { mutableStateOf(false) }
-    var zipError by remember { mutableStateOf<String?>(null) }
 
     val zipPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { zipUri ->
             zipImporting = true
-            zipError = null
+            sourceError = null
             scope.launch {
                 try {
                     val analysis = withContext(Dispatchers.IO) {
@@ -202,10 +195,11 @@ fun CreateFrontendAppScreen(
                     detectionResult = ProjectDetector.detectProject(importedDir.absolutePath)
                     isDetecting = false
                 } catch (e: ZipProjectImporter.ZipImportException) {
-                    zipError = e.message
+                    sourceError = e.message
                 } catch (e: Exception) {
-                    zipError = e.message ?: Strings.zipImportFailed.format("")
+                    sourceError = e.message ?: Strings.zipImportFailed.format("")
                 } finally {
+                    isDetecting = false
                     zipImporting = false
                 }
             }
@@ -238,89 +232,32 @@ fun CreateFrontendAppScreen(
         ) {
 
             WtaCreateFlowSection(title = Strings.importProject) {
-                BuildModeSelector(
-                )
-
-                GitHubImportCard(
-                    fetcher = githubFetcher,
-                    onFetched = { result ->
-                        projectPath = result.localPath
-                        projectName = result.subPath
-                            ?.substringAfterLast('/')
-                            ?.takeIf { it.isNotBlank() }
-                            ?: result.repo
-                        scope.launch {
-                            isDetecting = true
-                            val detection = ProjectDetector.detectProject(result.localPath)
-                            detectionResult = detection
-                            if (detection.issues.any { it.type == IssueType.NO_DIST_FOLDER }) {
-                                buildMode = BuildMode.FULL_BUILD
-                            }
-                            isDetecting = false
-                        }
-                    }
-                )
-
-                SampleProjectsCard(
-                    onSelectSample = { sample ->
-                        scope.launch {
-                            val result = SampleProjectManager.extractSampleProject(context, sample.id)
-                            result.onSuccess { path ->
-                                projectPath = path
-                                projectName = sample.name
-                                isDetecting = true
-                                detectionResult = ProjectDetector.detectProject(path)
-                                isDetecting = false
-                            }
-                        }
-                    }
-                )
-
-                EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                WtaSettingCard(modifier = Modifier.projectCardBounds(existingApp), contentPadding = PaddingValues(0.dp)) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        RuntimeSectionHeader(
-                            icon = Icons.Outlined.Folder,
-                            title = Strings.selectProject
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
                         if (projectPath == null) {
-                            PremiumOutlinedButton(
-                                onClick = { folderPickerLauncher.launch(null) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Outlined.FolderOpen, null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(Strings.selectProjectFolder)
+                            RuntimeSectionHeader(Icons.Outlined.Rocket, Strings.importFrontendProject)
+                            Spacer(Modifier.height(12.dp))
+                            ProjectSourceActions(
+                                label = Strings.selectProjectFolder,
+                                busy = isDetecting || zipImporting,
+                                enabled = !fetching,
+                                onFolder = { folderPickerLauncher.launch(null) },
+                                onZip = { zipPickerLauncher.launch("application/zip") },
+                                hint = Strings.supportVueReactVite
+                            )
+                            if (zipImporting) {
+                                ToolStatus(Strings.zipImporting, Icons.Outlined.FolderZip, Modifier.padding(top = 8.dp))
                             }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            PremiumOutlinedButton(
-                                onClick = { zipPickerLauncher.launch("application/zip") },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !zipImporting
-                            ) {
-                                if (zipImporting) {
-                                    WtaLoadingIndicator(size = 18.dp)
-                                } else {
-                                    Icon(Icons.Outlined.FolderZip, null)
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(if (zipImporting) Strings.zipImporting else Strings.phpImportZip)
-                            }
-
-                            if (zipError != null) {
+                            if (sourceError != null) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    zipError!!,
+                                    sourceError!!,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
 
-                            if (LocalShowDescriptions.current) {
+                            if (LocalShowDescriptions.current && sourceError == null) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     Strings.selectProjectHint,
@@ -332,7 +269,7 @@ fun CreateFrontendAppScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (com.webtoapp.ui.theme.LocalIsDarkTheme.current) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.72f)
+                                color = MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Row(
                                     modifier = Modifier.padding(12.dp),
@@ -356,29 +293,73 @@ fun CreateFrontendAppScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.StartEllipsis
                                         )
                                     }
-                                    IconButton(onClick = {
+                                    ToolIconButton(onClick = {
                                         folderImportPath?.let { path -> File(path).deleteRecursively() }
                                         folderImportPath = null
                                         projectPath = null
+                                        sourceError = null
+                                        githubFetcher.reset()
+                                        buildMode = BuildMode.IMPORT_DIST
                                         detectionResult = null
                                         importBuilder.reset()
                                         nodeBuilder.reset()
-                                    }) {
-                                        Icon(Icons.Default.Close, Strings.remove)
-                                    }
+                                    }, icon = Icons.Default.Close, contentDescription = Strings.remove,
+                                        enabled = !isDetecting && (currentBuildState is BuildState.Idle || currentBuildState is BuildState.Error || currentBuildState is BuildState.Success))
                                 }
                             }
                         }
                     }
                 }
+                if (projectPath == null && !isDetecting && !zipImporting) {
+                    GitHubImportCard(
+                        fetcher = githubFetcher,
+                        onFetched = { result ->
+                            sourceError = null
+                            projectPath = result.localPath
+                            projectName = result.subPath
+                                ?.substringAfterLast('/')
+                                ?.takeIf { it.isNotBlank() }
+                                ?: result.repo
+                            scope.launch {
+                                isDetecting = true
+                                val detection = ProjectDetector.detectProject(result.localPath)
+                                detectionResult = detection
+                                if (detection.issues.any { it.type == IssueType.NO_DIST_FOLDER }) {
+                                    buildMode = BuildMode.FULL_BUILD
+                                }
+                                isDetecting = false
+                            }
+                        }
+                    )
+
+                    if (!fetching) SampleProjectsCard(
+                        onSelectSample = { sample ->
+                            sourceError = null
+                            isDetecting = true
+                            scope.launch {
+                                try {
+                                    SampleProjectManager.extractSampleProject(context, sample.id)
+                                        .onSuccess { path ->
+                                            projectPath = path
+                                            projectName = sample.name
+                                            detectionResult = ProjectDetector.detectProject(path)
+                                        }
+                                        .onFailure { sourceError = it.message ?: Strings.projectImportFailed }
+                                } finally {
+                                    isDetecting = false
+                                }
+                            }
+                        }
+                    )
+                }
             }
 
-            WtaCreateFlowSection(title = Strings.appConfig) {
-                AnimatedVisibility(visible = isDetecting || detectionResult != null) {
-                    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            if (detectionResult != null || isDetecting) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WtaSettingCard(contentPadding = PaddingValues(0.dp)) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             RuntimeSectionHeader(
                                 icon = Icons.Outlined.Analytics,
@@ -397,7 +378,7 @@ fun CreateFrontendAppScreen(
                                     icon = Icons.Outlined.Code,
                                     label = Strings.frameworkLabel,
                                     value = getFrameworkDisplayName(detectionResult!!.framework),
-                                    valueColor = getAccentColor(detectionResult!!.framework)
+                                    valueColor = MaterialTheme.colorScheme.primary
                                 )
 
                                 DetectionInfoRow(
@@ -440,7 +421,7 @@ fun CreateFrontendAppScreen(
                                 )
 
                                 val visibleIssues = detectionResult!!.issues.filter {
-                                    it.severity == IssueSeverity.ERROR || it.severity == IssueSeverity.WARNING
+                                    it.severity == IssueSeverity.ERROR
                                 }
                                 if (visibleIssues.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(12.dp))
@@ -456,29 +437,14 @@ fun CreateFrontendAppScreen(
                 if (!isEditMode) {
                     AnimatedVisibility(visible = detectionResult != null &&
                         detectionResult?.issues?.none { it.severity == IssueSeverity.ERROR } == true) {
-                        EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                RuntimeSectionHeader(
-                                    icon = Icons.Outlined.Settings,
-                                    title = Strings.appConfig,
-                                    brandColor = MaterialTheme.colorScheme.onSurface
-                                )
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                AppNameTextFieldSimple(
-                                    value = projectName,
-                                    onValueChange = { projectName = it }
-                                )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                IconPickerWithLibrary(
-                                    iconUri = appIcon,
-                                    onSelectFromLibrary = { appIcon = Uri.fromFile(File(it)) }
-                                )
-                            }
-                        }
+                        RuntimeIconPickerCard(
+                            iconDiscovery = iconDiscovery,
+                            appName = projectName,
+                            onNameChange = { projectName = it },
+                            iconBackgroundColor = existingApp?.apkExportConfig?.iconBackgroundColor,
+                            appIcon = appIcon,
+                            onIconSelected = { appIcon = it }
+                        )
                     }
                 }
             }
@@ -493,16 +459,16 @@ fun CreateFrontendAppScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            WtaCreateFlowSection(title = Strings.save) {
+            if (projectPath != null || isEditMode || currentBuildState !is BuildState.Idle) {
                 if (isEditMode && currentBuildState is BuildState.Idle) {
-                    PremiumButton(
+                    WtaButton(
                         onClick = {
 
                             onCreated(
                                 projectName,
                                 "",
                                 appIcon,
-                                existingApp?.let { FrontendFramework.UNKNOWN } ?: FrontendFramework.UNKNOWN
+                                FrontendFramework.UNKNOWN
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -519,7 +485,7 @@ fun CreateFrontendAppScreen(
                 when (val state = currentBuildState) {
                     is BuildState.Idle -> {
                         if (buildMode == BuildMode.IMPORT_DIST) {
-                            PremiumButton(
+                            WtaButton(
                                 onClick = {
                                     scope.launch {
                                         val result = importBuilder.importProject(projectPath!!)
@@ -527,7 +493,7 @@ fun CreateFrontendAppScreen(
                                             onCreated(
                                                 projectName,
                                                 importResult.outputPath,
-                                                appIcon,
+                                                iconDiscovery.outputIcon(context, importResult.outputPath, appIcon),
                                                 importResult.framework
                                             )
                                         }
@@ -541,7 +507,7 @@ fun CreateFrontendAppScreen(
                                 Text(if (isEditMode) Strings.reimportProject else Strings.importProject)
                             }
                         } else {
-                            PremiumButton(
+                            WtaButton(
                                 onClick = {
                                     scope.launch {
                                         val result = nodeBuilder.buildProject(
@@ -552,7 +518,7 @@ fun CreateFrontendAppScreen(
                                             onCreated(
                                                 projectName,
                                                 buildResult.outputPath,
-                                                appIcon,
+                                                iconDiscovery.outputIcon(context, buildResult.outputPath, appIcon),
                                                 buildResult.framework
                                             )
                                         }
@@ -568,7 +534,7 @@ fun CreateFrontendAppScreen(
                         }
                     }
                     is BuildState.Success -> {
-                        PremiumButton(
+                        WtaButton(
                             onClick = {
                                 onCreated(
                                     projectName,
@@ -586,7 +552,8 @@ fun CreateFrontendAppScreen(
                     }
                     is BuildState.Error -> {
                         Column {
-                            PremiumOutlinedButton(
+                            WtaButton(
+                                variant = WtaButtonVariant.Text,
                                 onClick = { showErrorReportDialog = true },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -595,7 +562,7 @@ fun CreateFrontendAppScreen(
                                 Text(Strings.viewFullError)
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            PremiumButton(
+                            WtaButton(
                                 onClick = {
                                     importBuilder.reset()
                                     nodeBuilder.reset()
@@ -609,7 +576,8 @@ fun CreateFrontendAppScreen(
                         }
                     }
                     else -> {
-                        PremiumOutlinedButton(
+                        WtaButton(
+                            variant = WtaButtonVariant.Text,
                             onClick = {
                                 importBuilder.reset()
                                 nodeBuilder.reset()
@@ -650,59 +618,6 @@ fun CreateFrontendAppScreen(
 }
 
 @Composable
-private fun BuildModeSelector(
-) {
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.Rocket,
-                        null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(
-                        Strings.importFrontendProject,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        Strings.supportVueReactVite,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            WtaStatusBanner(
-                title = Strings.usageSteps,
-                message = Strings.usageStepsContent,
-                tone = WtaStatusTone.Info
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            WtaStatusBanner(
-                message = Strings.builtInEngineReady,
-                tone = WtaStatusTone.Success
-            )
-        }
-    }
-}
-
-@Composable
 private fun DetectionInfoRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
@@ -739,11 +654,7 @@ private fun DetectionInfoRow(
 
 @Composable
 private fun IssueItem(issue: ProjectIssue) {
-    val (icon, color) = when (issue.severity) {
-        IssueSeverity.ERROR -> Icons.Filled.Error to MaterialTheme.colorScheme.onSurface
-        IssueSeverity.WARNING -> Icons.Filled.Warning to MaterialTheme.colorScheme.onSurface
-        IssueSeverity.INFO -> Icons.Filled.Info to MaterialTheme.colorScheme.onSurface
-    }
+    val color = MaterialTheme.colorScheme.error
 
     Row(
         modifier = Modifier
@@ -752,7 +663,7 @@ private fun IssueItem(issue: ProjectIssue) {
         verticalAlignment = Alignment.Top
     ) {
         Icon(
-            icon,
+            Icons.Filled.Error,
             null,
             modifier = Modifier.size(16.dp),
             tint = color
@@ -781,9 +692,10 @@ private fun BuildStatusCard(
     logCount: Int,
     onViewLogs: () -> Unit
 ) {
-    EnhancedElevatedCard(
+    Card(
+        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -912,55 +824,8 @@ private fun BuildLogsDialog(
     logs: List<BuildLogEntry>,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
-    WtaAlertDialog(
-        onDismissRequest = onDismiss,
-        title = Strings.importLogs,
-        content = {
-
-            SelectionContainer {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 400.dp)
-                ) {
-                    items(logs) { entry ->
-                        val color = when (entry.level) {
-                            LogLevel.ERROR -> MaterialTheme.colorScheme.onSurface
-                            LogLevel.WARNING -> MaterialTheme.colorScheme.onSurface
-                            LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
-                            LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-
-                        Text(
-                            text = entry.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = color,
-                            modifier = Modifier.padding(vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(Strings.close)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                val full = logs.joinToString(separator = "\n") { "[${it.level}] ${it.message}" }
-                clipboardManager.setText(AnnotatedString(full))
-                Toast.makeText(context, Strings.copiedAllLogs, Toast.LENGTH_SHORT).show()
-            }) {
-                Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(Strings.copyAll)
-            }
-        }
-    )
+    val lines = remember(logs) { logs.map { "[${it.level}] ${it.message}" } }
+    ProjectLogDialog(Strings.importLogs, lines, dismiss = onDismiss)
 }
 
 private fun buildFrontendErrorReport(
@@ -1006,57 +871,9 @@ private fun FullErrorReportDialog(
     report: String,
     onDismiss: () -> Unit
 ) {
-    val clipboardManager = LocalClipboardManager.current
-
-    WtaAlertDialog(
-        onDismissRequest = onDismiss,
-        title = title,
-        content = {
-            Text(
-                summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-            ) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = report,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
-                            .padding(bottom = 48.dp)
-                            .verticalScroll(rememberScrollState()),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = FontFamily.Monospace,
-                            lineHeight = 18.sp
-                        )
-                    )
-
-                    FilledTonalButton(
-                        onClick = { clipboardManager.setText(AnnotatedString(report)) },
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(12.dp)
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(Strings.copy)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(Strings.close)
-            }
-        }
-    )
+    WorkspaceDialog(onDismissRequest = onDismiss) {
+        WtaLineViewer(report, title, onDismiss, Modifier.fillMaxSize(), subtitle = summary)
+    }
 }
 
 private fun getFrameworkDisplayName(framework: FrontendFramework): String {
@@ -1070,11 +887,6 @@ private fun getFrameworkDisplayName(framework: FrontendFramework): String {
         FrontendFramework.VITE -> "Vite"
         FrontendFramework.UNKNOWN -> Strings.staticWebsite
     }
-}
-
-private fun getAccentColor(framework: FrontendFramework): Color {
-
-    return com.webtoapp.ui.theme.AppColors.NeutralAccent
 }
 
 private fun copyFrontendDocumentTreeToCache(context: android.content.Context, uri: Uri): File {
@@ -1129,35 +941,22 @@ private fun GitHubImportCard(
     val fetchState by fetcher.state.collectAsStateWithLifecycle()
     val fetchLogs by fetcher.logs.collectAsStateWithLifecycle()
 
-    var url by remember { mutableStateOf("") }
-    var branch by remember { mutableStateOf("") }
-    var subPath by remember { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
+    var branch by rememberSaveable { mutableStateOf("") }
+    var subPath by rememberSaveable { mutableStateOf("") }
     var showLogs by remember { mutableStateOf(false) }
 
-    val isFetching = fetchState is GitHubFetchState.Resolving ||
-        fetchState is GitHubFetchState.Downloading ||
+    val isFetching = fetchState is GitHubFetchState.Resolving || fetchState is GitHubFetchState.Downloading ||
         fetchState is GitHubFetchState.Extracting
     val canFetch = url.isNotBlank() && !isFetching
 
-    EnhancedElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            RuntimeSectionHeader(
-                icon = Icons.Outlined.CloudDownload,
-                title = Strings.githubImportTitle,
-                brandColor = MaterialTheme.colorScheme.onSurface
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                Strings.githubImportSubtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            PremiumTextField(
+    CreateDisclosure(
+        Strings.githubImportTitle, Icons.Outlined.CloudDownload,
+        if (isFetching) Strings.githubDownloading else Strings.githubImportSubtitle.ifDescriptionsShown(),
+        locked = isFetching
+    ) {
+        Column {
+            WtaTextField(
                 value = url,
                 onValueChange = { url = it },
                 label = { Text(Strings.githubUrlLabel) },
@@ -1174,7 +973,7 @@ private fun GitHubImportCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                PremiumTextField(
+                WtaTextField(
                     value = branch,
                     onValueChange = { branch = it },
                     label = { Text(Strings.githubBranchLabel) },
@@ -1183,7 +982,7 @@ private fun GitHubImportCard(
                     enabled = !isFetching,
                     modifier = Modifier.weight(1f)
                 )
-                PremiumTextField(
+                WtaTextField(
                     value = subPath,
                     onValueChange = { subPath = it },
                     label = { Text(Strings.githubSubPathLabel) },
@@ -1233,7 +1032,10 @@ private fun GitHubImportCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                PremiumButton(
+                CreateAction(
+                    label = Strings.githubFetchAndAnalyze,
+                    icon = Icons.Outlined.CloudDownload,
+                    busy = isFetching,
                     onClick = {
                         scope.launch {
                             val result = fetcher.fetch(
@@ -1246,13 +1048,10 @@ private fun GitHubImportCard(
                     },
                     enabled = canFetch,
                     modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Outlined.CloudDownload, null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(Strings.githubFetchAndAnalyze)
-                }
+                )
                 if (fetchLogs.isNotEmpty()) {
-                    PremiumOutlinedButton(
+                    WtaButton(
+                        variant = WtaButtonVariant.Text,
                         onClick = { showLogs = true }
                     ) {
                         Icon(Icons.Outlined.Terminal, null)

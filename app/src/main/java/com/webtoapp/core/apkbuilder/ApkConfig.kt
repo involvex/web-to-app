@@ -1,5 +1,7 @@
 package com.webtoapp.core.apkbuilder
 
+import com.webtoapp.core.shell.cleartextTargets
+import com.webtoapp.data.model.resolveCleartext
 import com.webtoapp.core.shell.BgmShellItem
 import com.webtoapp.core.shell.LrcShellTheme
 
@@ -47,6 +49,18 @@ data class ApkConfig(
     val iconPath: String? get() = meta.iconPath
     val runtimePermissions: com.webtoapp.data.model.ApkRuntimePermissions get() = meta.runtimePermissions
     val networkTrustConfig: com.webtoapp.data.model.NetworkTrustConfig get() = meta.networkTrustConfig
+    internal val cleartextPolicy get() = networkTrustConfig.resolveCleartext(
+        cleartextTargets(appType, targetUrl, htmlUsesFileScheme, multiWebSites) + buildSet<String> {
+            val item = notificationServer ?: return@buildSet
+            val register = if (item.wsUrl.isNotBlank()) item.registerUrl else ""
+            for (endpoint in listOf(item.pollUrl, item.wsUrl, register)) {
+                if (endpoint.isNotBlank()) {
+                    addAll(com.webtoapp.data.model.CleartextPolicy.targets("WEB",
+                        endpoint.trim().replaceFirst(Regex("^ws:", RegexOption.IGNORE_CASE),"http:"),false))
+                }
+            }
+        }
+    )
     val appType: String get() = meta.appType
     val themeType: String get() = meta.themeType
     val darkMode: String get() = meta.darkMode
@@ -97,6 +111,9 @@ data class ApkConfig(
     val allowFileAccess: Boolean get() = webView.allowFileAccess
     val allowContentAccess: Boolean get() = webView.allowContentAccess
     val cacheEnabled: Boolean get() = webView.cacheEnabled
+    val systemAutofillEnabled: Boolean get() = webView.systemAutofillEnabled
+    val webViewLoginsEnabled: Boolean get() = webView.webViewLoginsEnabled
+    val geckoLoginsEnabled: Boolean get() = webView.geckoLoginsEnabled
     val clearBrowsingDataOnLaunch: Boolean get() = webView.clearBrowsingDataOnLaunch
     val zoomEnabled: Boolean get() = webView.zoomEnabled
     val desktopMode: Boolean get() = webView.desktopMode
@@ -112,6 +129,7 @@ data class ApkConfig(
     val toolbarShowRefresh: Boolean get() = webView.toolbarShowRefresh
     val toolbarShowConsole: Boolean get() = webView.toolbarShowConsole
     val toolbarShowFind: Boolean get() = webView.toolbarShowFind
+    val hidePluginFloatingButton: Boolean get() = webView.hidePluginFloatingButton
     val showStatusBarInFullscreen: Boolean get() = webView.showStatusBarInFullscreen
     val showNavigationBarInFullscreen: Boolean get() = webView.showNavigationBarInFullscreen
     val showToolbarInFullscreen: Boolean get() = webView.showToolbarInFullscreen
@@ -316,6 +334,8 @@ data class ApkConfig(
     val translateEnabled: Boolean get() = translate.enabled
     val translateTargetLanguage: String get() = translate.targetLanguage
     val translateShowButton: Boolean get() = translate.showButton
+    val translateAutoOnLoad: Boolean get() = translate.autoOnLoad
+    val translatePreferredEngine: String get() = translate.preferredEngine
 
     val pluginsEnabled: Boolean get() = plugin.enabled
     val pluginIds: List<String> get() = plugin.pluginIds
@@ -333,6 +353,13 @@ data class ApkConfig(
     val isolationConfig: com.webtoapp.core.privacy.IsolationConfig? get() = optionalServices.isolationConfig
     val backgroundRunEnabled: Boolean get() = optionalServices.backgroundRunEnabled
     val backgroundRunConfig: BackgroundRunConfig? get() = optionalServices.backgroundRunConfig
+    internal val needsBackgroundRunService: Boolean get() = backgroundRunEnabled ||
+        notificationEnabled && javaScriptEnabled && enableNativeBridge && webViewBehavior.nativeBridgeNotificationPersistent
+    internal val notificationJob: Boolean get() = notificationEnabled && notificationConfig?.background == true &&
+        (notificationServer != null || appType == "WEB" && !clearBrowsingDataOnLaunch && targetUrl.startsWith("https://", true))
+    internal val notificationServer: NotificationConfig? get() = notificationConfig?.takeIf {
+        notificationEnabled && it.background && (it.wsUrl.isNotBlank() || it.pollUrl.isNotBlank())
+    }
     val notificationEnabled: Boolean get() = optionalServices.notificationEnabled
     val notificationConfig: NotificationConfig? get() = optionalServices.notificationConfig
 
@@ -415,11 +442,13 @@ data class MetaBlock(
     val appType: String = "WEB",
     val themeType: String = "AURORA",
     val darkMode: String = "SYSTEM",
+    val runtimeColors: com.webtoapp.ui.theme.RuntimeColors? = null,
     val language: String = "CHINESE",
     val engineType: String = "SYSTEM_WEBVIEW",
     val htmlUsesFileScheme: Boolean = false,
     val loggingEnabled: Boolean = false,
     val androidTvMode: Boolean = false,
+    val appDocuments: com.webtoapp.data.model.AppDocumentsConfig? = null,
     val targetSdkOverride: Int? = null,
     val minSdkOverride: Int? = null,
     val nativeLaunchSceneJson: String? = null
@@ -475,9 +504,15 @@ data class WebViewBlock(
     val javaScriptEnabled: Boolean = true,
     val domStorageEnabled: Boolean = true,
     val allowFileAccess: Boolean = false,
+    val allowFileAccessFromFileURLs: Boolean = false,
+    val allowUniversalAccessFromFileURLs: Boolean = false,
     val allowContentAccess: Boolean = true,
     val cacheEnabled: Boolean = true,
     val clearBrowsingDataOnLaunch: Boolean = false,
+    val browserLaunch: com.webtoapp.data.model.BrowserLaunchConfig = com.webtoapp.data.model.BrowserLaunchConfig(),
+    val systemAutofillEnabled: Boolean = false,
+    val webViewLoginsEnabled: Boolean = false,
+    val geckoLoginsEnabled: Boolean = false,
     val clientCertificateAuthEnabled: Boolean = false,
     val zoomEnabled: Boolean = true,
     val desktopMode: Boolean = false,
@@ -493,6 +528,7 @@ data class WebViewBlock(
     val toolbarShowRefresh: Boolean = true,
     val toolbarShowConsole: Boolean = true,
     val toolbarShowFind: Boolean = true,
+    val hidePluginFloatingButton: Boolean = false,
     val showStatusBarInFullscreen: Boolean = false,
     val hideStatusBarInVideoFullscreen: Boolean = true,
     val showNavigationBarInFullscreen: Boolean = false,
@@ -515,6 +551,8 @@ data class WebViewBlock(
     val openTappedLinksInBrowser: Boolean = false,
     val showFloatingBackButton: Boolean = false,
     val backButtonBehavior: String = "GO_BACK",
+    val controlAccent: com.webtoapp.data.model.ControlAccentConfig = com.webtoapp.data.model.ControlAccentConfig(),
+    val virtualController: com.webtoapp.data.model.VirtualControllerConfig = com.webtoapp.data.model.VirtualControllerConfig(),
     val forwardVolumeKeys: Boolean = false,
     val consumeVolumeKeys: Boolean = false,
     val mediaAlbumName: String = "",
@@ -541,6 +579,7 @@ data class WebViewBlock(
 data class WebViewBehaviorBlock(
     val initialScale: Int = 0,
     val pageZoomPercent: Int = 100,
+    val pageZoomBasisPoints: Int? = null,
     val textZoomPercent: Int? = null,
     val viewportMode: String = "DEFAULT",
     val customViewportWidth: Int = 0,
@@ -739,7 +778,8 @@ data class SplashBlock(
     val fillScreen: Boolean = true,
     val enableAudio: Boolean = false,
     val mediaPath: String? = null,
-    val showCountdown: Boolean = true
+    val showCountdown: Boolean = true,
+    val lottie: com.webtoapp.data.model.LottieSplashOptions = com.webtoapp.data.model.LottieSplashOptions()
 )
 
 data class MediaBlock(
@@ -803,7 +843,9 @@ data class BgmBlock(
 data class TranslateBlock(
     val enabled: Boolean = false,
     val targetLanguage: String = "zh-CN",
-    val showButton: Boolean = true
+    val showButton: Boolean = true,
+    val autoOnLoad: Boolean = true,
+    val preferredEngine: String = "AUTO"
 )
 
 data class PluginBlock(
@@ -826,6 +868,8 @@ data class AutoStartBlock(
 )
 
 data class OptionalServicesBlock(
+    val resourceOptimizationEnabled: Boolean = false,
+    val resourceOptimizationConfig: com.webtoapp.data.model.PerformanceOptimizationConfig? = null,
     val isolationEnabled: Boolean = false,
     val isolationConfig: com.webtoapp.core.privacy.IsolationConfig? = null,
     val backgroundRunEnabled: Boolean = false,
@@ -957,11 +1001,12 @@ data class NotificationConfig(
     val registerUrl: String = "",
     val registerHeaders: String = "",
     val authToken: String = "",
-    val fcmProjectId: String = "",
-    val fcmApplicationId: String = "",
-    val fcmApiKey: String = "",
-    val fcmSenderId: String = "",
-    val fcmGoogleServicesJson: String = ""
+    val background: Boolean = true,
+    val detectUnread: Boolean = true,
+    val sound: Boolean = true,
+    val vibration: Boolean = true,
+    val badge: Boolean = true,
+    val openLinks: Boolean = true
 )
 
 data class GalleryShellItemConfig(

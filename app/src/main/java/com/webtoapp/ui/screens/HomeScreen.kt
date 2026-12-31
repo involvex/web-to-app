@@ -1,132 +1,128 @@
 package com.webtoapp.ui.screens
+
 import android.content.Intent
 import android.net.Uri
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.webtoapp.ui.components.SettingsSwitch
-
-import androidx.compose.animation.AnimatedVisibility
+import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Announcement
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.painterResource
-import com.webtoapp.R
-import com.webtoapp.core.host.HostRuntimePrefs
-import coil.ImageLoader
-import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
-import coil.request.ImageRequest
+import kotlin.math.abs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.webtoapp.core.apkbuilder.ApkBuilder
-import com.webtoapp.core.apkbuilder.ExportRuntimeEnsure
-import com.webtoapp.core.apkbuilder.BuildResult
+import com.webtoapp.core.host.HostRuntimePrefs
 import com.webtoapp.core.i18n.Strings
-import com.webtoapp.ui.components.AppIconImage
 import com.webtoapp.core.logging.AppLogger
+import com.webtoapp.core.stats.projectHealth
 import com.webtoapp.data.dao.WebAppSummary
+import com.webtoapp.data.home.HomeProjects
+import com.webtoapp.data.home.HomeSelection
+import com.webtoapp.data.home.ProjectFilter
+import com.webtoapp.data.home.inCategory
+import com.webtoapp.data.home.sortedForHome
+import com.webtoapp.data.home.toggleVisible
+import com.webtoapp.ui.animation.ProjectLayoutTransition
+import com.webtoapp.ui.animation.reorderLift
+import com.webtoapp.ui.design.WtaDefaults
+import com.webtoapp.ui.design.WtaExpandIn
+import com.webtoapp.ui.design.WtaShrinkOut
+import com.webtoapp.ui.theme.LocalAnimationSettings
+import com.webtoapp.ui.design.WtaButton
+import com.webtoapp.ui.design.WtaButtonSize
+import com.webtoapp.ui.design.WtaButtonVariant
+import com.webtoapp.data.home.HomeDragSlot
+import com.webtoapp.data.home.stepCustomDrag
 import com.webtoapp.data.model.AppCategory
-import com.webtoapp.data.model.AppType
-import com.webtoapp.data.model.withRuntimePermissionsSyncedFromFeatures
 import com.webtoapp.data.model.WebApp
 import com.webtoapp.ui.components.CategoryEditorDialog
 import com.webtoapp.ui.components.CategoryTabRow
-import com.webtoapp.ui.components.DataBackupDialog
-import com.webtoapp.ui.components.EnhancedElevatedCard
-import com.webtoapp.ui.components.PremiumTextField
 import com.webtoapp.ui.components.LanguageSelectorButton
 import com.webtoapp.ui.components.MoveToCategoryDialog
-import com.webtoapp.ui.design.WtaAlertDialog
-import com.webtoapp.ui.icons.WtaAppTypeIcon
-import com.webtoapp.ui.icons.WtaOfflinePackTypeIcon
-import com.webtoapp.ui.design.WtaLoadingIndicator
-import com.webtoapp.ui.design.WtaIconPlate
-import com.webtoapp.ui.design.WtaCard
-import com.webtoapp.ui.design.WtaCardTone
-import com.webtoapp.ui.design.WtaMorphingShape
-import com.webtoapp.ui.design.WtaPolygonShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
+import com.webtoapp.ui.design.WtaFullEmptyState
+import com.webtoapp.ui.design.WtaIconButton
 import com.webtoapp.ui.design.WtaScreen
-import com.webtoapp.ui.design.WtaRadius
 import com.webtoapp.ui.design.WtaSpacing
+import com.webtoapp.ui.design.WtaTextField
+import com.webtoapp.ui.design.progressMotionEnabled
 import com.webtoapp.ui.design.rememberHapticClick
-import com.webtoapp.ui.design.wtaPressScale
-import androidx.compose.ui.text.style.TextAlign
-import com.webtoapp.ui.theme.LocalAnimationSettings
-import com.webtoapp.ui.theme.AppColors
+import com.webtoapp.ui.theme.LocalShowDescriptions
 import com.webtoapp.ui.theme.ThemeManager
-import com.webtoapp.ui.theme.LocalAppTheme
 import com.webtoapp.ui.viewmodel.MainViewModel
 import com.webtoapp.ui.viewmodel.UiState
+import java.util.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.*
-import androidx.compose.ui.graphics.Color
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.graphics.Path
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.zIndex
-import com.webtoapp.data.home.AppListSort
-import com.webtoapp.data.home.HomeDragSlot
-import com.webtoapp.data.home.stepCustomDrag
-import com.webtoapp.ui.design.WtaBadge
-import com.webtoapp.ui.theme.LocalShowDescriptions
 
 private val HomeCreateButtonBottomSpace = 88.dp
 
@@ -134,8 +130,9 @@ private val HomeCreateButtonBottomSpace = 88.dp
 @Composable
 fun HomeScreen(
     viewModel: MainViewModel,
+    snackbarHostState: SnackbarHostState,
     onCreateApp: () -> Unit,
-    onCreateMediaApp: () -> Unit = {},
+    onCreateWidget: () -> Unit = {},
     onCreateGalleryApp: () -> Unit = {},
     onCreateHtmlApp: () -> Unit = {},
     onCreateFrontendApp: () -> Unit = {},
@@ -159,44 +156,145 @@ fun HomeScreen(
     onOpenRuntimeDeps: () -> Unit = {},
     onOpenPortManager: () -> Unit = {},
     onOpenStats: () -> Unit = {},
+    onOpenBackup: () -> Unit,
     onOpenAbout: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenMore: () -> Unit = {},
     onOpenPlayStore: () -> Unit = {},
-    onExportAabForApp: (Long) -> Unit = {},
     onOpenFileManager: () -> Unit = {},
-    onBuildApk: (Long) -> Unit = {},
+    onBuildApk: (WebApp) -> Unit = {},
+    onSearchNavigate: (String, String) -> Unit = { _, _ -> },
 ) {
-    val apps by viewModel.filteredSummaries.collectAsStateWithLifecycle()
-    val allWebApps by viewModel.webApps.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val library by viewModel.webAppSummaries.collectAsStateWithLifecycle()
+    val summaries = library.orEmpty()
+    val deletion = viewModel.homeDeletion
+    val deleteReview by deletion.review.collectAsStateWithLifecycle()
     val appListSort by viewModel.appListSort.collectAsStateWithLifecycle()
-    val reorderEnabled = searchQuery.isBlank()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsStateWithLifecycle()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val sorted = remember(summaries, appListSort) { summaries.sortedForHome(appListSort) }
+    var filter by rememberSaveable { mutableStateOf(ProjectFilter()) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
+    var reviewSelection by rememberSaveable { mutableStateOf(false) }
+    var isSearchActive by rememberSaveable { mutableStateOf(searchQuery.isNotEmpty()) }
+    var searchScope by rememberSaveable { mutableStateOf(SearchScope.ALL) }
+    val pinyin = if (isSearchActive) rememberSearchPinyin() else null
+    val index = rememberProjectIndex(sorted, categories, pinyin)
+    val matches = remember(index, searchQuery) { index.search(searchQuery) }
+    val projects = remember(matches, filter) { HomeProjects(matches, filter) }
+    val hasCriteria = searchQuery.isNotBlank() || filter.active
+    val listDrag = remember(selectedCategoryId) { HomeListDragState() }
+    val positions = rememberSaveable { Bundle() }
+    val (homeList, homeGrid) = key(selectedCategoryId) {
+        val name = selectedCategoryId.toString()
+        val saved = remember { positions.getIntArray(name) }
+        val list = rememberLazyListState(saved?.get(0) ?: 0, saved?.get(1) ?: 0)
+        val grid = rememberLazyGridState(saved?.get(2) ?: 0, saved?.get(3) ?: 0)
+        DisposableEffect(list, grid) {
+            onDispose {
+                positions.putIntArray(name, intArrayOf(
+                    list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset,
+                    grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset
+                ))
+            }
+        }
+        list to grid
+    }
+    val listState = if (!hasCriteria) homeList else key(searchQuery.trim(), filter, selectedCategoryId) { rememberLazyListState() }
+    val gridState = if (!hasCriteria) homeGrid else key(searchQuery.trim(), filter, selectedCategoryId) { rememberLazyGridState() }
+    val apps = remember(projects, selectedCategoryId) { projects.visible(selectedCategoryId) }
+    var selection by rememberSaveable { mutableStateOf<LongArray?>(null) }
+    val selecting = selection != null
+    val selectedIds = remember(selection) { selection?.toSet().orEmpty() }
+    val picked = remember(sorted, selectedIds, apps) { HomeSelection(sorted, selectedIds, apps) }
+    val moving by viewModel.moving.collectAsStateWithLifecycle()
+    val move by viewModel.categoryMove.collectAsStateWithLifecycle()
+    val reorderEnabled = !hasCriteria && !selecting
     var showCategoryEditor by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<AppCategory?>(null) }
-    var showMoveToCategoryDialog by remember { mutableStateOf(false) }
-    var appToMove by remember { mutableStateOf<WebAppSummary?>(null) }
-    var showClearCacheDialog by remember { mutableStateOf(false) }
+    var moveIds by rememberSaveable { mutableStateOf<LongArray?>(null) }
+    var movingSelection by rememberSaveable { mutableStateOf(false) }
     var appToClearCache by remember { mutableStateOf<WebAppSummary?>(null) }
 
-    var isSearchActive by remember { mutableStateOf(false) }
-    var showSortMenu by remember { mutableStateOf(false) }
-    var selectedApp by remember { mutableStateOf<WebAppSummary?>(null) }
-    var showDeleteDialog by remember { mutableStateOf(false) }
-    var shareApkFailureReport by remember { mutableStateOf<BuildFailureReport?>(null) }
-    var showDataBackupDialog by remember { mutableStateOf(false) }
-    var showFabMenu by remember { mutableStateOf(false) }
+    val resetSearch = {
+        searchQuery = ""
+        filter = ProjectFilter()
+    }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val closeSearch = {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        isSearchActive = false
+        searchScope = SearchScope.ALL
+        searchQuery = ""
+    }
+    BackHandler(enabled = isSearchActive, onBack = closeSearch)
+    BackHandler(enabled = selecting && !isSearchActive) { selection = null }
+
+    var showSortMenu by rememberSaveable { mutableStateOf(false) }
+    var showCategories by rememberSaveable { mutableStateOf(false) }
+    var actionAppId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val shareModel = androidx.lifecycle.viewmodel.compose.viewModel<HomeApkShareViewModel>()
+    val appContext = LocalContext.current.applicationContext
+    val sharedApkBuilder = remember(appContext) { lazy { ApkBuilder(appContext) } }
+    var backupIds by rememberSaveable { mutableStateOf<LongArray?>(null) }
+    var showToolbox by rememberSaveable { mutableStateOf(false) }
+    var showFabMenu by rememberSaveable { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val homeThemeManager = remember { ThemeManager.getInstance(context) }
-    val homeViewMode by homeThemeManager.homeViewModeFlow.collectAsStateWithLifecycle()
+    val showListThumbnails by homeThemeManager.showListThumbnailsFlow.collectAsStateWithLifecycle(initialValue = false)
+    val savedMode by homeThemeManager.homeViewModeFlow.collectAsStateWithLifecycle()
+    var pendingMode by rememberSaveable { mutableStateOf<ThemeManager.HomeViewMode?>(null) }
+    val homeViewMode = pendingMode ?: savedMode
+    val isList = homeViewMode == ThemeManager.HomeViewMode.LIST
+    val scrolled by remember(listState, gridState, isList) {
+        derivedStateOf { if (isList) listState.firstVisibleItemIndex > 0 else gridState.firstVisibleItemIndex > 0 }
+    }
+    val animate = LocalAnimationSettings.current.enabled
+    val scrollTop: () -> Unit = {
+        scope.launch {
+            if (isList) {
+                if (animate) listState.animateScrollToItem(0) else listState.scrollToItem(0)
+            } else {
+                if (animate) gridState.animateScrollToItem(0) else gridState.scrollToItem(0)
+            }
+        }
+        Unit
+    }
+    val addCategory: () -> Unit = {
+        editingCategory = null
+        showCategoryEditor = true
+    }
+    val toggleSelection: () -> Unit = {
+        selection = if (selecting) null else longArrayOf()
+    }
+    LaunchedEffect(pendingMode) {
+        val requested = pendingMode ?: return@LaunchedEffect
+        homeThemeManager.setHomeViewMode(requested)
+        snapshotFlow { savedMode }.first { it == requested }
+        if (pendingMode == requested) pendingMode = null
+    }
+
+    LaunchedEffect(move) {
+        val result = move ?: return@LaunchedEffect
+        if (movingSelection) {
+            selection = null
+            movingSelection = false
+        }
+        val response = snackbarHostState.showSnackbar(
+            message = Strings.categoryMoved.format(result.previous.size, result.name ?: Strings.uncategorized),
+            actionLabel = Strings.undo,
+            duration = SnackbarDuration.Long
+        )
+        viewModel.finishMove(result, response == SnackbarResult.ActionPerformed)
+    }
     LaunchedEffect(uiState) {
         when (uiState) {
             is UiState.Success -> {
@@ -215,83 +313,118 @@ fun HomeScreen(
         .advancedFeaturesFlow
         .collectAsStateWithLifecycle()
 
-    val createMenuScrollState = rememberScrollState()
-    val createActionItems = listOf(
-        CreateActionItem(Strings.appTypeWeb, Strings.typeDescWeb, false, { WtaAppTypeIcon(AppType.WEB, Modifier.size(30.dp)) }, onCreateApp),
-        CreateActionItem(Strings.appTypeMultiWeb, Strings.typeDescMultiWeb, false, { WtaAppTypeIcon(AppType.MULTI_WEB, Modifier.size(30.dp)) }, onCreateMultiWebApp),
-        CreateActionItem(Strings.appTypeHtml, Strings.typeDescHtml, false, { WtaAppTypeIcon(AppType.HTML, Modifier.size(30.dp)) }, onCreateHtmlApp),
-        CreateActionItem(Strings.websiteOfflinePack, Strings.typeDescOfflinePack, false, { WtaOfflinePackTypeIcon(Modifier.size(30.dp)) }, onCreateOfflinePack),
-        CreateActionItem(Strings.appTypeFrontend, Strings.typeDescFrontend, false, { WtaAppTypeIcon(AppType.FRONTEND, Modifier.size(30.dp)) }, onCreateFrontendApp),
-        CreateActionItem(Strings.appTypeGallery, Strings.typeDescGallery, false, { WtaAppTypeIcon(AppType.GALLERY, Modifier.size(30.dp)) }, onCreateGalleryApp),
-        CreateActionItem(Strings.appTypePhp, Strings.typeDescPhp, true, { WtaAppTypeIcon(AppType.PHP_APP, Modifier.size(30.dp)) }, onCreatePhpApp),
-        CreateActionItem(Strings.appTypeWordPress, Strings.typeDescWordPress, true, { WtaAppTypeIcon(AppType.WORDPRESS, Modifier.size(30.dp)) }, onCreateWordPressApp),
-        CreateActionItem(Strings.appTypeNodeJs, Strings.typeDescNodeJs, true, { WtaAppTypeIcon(AppType.NODEJS_APP, Modifier.size(30.dp)) }, onCreateNodeJsApp),
-        CreateActionItem(Strings.appTypePython, Strings.typeDescPython, true, { WtaAppTypeIcon(AppType.PYTHON_APP, Modifier.size(30.dp)) }, onCreatePythonApp),
-        CreateActionItem(Strings.appTypeGo, Strings.typeDescGo, true, { WtaAppTypeIcon(AppType.GO_APP, Modifier.size(30.dp)) }, onCreateGoApp),
-        CreateActionItem(Strings.createMediaApp, Strings.typeDescMedia, true, { WtaAppTypeIcon(AppType.VIDEO, Modifier.size(30.dp)) }, onCreateMediaApp)
-    ).filter { advancedFeatures || !it.advanced }
+    val toolGroups = if (showToolbox || isSearchActive) listOf(
+        null to listOf(
+            HomeTool(Strings.menuAgent, Icons.Rounded.SmartToy, onOpenAgent),
+            HomeTool(Strings.menuAiSettings, Icons.Rounded.AutoAwesome, onOpenAiSettings)
+        ),
+        Strings.homeAppsPublishing to listOf(
+            HomeTool(Strings.pluginsManageTitle, Icons.Rounded.Extension, onOpenPlugins),
+            HomeTool(Strings.menuAppModifier, Icons.Rounded.AppShortcut, onOpenAppModifier),
+            HomeTool(Strings.menuStats, Icons.Rounded.Analytics, onOpenStats),
+            HomeTool(Strings.menuGooglePlay, Icons.Rounded.Shop, onOpenPlayStore)
+        ),
+        Strings.homeBrowserRuntime to buildList {
+            add(HomeTool(Strings.menuBrowserKernel, Icons.Rounded.Public, onOpenBrowserKernel))
+            add(HomeTool(Strings.menuHostsAdBlock, Icons.Rounded.Shield, onOpenHostsAdBlock))
+            if (advancedFeatures) {
+                add(HomeTool(Strings.menuRuntimeDeps, Icons.Rounded.Memory, onOpenRuntimeDeps))
+                add(HomeTool(Strings.menuPortManager, Icons.Rounded.Router, onOpenPortManager))
+                add(HomeTool(Strings.menuLinuxEnvironment, Icons.Rounded.Terminal, onOpenLinuxEnvironment))
+            }
+        },
+        Strings.homeDataSettings to listOf(
+            HomeTool(Strings.menuFileManager, Icons.Rounded.Folder, onOpenFileManager),
+            HomeTool(Strings.dataBackupTitle, Icons.Rounded.Backup, onOpenBackup),
+            HomeTool(Strings.multiWebAppearance, Icons.Rounded.Palette, onOpenSettings),
+            HomeTool(Strings.menuAbout, Icons.Rounded.Info, onOpenAbout)
+        )
+    ) else emptyList()
 
+    fun create(route: CreateRoute) {
+        when (route) {
+            CreateRoute.Web -> onCreateApp()
+            CreateRoute.MultiWeb -> onCreateMultiWebApp()
+            CreateRoute.Offline -> onCreateOfflinePack()
+            CreateRoute.Html -> onCreateHtmlApp()
+            CreateRoute.Frontend -> onCreateFrontendApp()
+            CreateRoute.Gallery -> onCreateGalleryApp()
+            CreateRoute.Widget -> onCreateWidget()
+            CreateRoute.Php -> onCreatePhpApp()
+            CreateRoute.WordPress -> onCreateWordPressApp()
+            CreateRoute.Node -> onCreateNodeJsApp()
+            CreateRoute.Python -> onCreatePythonApp()
+            CreateRoute.Go -> onCreateGoApp()
+        }
+    }
+
+    val showLibrary = summaries.isNotEmpty() && !selecting && !isSearchActive
+    val projectInsets = PaddingValues(
+        start = WtaSpacing.ScreenHorizontal,
+        end = WtaSpacing.ScreenHorizontal,
+        top = WtaSpacing.Small,
+        bottom = if (showLibrary) HomeCreateButtonBottomSpace else WtaSpacing.Small
+    )
     WtaScreen(
         title = Strings.myApps,
         titleContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                WtaIconPlate(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Apps,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = Strings.myApps,
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        },
-        snackbarHostState = snackbarHostState,
-        floatingActionButton = {
-            val createAppLabel = Strings.createApp
-            ExtendedFloatingActionButton(
-                onClick = rememberHapticClick { showFabMenu = true },
-                modifier = Modifier.semantics { contentDescription = createAppLabel },
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(createAppLabel, style = MaterialTheme.typography.labelLargeEmphasized) },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        },
-
-        actions = {
-                    LanguageSelectorButton(
-                        buttonSize = 40.dp,
-                        onLanguageChanged = {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(Strings.msgLanguageChanged)
-                            }
+            HomeToolbar(
+                searching = isSearchActive,
+                search = {
+                    HomeSearchField(
+                        active = isSearchActive,
+                        query = searchQuery,
+                        onQueryChange = { if (isSearchActive) searchQuery = it },
+                        onClose = closeSearch,
+                        filtered = filter.active,
+                        appsOnly = selecting || searchScope == SearchScope.APPS,
+                        onSubmit = { saveSearchQuery(context, searchQuery) },
+                        onFilter = {
+                            searchScope = SearchScope.APPS
+                            showFilters = true
                         }
                     )
+                }
+            ) {
+                LanguageSelectorButton(
+                    buttonSize = 40.dp,
+                    onLanguageChanged = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(Strings.msgLanguageChanged)
+                        }
+                    }
+                )
 
+                val modeLabel = if (homeViewMode == ThemeManager.HomeViewMode.GRID) Strings.homeViewList else Strings.homeViewGrid
+                HomeHint(modeLabel, !isSearchActive && listDrag.id == null) {
                     IconButton(
+                        enabled = !isSearchActive && listDrag.id == null,
+                        shapes = IconButtonDefaults.shapes(),
                         onClick = {
-                            val next = if (homeViewMode == ThemeManager.HomeViewMode.LIST) {
+                            val next = if ((pendingMode ?: savedMode) == ThemeManager.HomeViewMode.LIST) {
                                 ThemeManager.HomeViewMode.GRID
                             } else {
                                 ThemeManager.HomeViewMode.LIST
                             }
-                            scope.launch { homeThemeManager.setHomeViewMode(next) }
+                            if (apps.isNotEmpty() && next != homeViewMode) {
+                                val listIndex = listState.firstVisibleItemIndex.coerceAtMost(apps.lastIndex)
+                                val gridIndex = gridState.firstVisibleItemIndex.coerceAtMost(apps.lastIndex)
+                                val gridItems = gridState.layoutInfo.visibleItemsInfo
+                                val firstRow = gridItems.firstOrNull { it.index == gridIndex }?.row
+                                val aligned = listIndex == gridIndex || firstRow != null &&
+                                    gridItems.any { it.index == listIndex && it.row == firstRow }
+                                if (!aligned) {
+                                    if (next == ThemeManager.HomeViewMode.GRID) gridState.requestScrollToItem(listIndex)
+                                    else listState.requestScrollToItem(gridIndex)
+                                }
+                            }
+                            pendingMode = next
                         },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Crossfade(
                             targetState = homeViewMode,
-                            animationSpec = com.webtoapp.ui.design.WtaMotion.standardTween(),
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                             label = "homeViewModeIcon"
                         ) { mode ->
                             Icon(
@@ -310,121 +443,58 @@ fun HomeScreen(
                             )
                         }
                     }
-
-                    IconButton(
-                        onClick = {
-                            isSearchActive = !isSearchActive
-                            if (!isSearchActive) viewModel.search("")
-                        },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = Strings.search,
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    var showMoreMenu by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(
-                            onClick = { showMoreMenu = true },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.MoreVert,
-                                contentDescription = Strings.more,
-                                modifier = Modifier.size(22.dp),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuAgent) },
-                                onClick = { showMoreMenu = false; onOpenAgent() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.SmartToy, 0) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuAiSettings) },
-                                onClick = { showMoreMenu = false; onOpenAiSettings() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.AutoAwesome, 2) }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(Strings.pluginsManageTitle) },
-                                onClick = { showMoreMenu = false; onOpenPlugins() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Extension, 1) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuAppModifier) },
-                                onClick = { showMoreMenu = false; onOpenAppModifier() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.AppShortcut, 0) }
-                            )
-                            if (advancedFeatures) {
-                                DropdownMenuItem(
-                                    text = { Text(Strings.menuLinuxEnvironment) },
-                                    onClick = { showMoreMenu = false; onOpenLinuxEnvironment() },
-                                    leadingIcon = { MoreMenuIcon(Icons.Rounded.Terminal, 1) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(Strings.menuRuntimeDeps) },
-                                    onClick = { showMoreMenu = false; onOpenRuntimeDeps() },
-                                    leadingIcon = { MoreMenuIcon(Icons.Rounded.Memory, 2) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(Strings.menuPortManager) },
-                                    onClick = { showMoreMenu = false; onOpenPortManager() },
-                                    leadingIcon = { MoreMenuIcon(Icons.Rounded.Router, 0) }
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuBrowserKernel) },
-                                onClick = { showMoreMenu = false; onOpenBrowserKernel() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Public, 1) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuHostsAdBlock) },
-                                onClick = { showMoreMenu = false; onOpenHostsAdBlock() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Shield, 2) }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuStats) },
-                                onClick = { showMoreMenu = false; onOpenStats() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Analytics, 0) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuGooglePlay) },
-                                onClick = { showMoreMenu = false; onOpenPlayStore() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Shop, 1) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuFileManager) },
-                                onClick = { showMoreMenu = false; onOpenFileManager() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Folder, 2) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.dataBackupTitle) },
-                                onClick = { showMoreMenu = false; showDataBackupDialog = true },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Backup, 0) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.uiConfig) },
-                                onClick = { showMoreMenu = false; onOpenSettings() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Palette, 1) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(Strings.menuAbout) },
-                                onClick = { showMoreMenu = false; onOpenAbout() },
-                                leadingIcon = { MoreMenuIcon(Icons.Rounded.Info, 2) }
-                            )
-                        }
-                    }
+                }
+                HomeActionIcon(
+                    enabled = !isSearchActive,
+                    onClick = { isSearchActive = true },
+                    icon = Icons.Outlined.Search,
+                    label = Strings.search,
+                    modifier = Modifier.size(40.dp)
+                )
+                HomeActionIcon(
+                    enabled = !isSearchActive,
+                    onClick = { showToolbox = true },
+                    icon = Icons.Outlined.HomeRepairService,
+                    label = Strings.homeToolbox,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+        },
+        snackbarHostState = snackbarHostState,
+        floatingActionButtonPosition = if (showLibrary) FabPosition.Center else FabPosition.End,
+        floatingActionButton = {
+            if (showLibrary) {
+                HomeLibraryBar(
+                    sort = appListSort,
+                    filtered = filter.active,
+                    scrolled = scrolled,
+                    enabled = listDrag.id == null,
+                    onTop = scrollTop,
+                    onSort = { showSortMenu = true },
+                    onFilter = { showFilters = true },
+                    onSelect = toggleSelection,
+                    onCreate = { showFabMenu = true }
+                )
+            }
+            val visible = library?.isEmpty() == true && !selecting && !isSearchActive
+            val motion = MaterialTheme.motionScheme
+            val createAppLabel = Strings.createApp
+            AnimatedVisibility(
+                visible = visible,
+                enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.86f) + fadeIn(motion.fastEffectsSpec()),
+                exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.86f) + fadeOut(motion.fastEffectsSpec()),
+                modifier = if (visible) Modifier else Modifier.clearAndSetSemantics {}
+            ) {
+                val create = rememberHapticClick { showFabMenu = true }
+                ExtendedFloatingActionButton(
+                    onClick = { if (visible) create() },
+                    modifier = Modifier.semantics { contentDescription = createAppLabel },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text(createAppLabel, style = MaterialTheme.typography.labelLargeEmphasized) },
+                    containerColor = WtaDefaults.primaryActionContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
         }
     ) {
         Column(
@@ -432,220 +502,168 @@ fun HomeScreen(
                 .fillMaxSize()
         ) {
 
-            AnimatedVisibility(visible = isSearchActive) {
-                DockedSearchBar(
+            if (isSearchActive && !selecting) {
+                GlobalSearchContent(
                     query = searchQuery,
-                    onQueryChange = { viewModel.search(it) },
-                    onSearch = { viewModel.search(it) },
-                    active = false,
-                    onActiveChange = {},
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text(Strings.search) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(onClick = {
-                            isSearchActive = false
-                            viewModel.search("")
-                        }) {
-                            Icon(Icons.Default.Close, contentDescription = null)
-                        }
-                    }
-                ) {}
+                    scope = searchScope,
+                    onQuery = { searchQuery = it },
+                    onScope = { searchScope = it },
+                    appMatches = matches,
+                    advanced = advancedFeatures,
+                    tools = toolGroups.flatMap { it.second },
+                    pinyin = pinyin,
+                    viewModel = viewModel,
+                    onPreview = onPreviewApp,
+                    onNavigate = onSearchNavigate,
+                    onCreate = ::create,
+                    onCreateMenu = { showFabMenu = true }
+                )
+                if (searchScope != SearchScope.APPS) return@Column
             }
 
             CategoryTabRow(
                 categories = categories,
                 selectedCategoryId = selectedCategoryId,
-                onCategorySelected = { viewModel.selectCategory(it) },
-                onAddCategory = {
-                    editingCategory = null
-                    showCategoryEditor = true
-                },
+                onCategorySelected = viewModel::selectCategory,
+                onAddCategory = addCategory,
                 onEditCategory = { category ->
                     editingCategory = category
                     showCategoryEditor = true
                 },
                 onDeleteCategory = { viewModel.deleteCategory(it) },
                 onMoveCategory = { category, delta -> viewModel.moveCategory(category, delta) },
-                onManageCategories = { showCategoryManager = true },
+                counts = projects.counts,
                 trailingContent = {
-                    Box {
-                        IconButton(
-                            onClick = { showSortMenu = true },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Sort,
-                                contentDescription = Strings.appListSort,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
-                        ) {
-                            AppListSort.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = { Text(mode.homeMenuLabel()) },
-                                    onClick = {
-                                        showSortMenu = false
-                                        viewModel.setAppListSort(mode)
-                                    },
-                                    leadingIcon = {
-                                        if (appListSort == mode) {
-                                            Icon(
-                                                Icons.Outlined.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        } else {
-                                            Spacer(Modifier.size(18.dp))
-                                        }
-                                    }
-                                )
-                            }
-                        }
+                    if (categories.isNotEmpty()) {
+                        WtaIconButton(
+                            onClick = {
+                                keyboard?.hide()
+                                showCategories = true
+                            },
+                            icon = Icons.Outlined.ExpandMore,
+                            contentDescription = Strings.selectCategory
+                        )
+                    }
+                    if (isSearchActive || selecting) {
+                        WtaIconButton(
+                            onClick = {
+                                keyboard?.hide()
+                                showSortMenu = true
+                            },
+                            icon = Icons.AutoMirrored.Outlined.Sort,
+                            contentDescription = Strings.appListSort
+                        )
+                        WtaIconButton(
+                            onClick = toggleSelection,
+                            icon = if (selecting) Icons.Outlined.Close else Icons.Outlined.LibraryAddCheck,
+                            contentDescription = if (selecting) Strings.btnCancel else Strings.selectProjects,
+                            enabled = selecting || summaries.isNotEmpty(),
+                            tonal = selecting
+                        )
                     }
                 }
             )
+
+            HomeActiveFilters(filter) { filter = it }
+
+            AnimatedVisibility(
+                visible = selecting,
+                enter = WtaExpandIn,
+                exit = WtaShrinkOut,
+                label = "homeSelection"
+            ) {
+                HomeSelectionBar(
+                    count = picked.apps.size,
+                    outside = picked.outside.size,
+                    onReview = { reviewSelection = true },
+                    onDelete = { deletion.review(picked) },
+                    onBackup = { backupIds = picked.apps.map { it.id }.toLongArray() },
+                    visible = apps.size,
+                    allSelected = picked.allVisibleSelected,
+                    moving = moving || !selecting,
+                    toggleVisible = { selection = selectedIds.toggleVisible(apps).toLongArray() },
+                    onMove = { moveIds = picked.apps.map { it.id }.toLongArray() }
+                )
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(weight = 1f, fill = true)
+                    .imePadding()
             ) {
-                if (apps.isEmpty()) {
+                if (library == null) return@Box
+                if (apps.isEmpty() && (hasCriteria || selectedCategoryId != null)) {
+                    val expandCategory = selectedCategoryId != null && (!hasCriteria || projects.counts.getValue(0L) > 0)
+                    WtaFullEmptyState(
+                        title = if (hasCriteria) Strings.statsNoMatch else Strings.categoryEmpty,
+                        icon = if (hasCriteria) Icons.Outlined.SearchOff else Icons.Outlined.FolderOpen,
+                        action = {
+                            WtaButton(
+                                text = if (expandCategory) Strings.allApps else Strings.projectResetSearch,
+                                onClick = { if (expandCategory) viewModel.selectCategory(null) else resetSearch() },
+                                variant = WtaButtonVariant.Tonal
+                            )
+                        },
+                        fillMaxSize = false,
+                        modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())
+                    )
+                } else if (apps.isEmpty()) {
                     HomeEmptyState(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(bottom = HomeCreateButtonBottomSpace)
-                            .verticalScroll(rememberScrollState())
                     )
                 } else {
 
                     val listContext = LocalContext.current
                     val sharedExporter = remember { com.webtoapp.core.export.AppExporter(listContext) }
-                    val sharedApkBuilder = remember { lazy { ApkBuilder(listContext) } }
                     val sharedScope = rememberCoroutineScope()
 
                     val healthMonitor: com.webtoapp.core.stats.AppHealthMonitor? = remember {
                         try { org.koin.java.KoinJavaComponent.get(com.webtoapp.core.stats.AppHealthMonitor::class.java) }
                         catch (e: Exception) { null }
                     }
-                    val healthRecordsState = healthMonitor?.allHealthRecords?.collectAsState(initial = emptyList<com.webtoapp.core.stats.AppHealthRecord>())
-                    val healthRecords: List<com.webtoapp.core.stats.AppHealthRecord> = healthRecordsState?.value ?: emptyList()
-                    val healthMap = remember(healthRecords) { healthRecords.associateBy { it.appId } }
-
-                    LaunchedEffect(apps.map { it.id }) {
-                        val monitor = healthMonitor ?: return@LaunchedEffect
-                        delay(800)
-                        val ids = apps.map { it.id }
-                        if (ids.isEmpty()) return@LaunchedEffect
-                        withContext(Dispatchers.IO) {
-                            val webApps = ids.mapNotNull { viewModel.getWebApp(it) }
-                            if (webApps.isNotEmpty()) {
-                                monitor.checkApps(webApps)
-                            }
+                    val sites = healthMonitor?.homeSites?.collectAsState(initial = emptyList())?.value.orEmpty()
+                    val healthMap = remember(sites) {
+                        sites.groupBy { it.key.appId }.mapValues { it.value.projectHealth() }
+                    }
+                    val healthTargets = remember(sites) { sites.associate { it.key to it.target } }
+                    LaunchedEffect(healthTargets, healthMonitor) {
+                        if (healthMonitor != null && healthTargets.isNotEmpty()) {
+                            delay(800)
+                            healthMonitor.checkHomeUrls(healthTargets)
                         }
                     }
 
-                    fun resolveScreenshotService(): com.webtoapp.core.stats.WebsiteScreenshotService? {
-                        return try {
-                            org.koin.java.KoinJavaComponent.get(com.webtoapp.core.stats.WebsiteScreenshotService::class.java)
-                        } catch (e: Exception) {
-                            val resolveMessage = "service resolve failed: ${e.message}"
-                            com.webtoapp.core.logging.AppLogger.w("ScreenshotFlow", resolveMessage)
-                            android.util.Log.w("ScreenshotFlow", resolveMessage, e)
-                            null
-                        }
-                    }
-                    val screenshotService: com.webtoapp.core.stats.WebsiteScreenshotService? = resolveScreenshotService()
+                    val thumbnails = rememberHomeThumbnails(
+                        enabled = showListThumbnails && isList && !selecting,
+                        context = listContext.applicationContext,
+                        getApp = viewModel::getWebApp
+                    )
 
-                    val previewImageLoader = remember(listContext) {
-                        coil.Coil.imageLoader(listContext)
-                    }
-
-                    val screenshotVersions = remember { mutableStateMapOf<Long, Int>() }
-                    val screenshotLoadingStates = remember { mutableStateMapOf<Long, Boolean>() }
-                    val autoCaptureAttempted = remember { mutableSetOf<Long>() }
-
-                    val runCapture: (WebAppSummary, AppPreviewSpec) -> Unit = { cardApp, spec ->
-                        val resolvedService = screenshotService ?: resolveScreenshotService()
-                        if (resolvedService == null) {
-                            val unavailableMessage = "capture aborted: service unavailable, appId=${cardApp.id}, name=${cardApp.name}"
-                            com.webtoapp.core.logging.AppLogger.i("ScreenshotFlow", unavailableMessage)
-                            android.util.Log.i("ScreenshotFlow", unavailableMessage)
+                    fun openOrSelect(app: WebAppSummary) {
+                        if (selecting) {
+                            selection = selectedIds.toggleVisible(listOf(app)).toLongArray()
                         } else {
-                            sharedScope.launch {
-                                screenshotLoadingStates[cardApp.id] = true
-                                try {
-                                    val fullApp = viewModel.getWebApp(cardApp.id)
-                                    if (fullApp != null) {
-                                        com.webtoapp.ui.screens.captureAppThumbnail(
-                                            context = listContext.applicationContext,
-                                            screenshotService = resolvedService,
-                                            app = fullApp,
-                                            spec = spec,
-                                        )
-                                    } else {
-                                        spec.captureUrl?.let { resolvedService.captureScreenshot(cardApp.id, it) }
-                                    }
-                                } catch (e: Exception) {
-                                    val errorMessage = "capture exception: appId=${cardApp.id}, error=${e.message}"
-                                    com.webtoapp.core.logging.AppLogger.e("ScreenshotFlow", errorMessage, e)
-                                    android.util.Log.e("ScreenshotFlow", errorMessage, e)
-                                } finally {
-                                    screenshotLoadingStates[cardApp.id] = false
-                                    screenshotVersions[cardApp.id] = (screenshotVersions[cardApp.id] ?: 0) + 1
-                                }
-                            }
+                            if (isSearchActive) saveSearchQuery(context, searchQuery)
+                            onPreviewApp(app)
                         }
                     }
 
-                    val previewSpecs = remember { mutableStateMapOf<Long, AppPreviewSpec>() }
-                    LaunchedEffect(apps.map { it.id }, listContext) {
-                        val currentIds = apps.map { it.id }.toHashSet()
-                        val stale = previewSpecs.keys - currentIds
-                        if (stale.isNotEmpty()) {
-                            stale.forEach { previewSpecs.remove(it) }
-                        }
-                        val missingIds = apps.mapNotNull { summary ->
-                            summary.id.takeIf { it !in previewSpecs }
-                        }
-                        if (missingIds.isEmpty()) {
-                            return@LaunchedEffect
-                        }
-                        val resolved = withContext(Dispatchers.IO) {
-                            missingIds.mapNotNull { id ->
-                                val webApp = viewModel.getWebApp(id) ?: return@mapNotNull null
-                                id to resolveAppPreviewSpec(listContext.applicationContext, webApp)
-                            }
-                        }
-                        resolved.forEach { (id, spec) ->
-                            previewSpecs[id] = spec
+                    fun openProject(id: Long, open: (WebApp) -> Unit) {
+                        scope.launch {
+                            val project = viewModel.getWebApp(id)
+                            if (project == null) snackbarHostState.showSnackbar(Strings.appNotFound)
+                            else open(project)
                         }
                     }
-
-
 
                     fun actionsFor(app: WebAppSummary): HomeAppActions = HomeAppActions(
-                        onEdit = {
-                            scope.launch {
-                                viewModel.getWebApp(app.id)?.let(onEditApp)
-                            }
-                        },
-                        onEditCore = {
-                            scope.launch {
-                                viewModel.getWebApp(app.id)?.let(onEditAppCore)
-                            }
-                        },
-                        onDelete = {
-                            selectedApp = app
-                            showDeleteDialog = true
-                        },
+                        onPreview = { onPreviewApp(app) },
+                        onEdit = { openProject(app.id, onEditApp) },
+                        onEditCore = { openProject(app.id, onEditAppCore) },
+                        onDelete = { deletion.review(app) },
                         onCreateShortcut = {
                             scope.launch {
                                 val fullApp = viewModel.getWebApp(app.id) ?: return@launch
@@ -687,73 +705,26 @@ fun HomeScreen(
                                 }
                             }
                         },
-                        onBuildApk = {
-                            onBuildApk(app.id)
-                        },
+                        onBuildApk = { openProject(app.id, onBuildApk) },
                         onShareApk = {
                             scope.launch {
-                                val fullApp = viewModel.getWebApp(app.id) ?: return@launch
-                                shareApkFailureReport = null
-                                snackbarHostState.showSnackbar(Strings.shareApkBuilding)
-                                val apkBuilder = withContext(Dispatchers.IO) { sharedApkBuilder.value }
-                                val result = apkBuilder.buildApk(fullApp) { _, _ -> }
-                                when (result) {
-                                    is BuildResult.Success -> {
-                                        snackbarHostState.showSnackbar(
-                                            Strings.shareApkReadyMode.replace(
-                                                "%s",
-                                                incrementalBuildModeLabel(result.buildMode)
-                                            )
-                                        )
-                                        try {
-                                            val apkUri = androidx.core.content.FileProvider.getUriForFile(
-                                                listContext,
-                                                "${listContext.packageName}.fileprovider",
-                                                result.apkFile
-                                            )
-                                            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                                type = "application/vnd.android.package-archive"
-                                                putExtra(android.content.Intent.EXTRA_STREAM, apkUri)
-                                                putExtra(android.content.Intent.EXTRA_SUBJECT, Strings.shareApkTitle.replace("%s", fullApp.name))
-                                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            listContext.startActivity(android.content.Intent.createChooser(shareIntent, Strings.shareApkTitle.replace("%s", fullApp.name)))
-                                        } catch (e: Exception) {
-                                            shareApkFailureReport = buildActionFailureReport(
-                                                title = Strings.apkShareFailed,
-                                                action = BuildFailureAction.SHARE_APK_INTENT,
-                                                webApp = fullApp,
-                                                summary = Strings.shareApkFailed.replace("%s", e.message ?: "Unknown error"),
-                                                logPath = result.logPath,
-                                                throwable = e,
-                                                extraLines = listOf(
-                                                    "apkPath=${result.apkFile.absolutePath}",
-                                                    "apkSize=${result.apkFile.length()}"
-                                                )
-                                            )
-                                        }
-                                    }
-                                    is BuildResult.Error -> {
-                                        shareApkFailureReport = buildActionFailureReport(
-                                            title = Strings.apkShareFailed,
-                                            action = BuildFailureAction.BUILD_APK_FOR_SHARE,
-                                            webApp = fullApp,
-                                            summary = Strings.shareApkFailed.replace("%s", result.message),
-                                            logPath = result.logPath,
-                                            diagnostic = result.diagnostic
-                                        )
-                                    }
+                                val fullApp = viewModel.getWebApp(app.id)
+                                if (fullApp == null) {
+                                    snackbarHostState.showSnackbar(Strings.appNotFound)
+                                    return@launch
+                                }
+                                shareModel.start(fullApp) { progress ->
+                                    val builder = withContext(Dispatchers.IO) { sharedApkBuilder.value }
+                                    builder.buildApk(fullApp, onProgress = progress)
                                 }
                             }
                         },
+                        onDuplicate = { viewModel.projectNames.start(app, true, summaries) },
+                        onRename = { viewModel.projectNames.start(app, false, summaries) },
                         onMoveToCategory = {
-                            appToMove = app
-                            showMoveToCategoryDialog = true
+                            moveIds = longArrayOf(app.id)
                         },
-                        onClearCache = {
-                            appToClearCache = app
-                            showClearCacheDialog = true
-                        },
+                        onClearCache = { appToClearCache = app },
                         onOpenInBrowser = {
                             if (isExternalBrowserUrl(app.url)) {
                                 try {
@@ -778,36 +749,60 @@ fun HomeScreen(
                         }
                     )
 
-                    val listState = rememberLazyListState()
-                    val listDrag = remember { HomeListDragState() }
+                    actionAppId?.let { id ->
+                        val app = apps.firstOrNull { it.id == id }
+                        if (app != null) {
+                            val details by key(app.id, app.updatedAt, Strings.lang) {
+                                produceState(emptyList<Pair<String, String>>()) {
+                                    if (app.appType.requiresProcessExec) {
+                                        value = withContext(Dispatchers.IO) {
+                                            viewModel.getWebApp(app.id)?.let {
+                                                resolveAppPreviewSpec(listContext.applicationContext, it).details
+                                            }.orEmpty()
+                                        }
+                                    }
+                                }
+                            }
+                            HomeProjectSheet(
+                                app = app,
+                                details = listOfNotNull(
+                                    categoryNames[app.categoryId]?.let { Strings.category to it }
+                                ) + details,
+                                actions = actionsFor(app),
+                                health = healthMap[id],
+                                onDismiss = { actionAppId = null }
+                            )
+                        }
+                    }
+
                     val latestApps = rememberUpdatedState(apps)
-                    val latestSort = rememberUpdatedState(appListSort)
                     val haptic = LocalHapticFeedback.current
+                    val feedback by rememberUpdatedState(LocalAnimationSettings.current.hapticsEnabled)
+                    val settle by rememberUpdatedState(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
                     val density = LocalDensity.current
                     val displayedApps = listDrag.order ?: apps
-                    val showDragHint = reorderEnabled && LocalShowDescriptions.current
 
                     fun stepDrag() {
                         val id = listDrag.id ?: return
                         val current = listDrag.order ?: return
-                        val slots = listState.layoutInfo.visibleItemsInfo.mapNotNull { info ->
-                            (info.key as? Long)?.let { key ->
-                                HomeDragSlot(id = key, top = info.offset, height = info.size)
-                            }
-                        }
+                        val visible = listState.layoutInfo.visibleItemsInfo
+                        val row = visible.firstOrNull { it.key == id } ?: return
+                        if (current.getOrNull(row.index)?.id != id) return
+                        val next = if (listDrag.dy > 0f) row.index + 1 else row.index - 1
+                        val other = visible.firstOrNull { it.index == next } ?: return
+                        if (current.getOrNull(next)?.id != other.key) return
                         val step = stepCustomDrag(
-                            order = current.map { it.id },
-                            dragId = id,
-                            dragDy = listDrag.dy,
-                            slots = slots,
+                            order = current,
+                            dragged = HomeDragSlot(row.index, row.offset, row.size),
+                            neighbor = HomeDragSlot(other.index, other.offset, other.size),
+                            dragDy = listDrag.dy
                         ) ?: return
-                        val byId = current.associateBy { it.id }
-                        listDrag.order = step.order.map { byId.getValue(it) }
+                        listDrag.order = step.order
                         listDrag.dy = step.dragDy
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        if (feedback) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     }
 
-                    LaunchedEffect(apps.map { it.id }, listDrag.id) {
+                    LaunchedEffect(apps, listDrag.id) {
                         val pending = listDrag.order ?: return@LaunchedEffect
                         if (listDrag.id != null) return@LaunchedEffect
                         val pendingIds = pending.map { it.id }
@@ -821,243 +816,206 @@ fun HomeScreen(
                         if (!reorderEnabled) listDrag.clear()
                     }
 
-                    LaunchedEffect(listDrag.tracking) {
+                    val currentStep by rememberUpdatedState { stepDrag() }
+                    LaunchedEffect(listDrag.tracking, listState, density) {
                         if (!listDrag.tracking) return@LaunchedEffect
                         val edge = with(density) { 56.dp.toPx() }
+                        val maxSpeed = with(density) { 820.dp.toPx() }
+                        var previous = withFrameNanos { it }
                         while (isActive && listDrag.tracking) {
-                            val id = listDrag.id
+                            val now = withFrameNanos { it }
+                            if (!listDrag.moved) {
+                                previous = now
+                                continue
+                            }
+                            val elapsed = (now - previous).coerceAtMost(32_000_000L) / 1_000_000_000f
+                            previous = now
                             val info = listState.layoutInfo
-                            val dragged = info.visibleItemsInfo.firstOrNull { it.key == id }
-                            if (dragged != null) {
-                                val top = dragged.offset + listDrag.dy
-                                val bottom = top + dragged.size
-                                val topLimit = info.viewportStartOffset + edge
-                                val bottomLimit = info.viewportEndOffset - edge
-                                val delta = when {
-                                    top < topLimit -> (top - topLimit).coerceAtLeast(-36f)
-                                    bottom > bottomLimit -> (bottom - bottomLimit).coerceAtMost(36f)
-                                    else -> 0f
-                                }
-                                if (delta != 0f) {
-                                    listState.scrollBy(delta)
-                                    stepDrag()
-                                }
+                            val row = info.visibleItemsInfo.firstOrNull { it.key == listDrag.id } ?: continue
+                            val top = row.offset + listDrag.dy
+                            val bottom = top + row.size
+                            val start = info.viewportStartOffset + edge
+                            val end = info.viewportEndOffset - edge
+                            val amount = when {
+                                top < start -> top - start
+                                bottom > end -> bottom - end
+                                else -> continue
                             }
-                            withFrameNanos { }
+                            val ratio = (amount / edge).coerceIn(-1f, 1f)
+                            val consumed = listState.scrollBy(maxSpeed * ratio * abs(ratio) * elapsed)
+                            if (consumed != 0f && listDrag.tracking) {
+                                listDrag.dy += consumed
+                                currentStep()
+                            }
                         }
                     }
 
-                    if (homeViewMode == ThemeManager.HomeViewMode.GRID) {
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 150.dp),
-                            state = rememberLazyGridState(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = HomeCreateButtonBottomSpace),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            gridItemsIndexed(
-                                displayedApps,
-                                key = { _, app -> app.id },
-                                contentType = { _, _ -> "AppCard" }
-                            ) { _, app ->
-                                AppGridTile(
-                                    app = app,
-                                    onClick = { onPreviewApp(app) },
-                                    actions = actionsFor(app),
-                                    previewImageLoader = previewImageLoader,
-                                    healthStatus = healthMap[app.id]?.status,
-                                    modifier = Modifier.fillMaxWidth().animateItem()
-                                )
-                            }
-                        }
-                    } else {
-                    LazyColumn(
-                    state = listState,
-                    userScrollEnabled = listDrag.id == null,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = HomeCreateButtonBottomSpace),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (showDragHint) {
-                        item(key = "home-sort-hint", contentType = "hint") {
-                            Text(
-                                text = Strings.appListSortDragHint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    itemsIndexed(
-                        displayedApps,
-                        key = { _, app -> app.id },
-                        contentType = { _, _ -> "AppCard" }
-                    ) { index, app ->
-                        val scope = sharedScope
-                        val previewSpec = previewSpecs[app.id] ?: AppPreviewSpec()
-
-                        LaunchedEffect(app.id, previewSpec.captureUrl) {
-                            if (previewSpec.captureUrl == null || app.id in autoCaptureAttempted) {
-                                return@LaunchedEffect
-                            }
-                            val svc = screenshotService ?: resolveScreenshotService()
-                                ?: return@LaunchedEffect
-                            autoCaptureAttempted += app.id
-                            if (!svc.hasScreenshot(app.id)) {
-                                runCapture(app, previewSpec)
-                            }
-                        }
-
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) {
-                                    selectedApp = app
-                                    showDeleteDialog = true
-                                    false
-                                } else false
-                            }
-                        )
-
-                        val dragged = app.id == listDrag.id
-                        SwipeToDismissBox(
-                            modifier = Modifier
-                                .zIndex(if (dragged) 1f else 0f)
-                                .graphicsLayer {
-                                    if (app.id == listDrag.id) {
-                                        translationY = listDrag.dy
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
-                                        shadowElevation = 8.dp.toPx()
-                                    }
-                                }
-                                .homeReorderDrag(
-                                    enabled = reorderEnabled &&
-                                        (listDrag.id == null || listDrag.id == app.id),
-                                    onStart = {
-                                        if (!listDrag.tracking) {
-                                            listDrag.settleJob?.cancel()
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            val visible = latestApps.value
-                                            listDrag.order = visible
-                                            listDrag.dy = 0f
-                                            listDrag.id = app.id
-                                            listDrag.tracking = true
-                                            if (latestSort.value != AppListSort.CUSTOM) {
-                                                viewModel.switchToCustomOrder(visible.map { it.id })
-                                            }
-                                        }
-                                    },
-                                    onDrag = { delta ->
-                                        if (listDrag.id == app.id) {
-                                            listDrag.dy += delta
-                                            stepDrag()
-                                        }
-                                    },
-                                    onEnd = { velocity ->
-                                        if (listDrag.id == app.id) {
-                                            listDrag.tracking = false
-                                            val finalOrder = listDrag.order
-                                            val changed = finalOrder != null &&
-                                                finalOrder.map { it.id } != latestApps.value.map { it.id }
-                                            if (changed && finalOrder != null) {
-                                                viewModel.saveVisibleHomeOrder(finalOrder.map { it.id })
-                                            }
-                                            listDrag.settleJob = scope.launch {
-                                                val anim = Animatable(listDrag.dy)
-                                                anim.animateTo(
-                                                    targetValue = 0f,
-                                                    animationSpec = com.webtoapp.ui.design.WtaMotion.bouncySpring(),
-                                                    initialVelocity = velocity,
-                                                ) {
-                                                    if (!listDrag.tracking) listDrag.dy = value
-                                                }
-                                                if (!listDrag.tracking && listDrag.id == app.id) {
-                                                    listDrag.id = null
-                                                    if (!changed) listDrag.order = null
-                                                }
-                                            }
-                                        }
-                                    },
-                                    onCancel = {
-                                        if (listDrag.id == app.id) listDrag.clear()
-                                    },
-                                ),
-                            state = dismissState,
-                            backgroundContent = {
-
-                                val bgAlpha by animateFloatAsState(
-                                    targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) 1f else 0f,
-                                    label = "dismissBgAlpha"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(WtaRadius.Card))
-                                        .background(
-                                            MaterialTheme.colorScheme.error.copy(alpha = 0.15f * bgAlpha)
-                                        )
-                                        .padding(end = 24.dp),
-                                    contentAlignment = Alignment.CenterEnd
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.DeleteOutline,
-                                        contentDescription = Strings.btnDelete,
-                                        tint = MaterialTheme.colorScheme.error.copy(alpha = bgAlpha),
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .graphicsLayer {
-                                                scaleX = 0.7f + 0.3f * bgAlpha
-                                                scaleY = 0.7f + 0.3f * bgAlpha
-                                            }
+                    ProjectLayoutTransition(homeViewMode) { layout ->
+                        val motion = MaterialTheme.motionScheme
+                        val fade = motion.fastEffectsSpec<Float>()
+                        val placement = motion.defaultSpatialSpec<IntOffset>()
+                        if (layout == ThemeManager.HomeViewMode.GRID) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 150.dp),
+                                state = gridState,
+                                contentPadding = projectInsets,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                gridItemsIndexed(
+                                    displayedApps,
+                                    key = { _, app -> app.id },
+                                    contentType = { _, _ -> "AppCard" }
+                                ) { _, app ->
+                                    AppGridTile(
+                                        app = app,
+                                        onClick = { openOrSelect(app) },
+                                        checked = if (selecting) app.id in selectedIds else null,
+                                        category = categoryNames[app.categoryId],
+                                        showFeatures = hasCriteria,
+                                        onMore = { actionAppId = app.id },
+                                        healthStatus = healthMap[app.id],
+                                        modifier = Modifier.fillMaxWidth().animateItem(fade, placement, fade)
                                     )
                                 }
-                            },
-                            enableDismissFromStartToEnd = false,
-                            enableDismissFromEndToStart = listDrag.id == null
-                        ) {
+                            }
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                userScrollEnabled = listDrag.id == null,
+                                contentPadding = projectInsets,
+                                verticalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
+                            ) {
+                                itemsIndexed(
+                                    displayedApps,
+                                    key = { _, app -> app.id },
+                                    contentType = { _, _ -> "AppCard" }
+                                ) { index, app ->
+                                    val scope = sharedScope
+                                    val thumbnail = thumbnails?.thumbnail(app)
+                                    val currentApp by rememberUpdatedState(app)
+                                    val dismissState = rememberSwipeToDismissBoxState(
+                                        confirmValueChange = { value ->
+                                            if (value == SwipeToDismissBoxValue.EndToStart) {
+                                                deletion.review(currentApp)
+                                                false
+                                            } else false
+                                        }
+                                    )
 
-                        val actions = actionsFor(app)
-                        AppCard(
-                            app = app,
-                            modifier = if (dragged) {
-                                Modifier.animateItem(placementSpec = null)
-                            } else {
-                                Modifier.animateItem()
-                            },
-                            onClick = { onPreviewApp(app) },
-                            onLongClick = { selectedApp = app },
-                            onEdit = actions.onEdit,
-                            onEditCore = actions.onEditCore,
-                            onDelete = actions.onDelete,
-                            onCreateShortcut = actions.onCreateShortcut,
-                            onExport = actions.onExport,
-                            onBuildApk = actions.onBuildApk,
-                            onShareApk = actions.onShareApk,
-                            onMoveToCategory = actions.onMoveToCategory,
-                            onClearCache = actions.onClearCache,
-                            onOpenInBrowser = actions.onOpenInBrowser,
-                            healthStatus = healthMap[app.id]?.status,
-                            previewImageLoader = previewImageLoader,
-                            screenshotPath = if (previewSpec.captureUrl != null) {
-                                screenshotService?.let { svc ->
-                                    if (svc.hasScreenshot(app.id)) svc.getScreenshotPath(app.id) else null
+                                    val dragged = app.id == listDrag.id
+                                    val reorderHandle = Modifier.homeReorderDrag(
+                                        enabled = reorderEnabled &&
+                                            (listDrag.id == null || listDrag.id == app.id),
+                                        onStart = {
+                                            if (!listDrag.tracking) {
+                                                listDrag.settleJob?.cancel()
+                                                if (feedback) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val visible = listDrag.order ?: latestApps.value
+                                                listDrag.order = visible
+                                                if (listDrag.id != app.id) listDrag.dy = 0f
+                                                listDrag.id = app.id
+                                                listDrag.moved = false
+                                                listDrag.tracking = true
+                                            }
+                                        },
+                                        onDrag = { delta ->
+                                            if (listDrag.id == app.id) {
+                                                listDrag.dy += delta
+                                                if (abs(listDrag.dy) >= with(density) { 4.dp.toPx() }) listDrag.moved = true
+                                                stepDrag()
+                                            }
+                                        },
+                                        onEnd = { velocity ->
+                                            if (listDrag.id == app.id) {
+                                                listDrag.tracking = false
+                                                val finalOrder = listDrag.order
+                                                val changed = finalOrder != null &&
+                                                    finalOrder.map { it.id } != latestApps.value.map { it.id }
+                                                if (changed) {
+                                                    val ids = finalOrder.map { it.id }
+                                                    viewModel.switchToCustomOrder(ids)
+                                                }
+                                                listDrag.settleJob = scope.launch {
+                                                    val anim = Animatable(listDrag.dy)
+                                                    anim.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = settle,
+                                                        initialVelocity = velocity,
+                                                    ) {
+                                                        if (!listDrag.tracking) listDrag.dy = value
+                                                    }
+                                                    if (!listDrag.tracking && listDrag.id == app.id) {
+                                                        listDrag.id = null
+                                                        if (!changed) listDrag.order = null
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onCancel = {
+                                            if (listDrag.id == app.id) listDrag.clear()
+                                        },
+                                    )
+                                    SwipeToDismissBox(
+                                        modifier = Modifier
+                                            .animateItem(fade, placement.takeUnless { dragged }, fade)
+                                            .reorderLift(raised = dragged && listDrag.tracking, foreground = dragged) {
+                                                if (dragged) listDrag.dy else 0f
+                                            },
+                                        state = dismissState,
+                                        backgroundContent = {
+                                            val reveal by remember(dismissState, density) {
+                                                val distance = with(density) { 56.dp.toPx() }
+                                                derivedStateOf {
+                                                    if (dismissState.dismissDirection == SwipeToDismissBoxValue.Settled) {
+                                                        0f
+                                                    } else {
+                                                        (abs(dismissState.requireOffset()) / distance).coerceIn(0f, 1f)
+                                                    }
+                                                }
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .graphicsLayer { alpha = reveal }
+                                                    .clip(MaterialTheme.shapes.extraLarge)
+                                                    .background(MaterialTheme.colorScheme.errorContainer)
+                                                    .padding(end = 24.dp),
+                                                contentAlignment = Alignment.CenterEnd
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                    modifier = Modifier.size(28.dp).graphicsLayer {
+                                                        scaleX = 0.7f + 0.3f * reveal
+                                                        scaleY = scaleX
+                                                    }
+                                                )
+                                            }
+                                        },
+                                        enableDismissFromStartToEnd = false,
+                                        enableDismissFromEndToStart = !selecting && listDrag.id == null
+                                    ) {
+                                        AppCard(
+                                            app = app,
+                                            onClick = { openOrSelect(app) },
+                                            checked = if (selecting) app.id in selectedIds else null,
+                                            category = categoryNames[app.categoryId],
+                                            showFeatures = hasCriteria,
+                                            onMore = { actionAppId = app.id },
+                                            onEdit = { openProject(app.id, onEditAppCore) },
+                                            healthStatus = healthMap[app.id],
+                                            reorderHandle = reorderHandle,
+                                            thumbnail = thumbnail
+                                        )
+                                    }
                                 }
-                            } else {
-                                previewSpec.previewFilePath
-                            },
-                            screenshotVersion = screenshotVersions[app.id] ?: 0,
-                            isScreenshotLoading = screenshotLoadingStates[app.id] == true,
-                            onCaptureScreenshot = if (previewSpec.captureUrl != null) {
-                                { runCapture(app, previewSpec) }
-                            } else null
-                        )
-                        }
-                    }
 
-                    item {
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
-                }
+
+                            }
+                        }
                     }
                 }
             }
@@ -1065,124 +1023,69 @@ fun HomeScreen(
             }
     }
 
-    if (showFabMenu) {
-        ModalBottomSheet(
-            onDismissRequest = { showFabMenu = false },
-            sheetState = rememberModalBottomSheetState(),
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(createMenuScrollState)
-                    .padding(horizontal = WtaSpacing.ScreenHorizontal)
-                    .padding(bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(WtaSpacing.CardGap)
-            ) {
-                Text(
-                    text = Strings.createApp,
-                    style = MaterialTheme.typography.titleLargeEmphasized,
-                    modifier = Modifier.padding(bottom = WtaSpacing.Small)
-                )
-                createActionItems.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(WtaSpacing.CardGap)
-                    ) {
-                        rowItems.forEach { item ->
-                            CreateActionTile(
-                                item = item,
-                                onClick = {
-                                    showFabMenu = false
-                                    item.onClick()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
+    if (showToolbox) {
+        HomeActionSheet(Strings.homeToolbox, onDismiss = { showToolbox = false }) { columns, runAction ->
+            toolGroups.forEach { (title, tools) ->
+                HomeToolGroup(tools, columns, runAction, title)
             }
         }
     }
 
-    shareApkFailureReport?.let { report ->
-        BuildFailureReportDialog(
-            report = report,
-            onDismiss = { shareApkFailureReport = null }
+    if (showFabMenu) {
+        CreateAppSheet(
+            advanced = advancedFeatures,
+            onDismiss = { showFabMenu = false },
+            onOpenRuntimeDeps = onOpenRuntimeDeps,
+            onSelect = ::create
         )
     }
 
-    if (showDeleteDialog && selectedApp != null) {
-        WtaAlertDialog(
-            onDismissRequest = {
-                showDeleteDialog = false
-                selectedApp = null
-            },
-            title = Strings.deleteConfirmTitle,
-            text = Strings.deleteConfirmMessage,
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        selectedApp?.let { viewModel.deleteAppById(it.id) }
-                        showDeleteDialog = false
-                        selectedApp = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text(Strings.btnDelete)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showDeleteDialog = false
-                    selectedApp = null
-                }) {
-                    Text(Strings.btnCancel)
-                }
-            }
-        )
+    HomeProjectNameDialog(viewModel.projectNames, summaries, snackbarHostState) { id ->
+        val app = viewModel.getWebApp(id)
+        if (app == null) snackbarHostState.showSnackbar(Strings.appNotFound) else onEditApp(app)
     }
 
-    if (showClearCacheDialog && appToClearCache != null) {
-        WtaAlertDialog(
-            onDismissRequest = {
-                showClearCacheDialog = false
-                appToClearCache = null
-            },
+    HomeApkShareStatus(shareModel, snackbarHostState)
+
+    deleteReview?.let { review ->
+        fun delete(ids: Set<Long>) {
+            if (deletion.confirm(review, ids) != null) selection = null
+        }
+        if (review.apps.size == 1 && review.outside.isEmpty()) {
+            val target = review.apps.single()
+            HomeProjectConfirmation(
+                app = target,
+                title = Strings.deleteConfirmTitle,
+                message = Strings.deleteConfirmMessage,
+                confirm = Strings.btnDelete,
+                onDismiss = deletion::dismissReview,
+                onConfirm = { delete(setOf(target.id)) }
+            )
+        } else {
+            HomeSelectionSheet(
+                selection = review,
+                categories = categories,
+                onDismiss = deletion::dismissReview,
+                deleting = true,
+                onApply = { delete(it.toSet()) }
+            )
+        }
+    }
+
+    appToClearCache?.let { target ->
+        HomeProjectConfirmation(
+            app = target,
             title = Strings.clearAppCacheTitle,
-            text = Strings.clearAppCacheConfirm,
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val target = appToClearCache
-                        showClearCacheDialog = false
-                        appToClearCache = null
-                        if (target != null) {
-                            scope.launch {
-                                val fullApp = viewModel.getWebApp(target.id) ?: return@launch
-                                val result = com.webtoapp.core.appcache.AppCacheCleaner
-                                    .clearForApp(context, fullApp)
-                                snackbarHostState.showSnackbar(
-                                    Strings.clearAppCacheDone.replace("%s", result.freedBytesText)
-                                )
-                            }
-                        }
-                    }
-                ) {
-                    Text(Strings.clearAppCacheMenu)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showClearCacheDialog = false
-                    appToClearCache = null
-                }) {
-                    Text(Strings.btnCancel)
+            message = Strings.clearAppCacheConfirm,
+            confirm = Strings.clearAppCacheMenu,
+            onDismiss = { appToClearCache = null },
+            onConfirm = {
+                scope.launch {
+                    val fullApp = viewModel.getWebApp(target.id) ?: return@launch
+                    val result = com.webtoapp.core.appcache.AppCacheCleaner.clearForApp(context, fullApp)
+                    snackbarHostState.showSnackbar(
+                        Strings.clearAppCacheDone.replace("%s", result.freedBytesText)
+                    )
                 }
             }
         )
@@ -1222,660 +1125,330 @@ fun HomeScreen(
         )
     }
 
-    if (showMoveToCategoryDialog && appToMove != null) {
-        val summary = appToMove!!
-        MoveToCategoryDialog(
-            appName = summary.name,
-            currentCategoryId = summary.categoryId,
+    if (showCategories) {
+        HomeCategorySheet(
             categories = categories,
-            onDismiss = {
-                showMoveToCategoryDialog = false
-                appToMove = null
+            selectedId = selectedCategoryId,
+            counts = projects.counts,
+            onSelect = viewModel::selectCategory,
+            onAdd = addCategory,
+            onManage = { showCategoryManager = true },
+            onDismiss = { showCategories = false }
+        )
+    }
+
+    if (showSortMenu) {
+        HomeSortSheet(
+            sort = appListSort,
+            canReorder = isList && reorderEnabled && apps.size > 1,
+            onSelect = {
+                if (it != appListSort) {
+                    listDrag.clear()
+                    viewModel.setAppListSort(it)
+                    listState.requestScrollToItem(0)
+                    gridState.requestScrollToItem(0)
+                }
             },
-            onMoveToCategory = { categoryId ->
-                viewModel.moveAppToCategoryById(summary.id, categoryId)
-                showMoveToCategoryDialog = false
-                appToMove = null
+            onDismiss = { showSortMenu = false }
+        )
+    }
+
+    if (showFilters) {
+        HomeFilterSheet(
+            apps = sorted,
+            candidates = remember(matches, selectedCategoryId) { matches.inCategory(selectedCategoryId) },
+            filter = filter,
+            onDismiss = { showFilters = false },
+            onApply = {
+                filter = it
+                showFilters = false
             }
         )
     }
 
-    if (showDataBackupDialog) {
-        DataBackupDialog(onDismiss = { showDataBackupDialog = false })
+    if (reviewSelection && selecting) {
+        HomeSelectionSheet(
+            selection = picked,
+            categories = categories,
+            onDismiss = { reviewSelection = false },
+            onApply = {
+                selection = it
+                reviewSelection = false
+            }
+        )
+    }
+
+    moveIds?.let { ids ->
+        val pending = remember(sorted, ids) {
+            val targets = ids.toSet()
+            sorted.filter { it.id in targets }
+        }
+        if (pending.size == ids.size) {
+            MoveToCategoryDialog(
+                apps = pending,
+                categories = categories,
+                onDismiss = { moveIds = null },
+                onMoveToCategory = { destination ->
+                    moveIds = null
+                    movingSelection = selecting
+                    viewModel.moveApps(pending, destination)
+                }
+            )
+        } else if (summaries.isNotEmpty()) {
+            LaunchedEffect(ids) {
+                moveIds = null
+                snackbarHostState.showSnackbar(Strings.categoryMoveConflict)
+            }
+        }
+    }
+
+    backupIds?.let { ids ->
+        HomeSelectedBackup(
+            model = viewModel.projectBackup,
+            ids = remember(ids) { ids.toSet() },
+            apps = sorted,
+            onDismiss = { backupIds = null }
+        )
     }
 
 }
 
-private fun isExternalBrowserUrl(url: String): Boolean {
-    val trimmed = url.trim()
-    return trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("https://", ignoreCase = true)
-}
-
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AppCard(
-    app: WebAppSummary,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onEdit: () -> Unit,
-    onEditCore: () -> Unit = {},
+private fun HomeSelectionBar(
+    count: Int,
+    outside: Int,
+    onReview: () -> Unit,
     onDelete: () -> Unit,
-    onCreateShortcut: () -> Unit = {},
-    onExport: () -> Unit = {},
-    onBuildApk: () -> Unit = {},
-    onShareApk: () -> Unit = {},
-    onMoveToCategory: () -> Unit = {},
-    onClearCache: () -> Unit = {},
-    onOpenInBrowser: () -> Unit = {},
-    healthStatus: com.webtoapp.core.stats.HealthStatus? = null,
-    previewImageLoader: ImageLoader,
-    screenshotPath: String? = null,
-    screenshotVersion: Int = 0,
-    isScreenshotLoading: Boolean = false,
-    onCaptureScreenshot: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onBackup: () -> Unit,
+    visible: Int,
+    allSelected: Boolean,
+    moving: Boolean,
+    toggleVisible: () -> Unit,
+    onMove: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val secondaryText = when (app.appType) {
-        com.webtoapp.data.model.AppType.IMAGE -> app.url.ifBlank { Strings.appTypeImage }
-        com.webtoapp.data.model.AppType.VIDEO -> app.url.ifBlank { Strings.appTypeVideo }
-        com.webtoapp.data.model.AppType.HTML,
-        com.webtoapp.data.model.AppType.FRONTEND -> app.url.ifBlank { Strings.appTypeHtml }
-        com.webtoapp.data.model.AppType.GALLERY -> app.url.ifBlank { Strings.appTypeGallery }
-        else -> app.url
-    }
-
-    EnhancedElevatedCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        pressScale = 0.97f,
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = WtaSpacing.RowHorizontal),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(WtaSpacing.Tiny),
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box {
-                if (app.iconPath != null) {
-                    AppIconImage(
-                        model = app.iconPath,
-                        contentDescription = app.name,
-                        modifier = Modifier.size(52.dp)
-                    )
-                } else {
-                    WtaIconPlate(
-                        containerColor = colors.secondaryContainer,
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        WtaAppTypeIcon(
-                            type = app.appType,
-                            modifier = Modifier.size(26.dp),
-                            color = colors.onSecondaryContainer
-                        )
-                    }
-                }
-
-                if (healthStatus != null && healthStatus != com.webtoapp.core.stats.HealthStatus.UNKNOWN) {
-                    val semantic = com.webtoapp.ui.design.WtaColors.semantic
-                    val dotColor = when (healthStatus) {
-                        com.webtoapp.core.stats.HealthStatus.ONLINE -> semantic.success
-                        com.webtoapp.core.stats.HealthStatus.SLOW -> semantic.warning
-                        com.webtoapp.core.stats.HealthStatus.OFFLINE -> semantic.error
-                        else -> semantic.neutral
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 2.dp, y = 2.dp)
-                            .size(12.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(colors.surface)
-                            .padding(2.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(dotColor)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = app.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = secondaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AppTypeChip(appType = app.appType)
-                    if (app.activationEnabled) {
-                        FeatureChip(icon = Icons.Outlined.Key, label = Strings.activationCodeVerify)
-                    } else if (app.adBlockEnabled) {
-                        FeatureChip(icon = Icons.Outlined.Block, label = Strings.adBlocking)
-                    } else if (app.announcementEnabled) {
-                        FeatureChip(icon = Icons.Outlined.Info, label = Strings.popupAnnouncement)
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .width(44.dp)
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(WtaRadius.Control))
-                    .background(colors.surfaceContainerHigh)
-                    .clickable(enabled = onCaptureScreenshot != null) {
-                        onCaptureScreenshot?.invoke()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (screenshotPath != null) {
-                    val screenshotCacheKey = "wta_shot_${app.id}_v$screenshotVersion"
-                    AsyncImage(
-                        model = ImageRequest.Builder(LocalContext.current)
-                            .data(java.io.File(screenshotPath))
-                            .memoryCacheKey(screenshotCacheKey)
-                            .diskCacheKey(screenshotCacheKey)
-                            .crossfade(false)
-                            .build(),
-                        imageLoader = previewImageLoader,
-                        contentDescription = Strings.btnPreview,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    if (isScreenshotLoading) {
-                        WtaLoadingIndicator(size = 14.dp, color = colors.onSurfaceVariant)
-                    }
-                } else if (isScreenshotLoading) {
-                    WtaLoadingIndicator(size = 14.dp, color = colors.onSurfaceVariant)
-                } else if (onCaptureScreenshot != null) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = Strings.btnPreview,
-                        modifier = Modifier.size(18.dp),
-                        tint = colors.onSurfaceVariant
-                    )
-                } else {
-                    WtaAppTypeIcon(
-                        type = app.appType,
-                        modifier = Modifier.size(18.dp),
-                        color = colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            Box {
-                com.webtoapp.ui.design.WtaIconButton(
-                    onClick = { expanded = true },
-                    icon = Icons.Default.MoreVert,
-                    contentDescription = Strings.more
-                )
-
-                AppCardActionsMenu(
-                    app = app,
-                    expanded = expanded,
-                    onDismiss = { expanded = false },
-                    actions = HomeAppActions(
-                        onEdit = onEdit,
-                        onEditCore = onEditCore,
-                        onDelete = onDelete,
-                        onCreateShortcut = onCreateShortcut,
-                        onExport = onExport,
-                        onBuildApk = onBuildApk,
-                        onShareApk = onShareApk,
-                        onMoveToCategory = onMoveToCategory,
-                        onClearCache = onClearCache,
-                        onOpenInBrowser = onOpenInBrowser
-                    )
-                )
-            }
-        }
-    }
-}
-
-class HomeAppActions(
-    val onEdit: () -> Unit,
-    val onEditCore: () -> Unit,
-    val onDelete: () -> Unit,
-    val onCreateShortcut: () -> Unit,
-    val onExport: () -> Unit,
-    val onBuildApk: () -> Unit,
-    val onShareApk: () -> Unit,
-    val onMoveToCategory: () -> Unit,
-    val onClearCache: () -> Unit,
-    val onOpenInBrowser: () -> Unit
-)
-
-@Composable
-fun AppCardActionsMenu(
-    app: WebAppSummary,
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    actions: HomeAppActions
-) {
-    val canOpenInBrowser = (app.appType == com.webtoapp.data.model.AppType.WEB ||
-        app.appType == com.webtoapp.data.model.AppType.MULTI_WEB) &&
-        isExternalBrowserUrl(app.url)
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss
-    ) {
-        if (app.appType == com.webtoapp.data.model.AppType.WEB) {
-            com.webtoapp.ui.design.WtaDropdownMenuItem(
-                text = Strings.btnEdit,
-                leadingIcon = Icons.Outlined.Edit,
-                onClick = {
-                    onDismiss()
-                    actions.onEdit()
-                }
-            )
-        } else {
-            com.webtoapp.ui.design.WtaDropdownMenuItem(
-                text = Strings.editCoreConfig,
-                leadingIcon = Icons.Outlined.Tune,
-                onClick = {
-                    onDismiss()
-                    actions.onEditCore()
-                }
-            )
-            com.webtoapp.ui.design.WtaDropdownMenuItem(
-                text = Strings.editCommonConfig,
-                leadingIcon = Icons.Outlined.Settings,
-                onClick = {
-                    onDismiss()
-                    actions.onEdit()
-                }
-            )
-        }
-        HorizontalDivider()
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.btnShortcut,
-            leadingIcon = Icons.Outlined.AppShortcut,
-            onClick = {
-                onDismiss()
-                actions.onCreateShortcut()
-            }
+        WtaButton(
+            text = Strings.selectedCount2.format(count),
+            trailingIcon = Icons.Outlined.ExpandMore,
+            onClick = onReview,
+            enabled = count > 0 && !moving,
+            variant = WtaButtonVariant.Tonal,
+            size = WtaButtonSize.Small,
+            contentPadding = PaddingValues(horizontal = WtaSpacing.Small)
         )
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.buildDialogTitle,
-            leadingIcon = Icons.Outlined.InstallMobile,
-            onClick = {
-                onDismiss()
-                actions.onBuildApk()
-            }
+        WtaButton(
+            text = when {
+                !allSelected -> "${Strings.selectAll} ($visible)"
+                count > visible -> Strings.deselectVisible.format(visible)
+                else -> Strings.deselectAll
+            },
+            onClick = toggleVisible,
+            enabled = visible > 0 && !moving,
+            contentPadding = PaddingValues(horizontal = WtaSpacing.Small),
+            size = WtaButtonSize.Small,
+            variant = WtaButtonVariant.Outlined
         )
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.shareApk,
-            leadingIcon = Icons.Outlined.Share,
-            onClick = {
-                onDismiss()
-                actions.onShareApk()
-            }
+        WtaButton(
+            text = Strings.selectedBackupAction,
+            leadingIcon = Icons.Outlined.Archive,
+            variant = WtaButtonVariant.Tonal,
+            onClick = onBackup,
+            enabled = count > 0 && !moving,
+            size = WtaButtonSize.Small,
+            contentPadding = PaddingValues(horizontal = WtaSpacing.Small)
         )
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.exportAppSource,
-            leadingIcon = Icons.Outlined.Code,
-            onClick = {
-                onDismiss()
-                actions.onExport()
-            }
+        WtaButton(
+            text = Strings.projectMoveShort,
+            leadingIcon = Icons.AutoMirrored.Outlined.DriveFileMove,
+            onClick = onMove,
+            contentPadding = PaddingValues(horizontal = WtaSpacing.Small),
+            enabled = count > 0 && !moving,
+            size = WtaButtonSize.Small
         )
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.moveToCategory,
-            leadingIcon = Icons.Outlined.Folder,
-            onClick = {
-                onDismiss()
-                actions.onMoveToCategory()
-            }
+        WtaIconButton(
+            onClick = onDelete,
+            icon = Icons.Outlined.DeleteOutline,
+            contentDescription = Strings.btnDelete,
+            enabled = count > 0 && !moving,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.size(40.dp)
         )
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.clearAppCacheMenu,
-            leadingIcon = Icons.Outlined.CleaningServices,
-            onClick = {
-                onDismiss()
-                actions.onClearCache()
-            }
-        )
-        if (canOpenInBrowser) {
-            com.webtoapp.ui.design.WtaDropdownMenuItem(
-                text = Strings.openInBrowser,
-                leadingIcon = Icons.Outlined.OpenInBrowser,
-                onClick = {
-                    onDismiss()
-                    actions.onOpenInBrowser()
-                }
-            )
-        }
-        HorizontalDivider()
-        com.webtoapp.ui.design.WtaDropdownMenuItem(
-            text = Strings.btnDelete,
-            leadingIcon = Icons.Outlined.Delete,
-            destructive = true,
-            onClick = {
-                onDismiss()
-                actions.onDelete()
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun AppGridTile(
-    app: WebAppSummary,
-    onClick: () -> Unit,
-    actions: HomeAppActions,
-    previewImageLoader: ImageLoader,
-    healthStatus: com.webtoapp.core.stats.HealthStatus? = null,
-    modifier: Modifier = Modifier
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    EnhancedElevatedCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        pressScale = 0.97f
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box {
-                if (app.iconPath != null) {
-                    AppIconImage(
-                        model = app.iconPath,
-                        contentDescription = app.name,
-                        modifier = Modifier.size(56.dp)
-                    )
-                } else {
-                    WtaIconPlate(
-                        containerColor = colors.secondaryContainer,
-                        modifier = Modifier.size(56.dp)
-                    ) {
-                        WtaAppTypeIcon(
-                            type = app.appType,
-                            modifier = Modifier.size(28.dp),
-                            color = colors.onSecondaryContainer
-                        )
-                    }
-                }
-
-                if (healthStatus != null && healthStatus != com.webtoapp.core.stats.HealthStatus.UNKNOWN) {
-                    val semantic = com.webtoapp.ui.design.WtaColors.semantic
-                    val dotColor = when (healthStatus) {
-                        com.webtoapp.core.stats.HealthStatus.ONLINE -> semantic.success
-                        com.webtoapp.core.stats.HealthStatus.SLOW -> semantic.warning
-                        com.webtoapp.core.stats.HealthStatus.OFFLINE -> semantic.error
-                        else -> semantic.neutral
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 2.dp, y = 2.dp)
-                            .size(12.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(colors.surface)
-                            .padding(2.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(dotColor)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
+        if (outside > 0) {
             Text(
-                text = app.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                text = Strings.projectOutsideResults.format(outside),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth().padding(vertical = WtaSpacing.Tiny)
             )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            AppTypeChip(appType = app.appType)
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                com.webtoapp.ui.design.WtaIconButton(
-                    onClick = { expanded = true },
-                    icon = Icons.Default.MoreVert,
-                    contentDescription = Strings.more
-                )
-                AppCardActionsMenu(
-                    app = app,
-                    expanded = expanded,
-                    onDismiss = { expanded = false },
-                    actions = actions
-                )
-            }
         }
     }
-}
-
-@Composable
-fun FeatureChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String
-) {
-    WtaBadge(
-        text = label,
-        icon = icon,
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-    )
-}
-
-@Composable
-fun AppTypeChip(appType: com.webtoapp.data.model.AppType) {
-    val (icon, label) = when (appType) {
-        com.webtoapp.data.model.AppType.WEB -> Pair(
-            Icons.Outlined.Public,
-            Strings.appTypeWeb
-        )
-        com.webtoapp.data.model.AppType.IMAGE -> Pair(
-            Icons.Outlined.Image,
-            Strings.appTypeImage
-        )
-        com.webtoapp.data.model.AppType.VIDEO -> Pair(
-            Icons.Outlined.VideoLibrary,
-            Strings.appTypeVideo
-        )
-        com.webtoapp.data.model.AppType.HTML -> Pair(
-            Icons.Outlined.Html,
-            Strings.appTypeHtml
-        )
-        com.webtoapp.data.model.AppType.GALLERY -> Pair(
-            Icons.Outlined.PhotoLibrary,
-            Strings.appTypeGallery
-        )
-        com.webtoapp.data.model.AppType.FRONTEND -> Pair(
-            Icons.Outlined.Rocket,
-            Strings.appTypeFrontend
-        )
-        com.webtoapp.data.model.AppType.WORDPRESS -> Pair(
-            Icons.Outlined.Newspaper,
-            Strings.appTypeWordPress
-        )
-        com.webtoapp.data.model.AppType.NODEJS_APP -> Pair(
-            Icons.Outlined.Terminal,
-            Strings.appTypeNodeJs
-        )
-        com.webtoapp.data.model.AppType.PHP_APP -> Pair(
-            Icons.Outlined.DataObject,
-            Strings.appTypePhp
-        )
-        com.webtoapp.data.model.AppType.PYTHON_APP -> Pair(
-            Icons.Outlined.Psychology,
-            Strings.appTypePython
-        )
-        com.webtoapp.data.model.AppType.GO_APP -> Pair(
-            Icons.Outlined.Speed,
-            Strings.appTypeGo
-        )
-        com.webtoapp.data.model.AppType.MULTI_WEB -> Pair(
-            Icons.Outlined.Language,
-            Strings.appTypeMultiWeb
-        )
-    }
-
-    WtaBadge(
-        text = label,
-        icon = icon,
-        containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-        contentColor = MaterialTheme.colorScheme.onSurface
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeEmptyState(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier.padding(horizontal = 32.dp, vertical = WtaSpacing.ScreenVertical),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier.size(232.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            WtaMorphingShape(
-                startPolygon = MaterialShapes.Cookie9Sided,
-                endPolygon = MaterialShapes.Sunny,
-                color = colors.secondaryContainer,
-                modifier = Modifier.size(164.dp)
-            )
-            Icon(
-                imageVector = Icons.Outlined.AppShortcut,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = colors.onSecondaryContainer
-            )
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = Strings.msgNoApps,
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            color = colors.onSurface,
-            textAlign = TextAlign.Center
-        )
-        if (LocalShowDescriptions.current) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = Strings.emptyStateHint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-private data class CreateActionItem(
-    val label: String,
-    val description: String,
-    val advanced: Boolean,
-    val icon: @Composable () -> Unit,
-    val onClick: () -> Unit
-)
-
-@Composable
-private fun CreateActionTile(
-    item: CreateActionItem,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    WtaCard(
-        onClick = onClick,
+    val typography = MaterialTheme.typography
+    val motion = MaterialTheme.motionScheme
+    val animate = progressMotionEnabled()
+    val entrance = remember { MutableTransitionState(!animate).apply { targetState = true } }
+    val offset = with(LocalDensity.current) { WtaSpacing.Medium.roundToPx() }
+    AnimatedVisibility(
+        visibleState = entrance,
         modifier = modifier,
-        tone = WtaCardTone.Elevated,
-        pressScale = 0.97f,
-        contentPadding = PaddingValues(WtaSpacing.Medium)
+        enter = fadeIn(motion.defaultEffectsSpec()) +
+            slideInVertically(motion.defaultSpatialSpec()) { offset },
+        label = "homeEmptyEntrance"
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
+            modifier = Modifier
+                .widthIn(max = 416.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = WtaSpacing.ExtraLarge, vertical = WtaSpacing.ScreenVertical),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            WtaIconPlate(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.size(52.dp)
-            ) {
-                item.icon()
-            }
             Text(
-                text = item.label,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                text = Strings.homeFirstApp,
+                modifier = Modifier.semantics { heading() },
+                style = typography.headlineSmallEmphasized.copy(lineBreak = LineBreak.Heading),
+                color = colors.onSurface,
                 textAlign = TextAlign.Center
             )
             if (LocalShowDescriptions.current) {
+                Spacer(Modifier.height(WtaSpacing.ContentGap))
                 Text(
-                    text = item.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.height(32.dp)
+                    text = Strings.emptyStateHint,
+                    style = typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MoreMenuIcon(
-    icon: ImageVector,
-    tone: Int
+private fun HomeToolbar(
+    searching: Boolean,
+    search: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
-    val onContainer = when (tone % 3) {
-        0 -> colors.onPrimaryContainer
-        1 -> colors.onSecondaryContainer
-        else -> colors.onTertiaryContainer
-    }
-    WtaIconPlate(
-        modifier = Modifier.size(36.dp),
-        toneIndex = tone
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(19.dp),
-            tint = onContainer
-        )
+    val motion = MaterialTheme.motionScheme
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
+    AnimatedContent(
+        targetState = searching,
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterStart,
+        transitionSpec = {
+            val sign = if (targetState) direction else -direction
+            val enter = slideInHorizontally(motion.fastSpatialSpec()) { sign * it / 14 } +
+                fadeIn(motion.fastEffectsSpec())
+            val exit = slideOutHorizontally(motion.fastSpatialSpec()) { -sign * it / 14 } +
+                fadeOut(motion.fastEffectsSpec())
+            (enter togetherWith exit).using(null)
+        },
+        label = "homeToolbar"
+    ) { showSearch ->
+        val layer = if (showSearch == searching) Modifier else Modifier.clearAndSetSemantics {}
+        Row(modifier = layer.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (showSearch) {
+                search()
+            } else {
+                Text(
+                    text = Strings.myApps,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                actions()
+            }
+        }
     }
 }
 
+@Composable
+private fun HomeSearchField(
+    active: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    filtered: Boolean,
+    appsOnly: Boolean,
+    onSubmit: () -> Unit,
+    onFilter: () -> Unit
+) {
+    val focus = remember { FocusRequester() }
+    var autoFocus by rememberSaveable { mutableStateOf(true) }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val measure = rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyLarge
+    val padding = with(LocalDensity.current) { 32.dp.roundToPx() }
+    var width by remember { mutableIntStateOf(0) }
+    val hint = remember(width, padding, style, measure, Strings.lang, appsOnly) {
+        val hints = if (appsOnly) listOf(Strings.projectSearchHint, Strings.searchApps) else listOf(Strings.globalSearchHint)
+        hints.firstOrNull {
+            measure.measure(it, style, maxLines = 1).size.width + padding <= width
+        } ?: Strings.search
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(end = WtaSpacing.Small),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WtaIconButton(enabled = active, onClick = onClose, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Strings.back)
+        WtaTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f).focusRequester(focus).onSizeChanged { width = it.width },
+            enabled = active,
+            placeholder = hint,
+            singleLine = true,
+            textStyle = style,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                keyboard?.hide()
+                onSubmit()
+            }),
+            trailingIcon = if (query.isEmpty()) null else {
+                {
+                    WtaIconButton(
+                        enabled = active,
+                        onClick = {
+                            onQueryChange("")
+                            focus.requestFocus()
+                            keyboard?.show()
+                        },
+                        icon = Icons.Default.Close,
+                        contentDescription = Strings.clearText
+                    )
+                }
+            }
+        )
+        WtaIconButton(
+            enabled = active,
+            onClick = {
+                keyboard?.hide()
+                onFilter()
+            },
+            icon = Icons.Outlined.FilterList,
+            contentDescription = Strings.projectFilters,
+            tonal = filtered
+        )
+    }
+    LaunchedEffect(focus, active) {
+        if (!active) {
+            autoFocus = true
+        } else if (autoFocus) {
+            autoFocus = false
+            focus.requestFocus()
+        }
+    }
+}

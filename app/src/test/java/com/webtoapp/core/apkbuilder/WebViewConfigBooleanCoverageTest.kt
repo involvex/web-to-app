@@ -1,6 +1,7 @@
 package com.webtoapp.core.apkbuilder
 
 import com.google.common.truth.Truth.assertThat
+import com.webtoapp.core.backup.toRestoredWebApp
 import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.data.model.WebViewConfig
 import com.webtoapp.data.model.WebApp
@@ -11,6 +12,23 @@ import org.junit.Test
 class WebViewConfigBooleanCoverageTest {
 
     @Test
+    fun pluginButtonIsVisibleByDefaultAndSurvivesExportAndRestore() {
+        val old = GsonProvider.gson.fromJson("""{"webViewConfig":{}}""", ShellConfig::class.java)
+        assertThat(old.webViewConfig.hidePluginFloatingButton).isFalse()
+        assertThat(WebViewConfig().hidePluginFloatingButton).isFalse()
+        val app = WebApp(
+            name = "Plugin test",
+            url = "https://test.example",
+            pluginsEnabled = true,
+            webViewConfig = WebViewConfig(hidePluginFloatingButton = true)
+        )
+        val shell = roundTrip(app)
+        assertThat(shell.pluginsEnabled).isTrue()
+        assertThat(com.webtoapp.ui.shell.buildWebViewConfig(shell).hidePluginFloatingButton).isTrue()
+        assertThat(shell.toRestoredWebApp().webViewConfig.hidePluginFloatingButton).isTrue()
+    }
+
+    @Test
     fun `flipAllBooleans covers every declared Boolean field in WebViewConfig`() {
         val allBooleanFields = WebViewConfig::class.java.declaredFields
             .filter { it.type == java.lang.Boolean.TYPE }
@@ -19,11 +37,12 @@ class WebViewConfigBooleanCoverageTest {
 
         val listedFields = setOf(
             "javaScriptEnabled", "domStorageEnabled", "allowFileAccess", "allowContentAccess",
-            "cacheEnabled", "clearBrowsingDataOnLaunch", "clientCertificateAuthEnabled",
+            "cacheEnabled", "clearBrowsingDataOnLaunch", "systemAutofillEnabled", "webViewLoginsEnabled", "geckoLoginsEnabled", "clientCertificateAuthEnabled",
             "zoomEnabled", "desktopMode",
             "browserToolbarEnabled", "hideToolbar", "toolbarShowTitle", "toolbarShowUrl",
             "toolbarShowBack", "toolbarShowForward", "toolbarShowRefresh",
             "toolbarShowConsole", "toolbarShowFind",
+            "hidePluginFloatingButton",
             "showStatusBarInFullscreen",
             "hideStatusBarInVideoFullscreen",
             "showNavigationBarInFullscreen", "showToolbarInFullscreen", "landscapeMode",
@@ -73,15 +92,25 @@ class WebViewConfigBooleanCoverageTest {
         val defaultShellWv = shellWvOf(defaultShell)
 
         val flippedWv = flipAllBooleans(defaultApp.webViewConfig)
-        val flippedApp = defaultApp.copy(webViewConfig = flippedWv)
-        val flippedShell = roundTrip(flippedApp)
-        val flippedShellWv = shellWvOf(flippedShell)
+        val cases = listOf(
+            flippedWv,
+            WebViewConfig(
+                browserToolbarEnabled = true,
+                popupBlockerEnabled = true,
+                openExternalLinks = true,
+                openDownloadedApks = true,
+                resumeLastPageOnLaunch = true,
+                enableMediaSession = false,
+                autoRefreshEnabled = true,
+                autoRefreshShowCountdown = true,
+                pwaOfflineEnabled = true
+            )
+        ).map { shellWvOf(roundTrip(defaultApp.copy(webViewConfig = it))) }
 
-        val shellWvFields = flippedShellWv.javaClass.declaredFields.associateBy { it.name }
+        val shellWvFields = defaultShellWv.javaClass.declaredFields.associateBy { it.name }
 
         val knownDerivedOrIntentional = setOf(
-            "allowFileAccess", "allowFileAccessFromFileURLs",
-            "allowUniversalAccessFromFileURLs", "cacheEnabled",
+            "allowFileAccess", "cacheEnabled",
             "pwaOfflineEnabled", "staticAssetPackIncludeImages", "staticAssetPackIncludeCdn",
             "enableAppReturn"
         )
@@ -101,9 +130,8 @@ class WebViewConfigBooleanCoverageTest {
                 continue
             }
             shellField.isAccessible = true
-            val flippedValue = readBool(shellField, flippedShellWv)
             val defaultValue = readBool(shellField, defaultShellWv)
-            if (flippedValue == defaultValue) {
+            if (cases.none { readBool(shellField, it) != defaultValue }) {
                 notFlipped.add(name)
             }
         }
@@ -136,8 +164,7 @@ class WebViewConfigBooleanCoverageTest {
             .toSet()
 
         val knownDerivedOrIntentional = setOf(
-            "allowFileAccess", "allowFileAccessFromFileURLs",
-            "allowUniversalAccessFromFileURLs", "cacheEnabled",
+            "allowFileAccess", "cacheEnabled",
             "pwaOfflineEnabled", "staticAssetPackIncludeImages", "staticAssetPackIncludeCdn",
             "enableAppReturn"
         )
@@ -172,6 +199,9 @@ class WebViewConfigBooleanCoverageTest {
             url = "https://t.example.com",
             webViewConfig = WebViewConfig(
                 userAgentMode = com.webtoapp.data.model.UserAgentMode.CHROME_DESKTOP,
+                controlAccent = com.webtoapp.data.model.ControlAccentConfig(true, "#AF0873", false, "#18D5B0", true, "#6044EE88"),
+                virtualController = com.webtoapp.data.model.VirtualControllerConfig(true, 5).duplicate("Desk"),
+                browserLaunch = com.webtoapp.data.model.BrowserLaunchConfig(mode = "TWA", immersive = true),
                 customUserAgent = "CustomUA/2.0",
                 downloadLocationMode = com.webtoapp.data.model.DownloadLocationMode.CUSTOM,
                 newWindowBehavior = com.webtoapp.data.model.NewWindowBehavior.POPUP_WINDOW,
@@ -184,6 +214,9 @@ class WebViewConfigBooleanCoverageTest {
                 blobInterceptThresholdMb = 10,
                 screenAwakeTimeoutMinutes = 15,
                 pageZoomPercent = 125,
+                ratingTriggerDays = 14,
+                ratingTriggerLaunches = 9,
+                pageZoomBasisPoints = 12504,
                 textZoomPercent = 125,
                 fullscreenContentPaddingDp = 16,
                 fullscreenContentPaddingTopDp = 24,
@@ -209,6 +242,11 @@ class WebViewConfigBooleanCoverageTest {
             assertThat(actual).isEqualTo(expected.toString())
         }
 
+        assertThat(com.webtoapp.ui.shell.buildWebViewConfig(shell).controlAccent).isEqualTo(app.webViewConfig.controlAccent)
+        assertThat(com.webtoapp.ui.shell.buildWebViewConfig(shell).virtualController).isEqualTo(app.webViewConfig.virtualController)
+        assertThat(shell.webViewConfig.controlAccent).isEqualTo(app.webViewConfig.controlAccent)
+        assertThat(shell.webViewConfig.virtualController).isEqualTo(app.webViewConfig.virtualController)
+        assertThat(shell.webViewConfig.browserLaunch).isEqualTo(app.webViewConfig.browserLaunch)
         readShell("userAgentMode", "CHROME_DESKTOP")
         readShell("customUserAgent", "CustomUA/2.0")
         readShell("downloadLocationMode", "CUSTOM")
@@ -221,6 +259,9 @@ class WebViewConfigBooleanCoverageTest {
         readShell("blobInterceptThresholdMb", 10)
         readShell("screenAwakeTimeoutMinutes", 15)
         readShell("pageZoomPercent", 125)
+        readShell("ratingTriggerDays", 14)
+        readShell("ratingTriggerLaunches", 9)
+        readShell("pageZoomBasisPoints", 12504)
         readShell("textZoomPercent", 125)
         readShell("fullscreenContentPaddingDp", 16)
         readShell("fullscreenContentPaddingTopDp", 24)
@@ -446,6 +487,9 @@ class WebViewConfigBooleanCoverageTest {
             allowContentAccess = bool("allowContentAccess"),
             cacheEnabled = bool("cacheEnabled"),
             clearBrowsingDataOnLaunch = bool("clearBrowsingDataOnLaunch"),
+            systemAutofillEnabled = bool("systemAutofillEnabled"),
+            webViewLoginsEnabled = bool("webViewLoginsEnabled"),
+            geckoLoginsEnabled = bool("geckoLoginsEnabled"),
             clientCertificateAuthEnabled = bool("clientCertificateAuthEnabled"),
             zoomEnabled = bool("zoomEnabled"),
             desktopMode = bool("desktopMode"),
@@ -458,6 +502,7 @@ class WebViewConfigBooleanCoverageTest {
             toolbarShowRefresh = bool("toolbarShowRefresh"),
             toolbarShowConsole = bool("toolbarShowConsole"),
             toolbarShowFind = bool("toolbarShowFind"),
+            hidePluginFloatingButton = bool("hidePluginFloatingButton"),
             showStatusBarInFullscreen = bool("showStatusBarInFullscreen"),
             hideStatusBarInVideoFullscreen = bool("hideStatusBarInVideoFullscreen"),
             showNavigationBarInFullscreen = bool("showNavigationBarInFullscreen"),

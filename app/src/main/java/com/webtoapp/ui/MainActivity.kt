@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -24,12 +24,16 @@ import com.webtoapp.ui.agent.components.ChoiceBottomSheet
 import com.webtoapp.ui.agent.components.PermissionDialog
 import com.webtoapp.ui.components.FirstLaunchLanguageScreen
 import com.webtoapp.ui.components.HostStartupPermissionGuide
+import com.webtoapp.ui.animation.DialogBackdrop
+import com.webtoapp.ui.animation.StartupPage
+import com.webtoapp.ui.animation.StartupTransition
+import com.webtoapp.ui.design.LocalDialogBackdrop
 import com.webtoapp.ui.navigation.AppNavigation
 import com.webtoapp.ui.shared.configureEdgeToEdge
 import com.webtoapp.ui.shell.ShellActivity
 import com.webtoapp.ui.theme.CircularRevealOverlay
 import com.webtoapp.ui.theme.LocalThemeRevealState
-import com.webtoapp.ui.theme.WebToAppTheme
+import com.webtoapp.ui.appearance.HostAppearanceTheme
 import com.webtoapp.ui.theme.rememberThemeRevealState
 import com.webtoapp.ui.webview.WebViewActivity
 import kotlinx.coroutines.flow.map
@@ -95,7 +99,7 @@ class MainActivity : ComponentActivity() {
             val hasSelectedLanguage = InitializeLanguage()
             val themeRevealState = rememberThemeRevealState()
 
-            WebToAppTheme { isDarkTheme ->
+            HostAppearanceTheme { isDarkTheme ->
 
                 val themeColors = MaterialTheme.colorScheme
                 LaunchedEffect(isDarkTheme, themeColors.background) {
@@ -113,10 +117,17 @@ class MainActivity : ComponentActivity() {
                 val onboardingCompleted by remember {
                     onboardingPrefs.completedFlow.map<Boolean, Boolean?> { it }
                 }.collectAsState(initial = null)
-                val onboardingScope = rememberCoroutineScope()
+                var firstEditor by rememberSaveable { mutableStateOf<String?>(null) }
                 val startupReady = hasSelectedLanguage == true && onboardingCompleted == true
+                val startupPage = when {
+                    hasSelectedLanguage == false -> StartupPage.Language
+                    hasSelectedLanguage == true && onboardingCompleted == false -> StartupPage.Onboarding
+                    startupReady -> StartupPage.Home
+                    else -> StartupPage.Loading
+                }
 
                 CompositionLocalProvider(
+                    LocalDialogBackdrop provides @Composable { DialogBackdrop() },
                     LocalThemeRevealState provides themeRevealState
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -125,16 +136,24 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.background
                         ) {
-                            if (hasSelectedLanguage == false) {
-                                FirstLaunchLanguageScreen()
-                            } else if (hasSelectedLanguage == true && onboardingCompleted == false) {
-                                com.webtoapp.ui.components.OnboardingScreen(
-                                    onFinished = {
-                                        onboardingScope.launch { onboardingPrefs.setCompleted(true) }
-                                    }
-                                )
-                            } else if (startupReady) {
-                                AppNavigation()
+                            StartupTransition(startupPage) { page ->
+                                when (page) {
+                                    StartupPage.Loading -> Unit
+                                    StartupPage.Language -> FirstLaunchLanguageScreen()
+                                    StartupPage.Onboarding -> com.webtoapp.ui.components.OnboardingScreen(
+                                        onFinished = { editor ->
+                                            firstEditor = editor
+                                            onboardingPrefs.setCompleted(true)
+                                        }
+                                    )
+                                    StartupPage.Home -> AppNavigation(
+                                        initialEditor = firstEditor,
+                                        onEditorOpened = { firstEditor = null },
+                                        startupDialogs = { messages ->
+                                            if (startupReady) HostStartupPermissionGuide(onboardingPrefs, messages)
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -164,8 +183,6 @@ class MainActivity : ComponentActivity() {
                         HostMcpController.prompter.respondChoice(req.id, response)
                     }
                 }
-
-                if (startupReady) HostStartupPermissionGuide(onboardingPrefs)
             }
         }
     }

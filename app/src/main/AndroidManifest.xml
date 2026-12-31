@@ -72,6 +72,9 @@
     
     <queries>
         <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
         
@@ -179,7 +182,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.WebToApp"
-        android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
         android:pageSizeCompat="enabled"
         tools:targetApi="31">
@@ -196,10 +198,48 @@
 
         
         <activity
+            android:name=".ui.widget.WidgetActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.widget.WidgetConfigureActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".ui.widget.DesktopWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/desktop_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".ui.widget.WidgetRefreshService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <activity
+            android:name=".core.backup.RestoreRestartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="${applicationId}.restore"
+            android:process=":restore"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <activity
             android:name=".ui.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WebToApp">
             <intent-filter>
@@ -234,6 +274,12 @@
         
         
         <activity
+            android:name=".core.lightentry.EntryLaunchActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.WebToApp.Transparent" />
+
+        <activity
             android:name=".ui.webview.WebViewActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:exported="false"
@@ -250,6 +296,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="standard"
             android:documentLaunchMode="intoExisting"
+            android:autoRemoveFromRecents="true"
             android:maxRecents="15"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WebToApp.Shell" />
@@ -272,6 +319,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="standard"
             android:documentLaunchMode="intoExisting"
+            android:autoRemoveFromRecents="true"
             android:maxRecents="15"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WebToApp.Shell" />
@@ -294,6 +342,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="standard"
             android:documentLaunchMode="intoExisting"
+            android:autoRemoveFromRecents="true"
             android:maxRecents="15"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WebToApp.Shell" />
@@ -316,6 +365,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="standard"
             android:documentLaunchMode="intoExisting"
+            android:autoRemoveFromRecents="true"
             android:maxRecents="15"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.WebToApp.Shell" />
@@ -386,6 +436,12 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+
+        <provider
+            android:name=".ui.appearance.SystemPaletteProvider"
+            android:authorities="${applicationId}.systempalette"
+            android:exported="false"
+            android:process=":systempalette" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -481,6 +537,38 @@
         </service>
 
         
+        <activity
+            android:name=".core.notification.SmartPushSettingsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.NOTIFICATION_PREFERENCES" />
+            </intent-filter>
+        </activity>
+        <receiver android:name="org.unifiedpush.android.connector.internal.MessagingReceiverImpl" tools:node="remove" />
+        <receiver
+            android:name=".core.notification.SmartPushReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.TEMP_UNAVAILABLE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".core.notification.NotificationNetworkReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".core.notification.NotificationJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".core.notification.NotificationPollingService"
             android:enabled="true"
@@ -494,6 +582,8 @@
         
         <service
             android:name=".core.notification.NotificationWebSocketService"
+            android:process=":notifications"
+            android:stopWithTask="false"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -502,13 +592,6 @@
                 android:value="notification_websocket" />
         </service>
         
-        <service
-            android:name=".core.notification.NotificationFcmService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
 
         
         

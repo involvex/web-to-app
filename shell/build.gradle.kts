@@ -43,8 +43,8 @@ android {
         minSdk = 23
 
         targetSdk = 35
-        versionCode = 94
-        versionName = "3.0.0"
+        versionCode = 99
+        versionName = "3.2.0"
 
         buildConfigField("boolean", "SHELL_RUNTIME_ONLY", "true")
         buildConfigField("boolean", "FDROID", isFdroidBuild.toString())
@@ -102,14 +102,6 @@ android {
             )
             res.srcDirs("../app/src/main/res")
             assets.srcDirs("src/main/assets", "build/generated/shellRuntimeAssets")
-        }
-        if (isFdroidBuild) {
-            getByName("debug") {
-                manifest.srcFile("src/fdroid/AndroidManifest.xml")
-            }
-            getByName("release") {
-                manifest.srcFile("src/fdroid/AndroidManifest.xml")
-            }
         }
     }
 
@@ -210,6 +202,7 @@ val syncShellRuntimeSources by tasks.registering(Sync::class) {
 
         "**/ui/shell/**",
         "**/ui/theme/**",
+        "**/ui/appearance/SystemPalette.kt",
         "**/ui/shared/**",
         "**/ui/design/**",
         "**/ui/plugin/**",
@@ -252,7 +245,6 @@ val syncShellRuntimeSources by tasks.registering(Sync::class) {
         "com/webtoapp/data/converter/**",
 
         "**/ui/components/announcement/AnnouncementTemplates.kt",
-        "**/ui/components/PremiumComponents.kt",
         "**/ui/components/EnhancedActivationDialog.kt",
         "**/ui/components/RemainingDaysNoticeDialog.kt",
         "**/ui/components/WebSwipeRefreshLayout.kt",
@@ -404,13 +396,17 @@ val generateShellStrings by tasks.registering(GenerateShellStringsTask::class) {
 
 tasks.named("preBuild") { dependsOn(generateShellStrings) }
 
-val syncShellRuntimeAssets by tasks.registering(Copy::class) {
+val syncShellRuntimeAssets by tasks.registering(Sync::class) {
     description = "Mirror runtime-only asset files from app module to shell template (single source of truth: app/src/main/assets)."
     group = "build"
 
     from("../app/src/main/assets") {
 
+        include("legal/**")
+        include("sample_projects/ui/*.notice.txt")
         include("php_router_server.php")
+        include("webview_login.js")
+        include("desktop/offline.js")
 
         include("web_extensions/**")
     }
@@ -534,7 +530,10 @@ androidComponents {
     }
 }
 
+apply(from = rootProject.file("gradle/third-party-notices.gradle"))
+
 dependencies {
+    implementation("com.airbnb.android:lottie:6.7.1")
 
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
@@ -568,18 +567,19 @@ dependencies {
 
     implementation("com.google.code.gson:gson:2.10.1")
 
+    implementation("org.unifiedpush.android:connector:3.3.6") {
+        exclude(group = "com.google.crypto.tink", module = "tink")
+    }
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
+    implementation("org.jsoup:jsoup:1.18.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
-
-    if (!isFdroidBuild) {
-        implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-        implementation("com.google.firebase:firebase-messaging")
-    }
 
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.78.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
 
     implementation("androidx.webkit:webkit:1.15.0")
+    implementation("androidx.browser:browser:1.9.0")
 
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 

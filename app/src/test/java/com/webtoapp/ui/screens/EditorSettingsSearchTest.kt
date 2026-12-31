@@ -5,6 +5,7 @@ import com.webtoapp.core.i18n.AppLanguage
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.data.model.AppType
 import com.webtoapp.data.model.ExportPermissionCatalog
+import com.webtoapp.data.model.WebViewConfig
 import com.webtoapp.ui.design.WtaSettingReveal
 import org.junit.After
 import org.junit.Test
@@ -12,9 +13,121 @@ import org.junit.Test
 class EditorSettingsSearchTest {
     private val previousLanguage = Strings.lang
 
+    @Test
+    fun lottieControlsLeadToSplashImportInEveryLanguage() {
+        for (language in AppLanguage.entries) {
+            Strings.setLanguage(language)
+            val catalog = search()
+            for (query in listOf("Lottie", Strings.lottieScale, Strings.lottiePlays)) {
+                val entry = catalog.find(query).single { it.title == Strings.selectLottie }
+                assertThat(entry.path).containsExactly(Strings.splashScreen, Strings.selectLottie).inOrder()
+            }
+        }
+    }
+
+    @Test
+    fun pluginButtonSearchRevealsPluginSettingsInEveryLanguage() {
+        for (language in AppLanguage.entries) {
+            Strings.setLanguage(language)
+            val title = Strings.hidePluginFloatingButton
+            val entry = search().find(title).single { it.title == title }
+            assertThat(entry.path).containsExactly(Strings.pluginsTitle, title).inOrder()
+        }
+    }
+
+    @Test
+    fun faviconSearchRevealsIconControlsInEveryLanguage() {
+        for (language in AppLanguage.entries) {
+            Strings.setLanguage(language)
+            val entry = search().find("favicon").single { it.title == Strings.autoAppIcon }
+            assertThat(entry.path).containsExactly(Strings.labelAppName, Strings.labelIcon, Strings.autoAppIcon).inOrder()
+        }
+    }
+
+    @Test
+    fun cleartextPolicyAndItsHostEditorAreSearchableInEveryLanguage() {
+        for (language in AppLanguage.entries) {
+            Strings.setLanguage(language)
+            val entry = search().find("allowlist").single { it.title == Strings.cleartextHostsLabel }
+            assertThat(entry.path).containsExactly(
+                Strings.apkExportConfig, Strings.networkTrustTitle, Strings.cleartextPolicyTitle, Strings.cleartextHostsLabel
+            ).inOrder()
+            assertThat(search().find(Strings.cleartextTrafficAllowed).map { it.title }).contains(Strings.cleartextPolicyTitle)
+        }
+    }
+
     @After
     fun restoreLanguage() {
         Strings.setLanguage(previousLanguage)
+    }
+
+    @Test
+    fun linkOpeningDefaultsToInAppAndPreservesLegacyChoices() {
+        val base = WebViewConfig(javaScriptEnabled = false)
+        assertThat(WebViewConfig().linkOpeningMode).isEqualTo(LinkOpeningMode.IN_APP)
+        val external = base.copy(openExternalLinks = true)
+        val tapped = base.copy(openTappedLinksInBrowser = true)
+        val conflicting = external.copy(openTappedLinksInBrowser = true)
+        assertThat(external.linkOpeningMode).isEqualTo(LinkOpeningMode.EXTERNAL_ONLY)
+        assertThat(tapped.linkOpeningMode).isEqualTo(LinkOpeningMode.ALL_TAPPED)
+        assertThat(conflicting.linkOpeningMode).isEqualTo(LinkOpeningMode.ALL_TAPPED)
+        for (config in listOf(base, external, tapped, conflicting)) {
+            assertThat(config.withLinkOpeningMode(LinkOpeningMode.IN_APP)).isEqualTo(base)
+            assertThat(config.withLinkOpeningMode(LinkOpeningMode.EXTERNAL_ONLY)).isEqualTo(external)
+            assertThat(config.withLinkOpeningMode(LinkOpeningMode.ALL_TAPPED)).isEqualTo(tapped)
+        }
+    }
+
+    @Test
+    fun oldLinkSettingsAndInAppModeLeadToTheMatchingOption() {
+        for (language in AppLanguage.entries) {
+            Strings.setLanguage(language)
+            val index = search()
+            for ((query, mode) in listOf(
+                Strings.openLinksInApp to LinkOpeningMode.IN_APP,
+                Strings.externalLinksSetting to LinkOpeningMode.EXTERNAL_ONLY,
+                Strings.openTappedLinksInBrowser to LinkOpeningMode.ALL_TAPPED
+            )) {
+                val entry = index.find(query).single { it.title == mode.title }
+                assertThat(entry.path).containsExactly(
+                    Strings.advancedSettings, Strings.sectionNavigation, Strings.linkOpeningMode, mode.title
+                ).inOrder()
+            }
+        }
+    }
+
+    @Test
+    fun loginSettingsAreSearchableForEachSupportedEngine() {
+        Strings.setLanguage(AppLanguage.ENGLISH)
+        for (title in listOf(Strings.webViewLogins, Strings.geckoLogins, Strings.manageGeckoLogins)) {
+            val entries = search().find(title).filter { it.title == title }
+            if (title == Strings.geckoLogins && com.webtoapp.BuildConfig.FDROID) assertThat(entries).isEmpty()
+            else assertThat(entries.single().path).containsExactly(
+                Strings.specialSettingsTitle, Strings.specialBrowsingSectionTitle, title
+            ).inOrder()
+        }
+    }
+
+    @Test
+    fun systemAutofillIsDiscoverableByNameAndPasswordInBrowsingSettings() {
+        Strings.setLanguage(AppLanguage.CHINESE)
+        for (query in listOf("系统自动填充", "Autofill", "密码管理器")) {
+            val entry = search().find(query).single { it.title == Strings.systemAutofillTitle }
+            assertThat(entry.card).isEqualTo(EditorConfigCard.SPECIAL)
+            assertThat(entry.path).containsExactly(
+                Strings.specialSettingsTitle, Strings.specialBrowsingSectionTitle, Strings.systemAutofillTitle
+            ).inOrder()
+        }
+    }
+
+    @Test
+    fun `website download control is searchable inside download settings`() {
+        Strings.setLanguage(AppLanguage.CHINESE)
+        val entry = search().find("website downloads").first()
+        assertThat(entry.card).isEqualTo(EditorConfigCard.BROWSER_ADVANCED)
+        assertThat(entry.path).containsExactly(
+            Strings.advancedSettings, Strings.download, Strings.allowWebsiteDownloads
+        ).inOrder()
     }
 
     @Test
@@ -72,8 +185,8 @@ class EditorSettingsSearchTest {
         assertThat(image.map { it.title }).containsNoneOf(Strings.labelUrl, Strings.resumeLastPageOnLaunchTitle, Strings.audioMixingTitle)
         assertThat(web.map { it.title }).containsAtLeast(Strings.webTextSize, Strings.autoRefreshIntervalLabel, Strings.fwLockPosition)
         assertThat(EditorConfigCard.PWA.listIndex(AppType.WEB, hasError = false)).isEqualTo(2)
-        assertThat(EditorConfigCard.EXPORT.listIndex(AppType.WEB, hasError = false)).isEqualTo(25)
-        assertThat(EditorConfigCard.EXPORT.listIndex(AppType.IMAGE, hasError = true)).isEqualTo(25)
+        assertThat(EditorConfigCard.EXPORT.listIndex(AppType.WEB, hasError = false)).isEqualTo(29)
+        assertThat(EditorConfigCard.EXPORT.listIndex(AppType.IMAGE, hasError = true)).isEqualTo(26)
     }
 
     @Test
@@ -97,6 +210,78 @@ class EditorSettingsSearchTest {
 
         assertThat(reveal.rank("Camera", groupHeader = true)).isEqualTo(2)
         assertThat(reveal.rank("Camera", groupHeader = false)).isEqualTo(3)
+    }
+
+    @Test
+    fun directoryMatchesVisibleCardsAndIncludesTheMultiSiteUrlField() {
+        for (type in AppType.entries) {
+            val search = EditorSettingsSearch(editorSettingsCatalog(type, hasAudioMixing = true))
+            assertThat(search.directory.map { it.card })
+                .containsExactlyElementsIn(EditorConfigCard.entries.filter { it.isVisible(type) }).inOrder()
+            val url = search.find(Strings.labelUrl).any { it.card == EditorConfigCard.BASIC_INFO && it.title == Strings.labelUrl }
+            assertThat(url).isEqualTo(type == AppType.WEB || type == AppType.MULTI_WEB)
+        }
+    }
+
+    @Test
+    fun browserLaunchUsesWebOnlyControlsAndKeepsVisibleIndices() {
+        Strings.setLanguage(AppLanguage.ENGLISH)
+        val twa = editorSettingsCatalog(AppType.WEB, true, "TWA")
+        val cards = twa.map { it.card }.distinct()
+        assertThat(cards).containsExactly(
+            EditorConfigCard.BASIC_INFO, EditorConfigCard.WEB_LAUNCH, EditorConfigCard.ORIENTATION,
+            EditorConfigCard.SPLASH, EditorConfigCard.ANNOUNCEMENT, EditorConfigCard.ACTIVATION, EditorConfigCard.EXPORT
+        ).inOrder()
+        assertThat(EditorConfigCard.EXPORT.listIndex(AppType.WEB, false, true)).isEqualTo(11)
+        assertThat(EditorSettingsSearch(twa).find("assetlinks.json").first().title).isEqualTo(Strings.twaVerify)
+        assertThat(EditorSettingsSearch(twa).find("SHA-256").map { it.title }).contains(Strings.twaPlayKey)
+        assertThat(twa.map { it.title }).doesNotContain(Strings.networkTrustTitle)
+        assertThat(editorSettingsCatalog(AppType.WEB, true, "CUSTOM_TABS").map { it.title }).doesNotContain(Strings.twaOrigins)
+        assertThat(editorSettingsCatalog(AppType.HTML, true).map { it.title }).doesNotContain(Strings.webLaunchMode)
+        assertThat(search().find("TWA").map { it.title }).contains(Strings.webLaunchMode)
+    }
+
+    @Test
+    fun virtualControllerIsSearchableOnlyForEmbeddedPages() {
+        Strings.setLanguage(AppLanguage.ENGLISH)
+        assertThat(search().find("gamepad").map { it.title }).contains(Strings.virtualController)
+        val entry = search().find(Strings.controllerLayout).first { it.title == Strings.controllerLayout }
+        assertThat(entry.path).containsExactly(Strings.virtualController, Strings.controllerLayout).inOrder()
+        for (mode in listOf("CUSTOM_TABS", "TWA")) {
+            assertThat(editorSettingsCatalog(AppType.WEB, true, mode).map { it.card }).doesNotContain(EditorConfigCard.CONTROLLER)
+        }
+        assertThat(editorSettingsCatalog(AppType.HTML, true).map { it.card }).contains(EditorConfigCard.CONTROLLER)
+    }
+
+    @Test
+    fun selectionAndAccentSearchTargetEmbeddedPagesWithoutChangingDefaults() {
+        Strings.setLanguage(AppLanguage.ENGLISH)
+        val results = search()
+        assertThat(results.find("selection handles").map { it.title }).contains(Strings.controlAccent)
+        val target = results.find(Strings.selectionBackground).first { it.card == EditorConfigCard.CONTROL_ACCENT && it.title == Strings.selectionBackground }
+        assertThat(target.path).containsExactly(Strings.controlAccent, Strings.pageSelectionColor, Strings.selectionBackground).inOrder()
+        for (mode in listOf("CUSTOM_TABS", "TWA")) {
+            assertThat(editorSettingsCatalog(AppType.WEB, true, mode).map { it.card }).doesNotContain(EditorConfigCard.CONTROL_ACCENT)
+        }
+        assertThat(editorSettingsCatalog(AppType.HTML, true).map { it.card }).contains(EditorConfigCard.CONTROL_ACCENT)
+        assertThat(EditorConfigCard.CONTROL_ACCENT.isVisible(AppType.GALLERY)).isFalse()
+    }
+
+    @Test
+    fun documentsProviderSearchRevealsNestedOptionsWithoutOfferingRuntimeDataOnWeb() {
+        for (language in AppLanguage.entries) {
+            Strings.setLanguage(language)
+            val index = search()
+            val provider = index.find("DocumentsProvider").single { it.title == Strings.documentsProvider }
+            assertThat(provider.path).containsExactly(Strings.apkExportConfig, Strings.editorFilesLogs, Strings.documentsProvider).inOrder()
+            val option = index.find(Strings.documentsDownloads).single { it.title == Strings.documentsDownloads }
+            assertThat(option.path).containsExactly(
+                Strings.apkExportConfig, Strings.editorFilesLogs, Strings.documentsProvider, Strings.documentsDownloads
+            ).inOrder()
+            assertThat(index.find("WTA_DATA_DIR").map { it.title }).doesNotContain(Strings.documentsData)
+            val node = EditorSettingsSearch(editorSettingsCatalog(AppType.NODEJS_APP, hasAudioMixing = false))
+            assertThat(node.find("WTA_DATA_DIR").map { it.title }).contains(Strings.documentsData)
+        }
     }
 
     private fun search() = EditorSettingsSearch(editorSettingsCatalog(AppType.WEB, hasAudioMixing = true))

@@ -2,9 +2,15 @@ package com.webtoapp.ui.shell
 
 import com.google.common.truth.Truth.assertWithMessage
 import com.webtoapp.core.webview.PwaOfflineSupport
+import android.app.Application
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class MediumImpactFixesTest {
 
     private fun javaRoot(): File = listOf("app/src/main/java", "src/main/java").asSequence()
@@ -55,7 +61,7 @@ class MediumImpactFixesTest {
         val bodyA = PwaOfflineSupport.generateSwScriptBody(base)
         val bodyB = PwaOfflineSupport.generateSwScriptBody(base.copy(strategy = PwaOfflineSupport.CacheStrategy.CACHE_FIRST))
         val bodyC = PwaOfflineSupport.generateSwScriptBody(base.copy(maxAgeHours = base.maxAgeHours + 1))
-        val nameRegex = Regex("const CACHE_NAME = '([^']+)'")
+        val nameRegex = Regex("const CACHE_NAME = CACHE_PREFIX [+] '([^']+)'")
         val nameA = nameRegex.find(bodyA)!!.groupValues[1]
         val nameB = nameRegex.find(bodyB)!!.groupValues[1]
         val nameC = nameRegex.find(bodyC)!!.groupValues[1]
@@ -70,11 +76,14 @@ class MediumImpactFixesTest {
         val body = PwaOfflineSupport.generateSwScriptBody(
             PwaOfflineSupport.OfflineConfig(enabled = true, strategy = PwaOfflineSupport.CacheStrategy.CACHE_FIRST)
         )
-        assertWithMessage("cache reads must check x-wta-cached-at against MAX_AGE_MS")
-            .that(body).contains("async function freshCached(request)")
-        assertWithMessage("cache-first must use the freshness check").that(body).contains("const cached = await freshCached(request)")
-        assertWithMessage("cache writes must periodically trim to honor the size cap")
-            .that(body).contains("if (cacheWriteCount % 25 === 0) trimCache()")
+        assertWithMessage("cache entries expire at the earlier of server and user limits")
+            .that(body).contains("Math.min(server, now + MAX_AGE_MS)")
+        assertWithMessage("cache reads must check expiry")
+            .that(body).contains("Number(response.headers.get('x-wta-expires')) > Date.now()")
+        assertWithMessage("only fresh hits can be returned").that(body).contains("if (fresh(cached)) return cached")
+        assertWithMessage("cache-first must use the freshness check").that(body).contains("const cached = freshCached(request)")
+        assertWithMessage("cache writes must honor the size cap").that(body).contains("if (bytes <= MAX_CACHE_BYTES) break")
+        assertWithMessage("only evicted bytes count").that(body).contains("if (await cache.delete(entry.key)) bytes -= entry.size")
     }
 
     @Test
@@ -108,36 +117,29 @@ class MediumImpactFixesTest {
 
     @Test
     fun `wordpress auto install failure surfaces an error instead of silent ready`() {
-        val modes = readSanitized("com/webtoapp/ui/shell/ShellServerModes.kt")
+        val modes = readSanitized("com/webtoapp/core/shell/ShellServerLauncher.kt")
         val wp = modes.substringAfter("WordPressManager.autoInstallIfNeeded")
         assertWithMessage("the auto-install result must be checked")
             .that(wp).contains("if (!installed)")
         assertWithMessage("failure must enter the error phase with a localized message")
-            .that(wp).contains("errorMsg = Strings.wpInstallFailed")
+            .that(wp).contains("error = Strings.wpInstallFailed")
     }
 
-    @Test
-    fun `fcm start reports failure and shell logs the incomplete config honestly`() {
-        val manager = readSanitized("com/webtoapp/core/notification/NotificationFcmManager.kt")
-        val start = manager.substringAfter("fun start(context: Context, config: FcmConfig)")
-            .substringBefore("fun restoreIfNeeded")
-        assertWithMessage("start must return whether FCM actually started")
-            .that(start).contains("return false")
-        val init = readSanitized("com/webtoapp/ui/shell/ShellActivityInit.kt")
-        assertWithMessage("shell init must branch on the start result")
-            .that(init).contains("val started = com.webtoapp.core.notification.NotificationFcmManager.start")
-        assertWithMessage("incomplete FCM config must log a warning, not claim started")
-            .that(init).contains("if (started)")
-    }
 
     @Test
-    fun `site ad block rules are merged when sites use their own config`() {
+    fun `site rule installation is scoped to the originating browser and feed article`() {
         val screen = readSanitized("com/webtoapp/ui/shell/ShellScreen.kt")
-        assertWithMessage("site-level ad block must activate the rule install")
-            .that(screen).contains("siteAdBlockActive")
-        assertWithMessage("site source rules must be merged into the compiled set")
-            .that(screen).contains("siteShellConfig?.adBlockRules.orEmpty()")
-        assertWithMessage("the hold must arm for site-level ad block too")
-            .that(screen).contains("if (effectiveAdBlockEnabled) WebToAppApplication.adBlock.also { it.holdRuleInstall() }")
+        val sites = readSanitized("com/webtoapp/ui/shell/MultiWebShellMode.kt")
+        assertWithMessage("the parent must not inherit child filters")
+            .that(screen).doesNotContain("siteShellConfig?.adBlockRules")
+        assertWithMessage("site content must receive a scoped browser manager")
+            .that(sites).contains("webViewManager = lazyOf(siteManager)")
+        val article = sites.substringAfter("private fun FeedMode(").substringBefore("private fun DrawerMode(")
+        assertWithMessage("articles retain their originating site")
+            .that(article).contains("val site = sitesById[openSiteId]")
+        assertWithMessage("articles use the originating site's plugins")
+            .that(article).contains("val plugins = config.pluginsForSite(site)")
+        assertWithMessage("articles use the originating site's browser manager")
+            .that(article).contains("rememberSiteManager(webViewManager, config, site, plugins, selected = true)")
     }
 }

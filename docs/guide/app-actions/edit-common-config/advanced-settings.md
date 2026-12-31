@@ -8,23 +8,58 @@ A broad set of browser behavior toggles. This card collects the advanced `WebVie
 
 - **User agent** — the first block of this card. System default, a desktop flavor, or a custom string (`userAgentMode`, `customUserAgent`). Export writes this choice. The HTTP `User-Agent` and `Sec-CH-UA*` stay a pair, including architecture and model. Choosing Custom clears a leftover kernel flavor and turns kernel disguise off, so the typed string is the identity. A desktop flavor also turns desktop mode on.
 - **Desktop mode** — request the desktop site (`desktopMode`). The switch sits on the same block.
-- **Zoom** — enable pinch zoom (`zoomEnabled`).
-- **Page zoom** — set an initial whole-page scale per app using a preset (50%–150%) or a custom percentage. System WebView applies the setting before loading the page, even with JavaScript disabled. At a custom scale, WebView sizes the viewport to the app window and the configured zoom takes precedence over custom viewport modes. GeckoView applies the setting through the page's viewport meta tag. Legacy values of `0` use the default of 100%.
-- **Webpage text size** — use the slider to choose 50%–200% in 5% steps, then confirm to save the value for this app. The setting works in System WebView and GeckoView and can be combined with initial page zoom. Use **Reset** to return to the engine's default text sizing.
-- **Viewport mode** — default or a custom viewport width (`viewportMode`, `customViewportWidth`).
 
-## Navigation & refresh
+### Page layout
 
-- **Swipe refresh** — pull-to-refresh (`swipeRefreshEnabled`).
+Choose one option under **Engine & Display → Page layout**. The common editor, APK builder and desktop exporter share this project setting.
+
+| Desired result | Choose |
+| --- | --- |
+| Use the website and browser defaults | Standard |
+| Shrink an oversized Unity or Canvas surface to fit the window | Fit Screen |
+| Lay out the page at 980 pixels | Desktop Viewport |
+| Specify a layout width | Custom viewport width from 320 to 3840 pixels |
+| Scale the entire page | Initial Page Zoom from 25% to 500% with up to two decimal places |
+
+Choosing a viewport clears fixed zoom. Choosing zoom clears the fixed width. Resetting zoom to 100% restores Standard. If an older project specifies both, a non-default zoom takes priority. Desktop mode in the browser identity settings still controls the user agent sent to the site.
+
+**Allow manual zoom** controls zoom gestures or shortcuts after launch. **Webpage Text Size** adjusts text independently from 50% to 200% in 5% steps. Neither setting changes the layout choice.
+
+Windows, macOS and Linux recalculate fixed-width zoom when the window changes width. The scale stays between 25% and 500%, so very narrow or very wide windows may miss the target width. Canvas fitting and desktop text sizing require JavaScript. Android also uses JavaScript for custom viewport widths and GeckoView initial zoom.
+
+Desktop multi-site apps scale each site once and keep the tab bar at its original size. Per-site layouts take precedence when enabled. Cross-origin and sandboxed frames can prevent the outer page from changing their text size.
+
+### JavaScript and DOM storage
+
+Change these under **Engine & Display**. The HTML editor, common settings and build screens save the same choices. If an older project contains conflicting values, the option starts off. Turn it on from any of these screens to update both values. The desktop page toolbar and refresh controls require JavaScript.
+
+## Navigation & Interaction
+
+Changes made on the APK or desktop build screen also update the project. Choose the button position under [Toolbar](/guide/app-actions/edit-common-config/browser-toolbar).
+
+| Back Button Behavior | Action |
+| --- | --- |
+| Go back in history | Go to the previous page. With no previous page, press again within 2.5 seconds of the prompt to exit. |
+| Exit at first page | Go back if possible and exit on one press at the first page. |
+| Exit app | Exit even when a previous page is available. |
+| Run JavaScript | Dispatch a cancelable `wta:back` event. The page can call `preventDefault()` to take over. Otherwise, go back in history. |
+
+With JavaScript off, Run JavaScript uses Go back in history. **Back Navigation State Preservation** requires JavaScript and is inactive for Exit app. Desktop shortcuts include **Alt + ←** and, on macOS, **⌘ + [**.
+
+- **Swipe refresh** can start at the top edge or anywhere on the page while scrolled to the top.
 - **Edge overscroll** — on by default (`overscrollEffectEnabled`). Off stops the Android 12+ stretch on the system WebView and GeckoView's own edge effect. Pull-to-refresh still works. A page's own scripted bounce is unchanged.
-- **Auto refresh** — reloads the page at the configured interval while the app is in the foreground. If the interval expires in the background, the page reloads once when you return. The countdown is optional (`autoRefreshEnabled`, `autoRefreshIntervalSec`, `autoRefreshShowCountdown`).
+- **Auto refresh** — reloads the page every 5 to 600 seconds while the app is in the foreground. If the interval expires in the background, the page reloads once when you return. The countdown is optional (`autoRefreshEnabled`, `autoRefreshIntervalSec`, `autoRefreshShowCountdown`).
 - **New-window behavior** — how popups/new windows open (`newWindowBehavior`: same window, external, popup, …). A script-opened window, and an OAuth host, stays a real child window so popup sign-in can reach `window.opener`. Block still blocks.
 - **Popup blocker** — block popups (`popupBlockerEnabled`).
-- **Open Tapped Links in Browser** — in **Advanced settings → Navigation & Interaction**, enable this for a bookmark dashboard or NAS homepage. Tapped web links, including links on the same host or another port, open in the system browser. In-page anchors, recognized sign-in requests, and automatic redirects are handled in the app. The setting starts off. Dashboard cards that look up a service address after a tap and then open a new window also use the default browser.
+- **Open links** groups three choices under **Advanced settings → Navigation & Interaction**. Existing projects keep their previous behavior.
+  - **Open in the app** is the default.
+  - **Open only external links in the browser** keeps navigation within the site in the app.
+  - **Open all tapped links in the browser** also sends links on the same host or another port to the default browser. This works for dashboard cards that look up a service address before opening a new window. In-page anchors, recognized sign-in requests and automatic redirects stay in the app.
 
 ## Downloads
 
 - **Downloads** — enable downloads and choose a location (`downloadEnabled`, `downloadLocationMode`: system Downloads, app-private, a custom SAF folder, or **Choose each time**). Choose each time opens the system save dialog for every download, including blob, data, and media files. Cancelling the dialog writes nothing. The default stays system Downloads.
+  - **Custom folder** access is granted separately to each installed app. If prompted on the first download or after losing access, pick a folder and allow access. The app remembers it after a successful save. **Save as** and **Save to Downloads just this once** (Android 10 and later) apply only to the current file. Cancelling leaves no private copy.
 - **Open the installer after downloading an APK** — turn this on under **Navigation & Interaction** and rebuild the app. When an APK download finishes in the foreground, Android asks you to confirm installation. If you leave the app, tap **Install** in the completion notification. Android may ask you to allow installs from this source the first time.
 
 ## Networking & privacy

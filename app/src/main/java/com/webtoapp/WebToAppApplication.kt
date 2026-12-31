@@ -25,7 +25,9 @@ import com.webtoapp.data.database.AppDatabase
 import com.webtoapp.data.repository.WebAppRepository
 import com.webtoapp.data.repository.AppCategoryRepository
 import com.webtoapp.di.appModules
+import com.webtoapp.ui.appearance.SystemPaletteUpdates
 import com.webtoapp.ui.webview.PreviewTrust
+import com.webtoapp.ui.webview.WebViewDocumentActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,27 +59,38 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
     val screenshotService: com.webtoapp.core.stats.WebsiteScreenshotService by inject()
 
     private var previewTrust = PreviewTrust.HOST
+    private var geckoChild = false
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        if (isPaletteProcess() || currentProcessName == "$packageName:restore") return
+        if (!BuildConfig.FDROID) {
+            val provisioner = com.webtoapp.core.engine.GeckoRuntimeProvisioner
+            if (provisioner.isGeckoChildProcess()) {
+                geckoChild = true
+                provisioner.preloadDownloadedLibs(base)
+                return
+            }
+            if (currentProcessName == "$packageName:crashhelper") {
+                geckoChild = true
+                provisioner.ensureNativeLibsVisible(base)
+                return
+            }
+        }
         previewTrust = PreviewTrust.inProcess(base)
         if (previewTrust != PreviewTrust.HOST && PreviewTrust.supportsSeparateData(base)) {
             previewTrust.initialize(base)
         }
-        if (BuildConfig.FDROID) return
-        val provisioner = com.webtoapp.core.engine.GeckoRuntimeProvisioner
-        provisioner.ensureNativeLibsVisible(base)
-        if (provisioner.isGeckoChildProcess()) {
-            provisioner.preloadDownloadedLibs(base)
-        }
+        if (!BuildConfig.FDROID) com.webtoapp.core.engine.GeckoRuntimeProvisioner.ensureNativeLibsVisible(base)
     }
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        if (geckoChild || isPaletteProcess() || currentProcessName == "$packageName:restore") return
         Strings.initialize(this)
 
-        if (isNodeJsProcess()) {
+        if (currentProcessName == "$packageName:nodejs") {
             try {
                 AppLogger.init(this)
                 AppLogger.system("Application", ":nodejs 子进程 onCreate (跳过宿主重型 init)")
@@ -93,6 +106,7 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
             return
         }
 
+        if (BuildConfig.FDROID) registerActivityLifecycleCallbacks(com.webtoapp.core.download.RuntimeDownloadConsent)
         com.webtoapp.core.i18n.HostLanguage.applyBlocking(this)
 
         if (GlobalContext.getOrNull() == null) {
@@ -110,6 +124,7 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
             return
         }
 
+        SystemPaletteUpdates.observe(this, appScope)
         appStartupManager = AppStartupManager(
             loggingStartup = LoggingStartup(this),
             shellRuntimeStartup = ShellRuntimeStartup(
@@ -127,12 +142,15 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
                 webAppRepository = webAppRepository,
             ),
             backgroundServicesStartup = BackgroundServicesStartup(
-                webAppRepository = webAppRepository,
                 healthMonitor = healthMonitor,
                 screenshotService = screenshotService,
             ),
             database = database,
         ).also { it.initialize(appScope) }
+
+        appScope.launch {
+            WebViewDocumentActivity.removeEmptyDocumentTasks(this@WebToAppApplication)
+        }
 
         appScope.launch {
             runCatching { HostMcpController.restore(this@WebToAppApplication) }
@@ -152,12 +170,14 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
 
     override fun onLowMemory() {
         super.onLowMemory()
+        if (geckoChild) return
         AppLogger.w("WebToAppApplication", "onLowMemory triggered")
         clearAppCaches()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (geckoChild) return
         val levelName = when (level) {
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> "RUNNING_MODERATE"
             ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> "RUNNING_LOW"
@@ -220,21 +240,18 @@ class WebToAppApplication : Application(), ImageLoaderFactory {
         }
     }
 
-    private fun isNodeJsProcess(): Boolean {
-        return try {
-            val processName = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                Application.getProcessName()
-            } else {
-                runCatching {
-                    val am = getSystemService(android.content.Context.ACTIVITY_SERVICE)
-                        as android.app.ActivityManager
-                    val pid = android.os.Process.myPid()
-                    am.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName
-                }.getOrNull()
-            }
-            processName?.endsWith(":nodejs") == true
-        } catch (_: Exception) {
-            false
+    private fun isPaletteProcess(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 35 && Application.getProcessName() == "$packageName:systempalette"
+
+    private val currentProcessName: String? by lazy {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            runCatching {
+                val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                val pid = android.os.Process.myPid()
+                am.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName
+            }.getOrNull()
         }
     }
 

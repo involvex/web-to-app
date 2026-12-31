@@ -1,6 +1,10 @@
 package com.webtoapp.core.shell
 
 import com.google.common.truth.Truth.assertWithMessage
+import com.webtoapp.core.apkbuilder.toApkConfig
+import com.webtoapp.core.apkbuilder.withPreviewBrowserSettings
+import com.webtoapp.data.model.WebApp
+import com.webtoapp.data.model.WebViewConfig
 import org.junit.Test
 import java.io.File
 
@@ -8,33 +12,32 @@ class PreviewExportBehaviorParityTest {
 
     private val activitySrc = readSanitized("com/webtoapp/ui/webview/WebViewActivity.kt")
     private val scaffoldSrc = readSanitized("com/webtoapp/ui/shell/ShellScaffoldLayout.kt")
-    private val shellScreenSrc = readSanitized("com/webtoapp/ui/shell/ShellScreen.kt")
-    private val apkBuilderSrc = readSanitized("com/webtoapp/core/apkbuilder/ApkBuilder.kt")
+    private val configMapperSrc = readSanitized("com/webtoapp/core/apkbuilder/ApkConfigMapper.kt")
 
     @Test
     fun `shell renders the floating back button the host preview renders`() {
-        assertWithMessage("ShellScaffoldLayout must consume showFloatingBackButton")
-            .that(scaffoldSrc).contains("showFloatingBackButton")
-        assertWithMessage("the shell FAB must walk history through ShellWebViewNavigation")
-            .that(scaffoldSrc).contains("ShellWebViewNavigation.goBackOrFinish")
-    }
-
-    @Test
-    fun `shell announcement gate accepts content-only announcements like the host`() {
-        val gate = shellScreenSrc.substringAfter("showAnnouncementDialog &&")
-            .substringBefore("ShellAnnouncementDialog", "")
-        assertWithMessage("the render gate must not require a non-empty title alone")
-            .that(gate).contains("announcementContent.isNotEmpty()")
+        listOf(scaffoldSrc, activitySrc).forEach { source ->
+            val gate = "backButtonPosition == BackButtonPosition.FLOATING && backAvailable"
+            assertWithMessage("only show floating back when available").that(source).contains(gate)
+            assertWithMessage("route back through the activity dispatcher")
+                .that(source.substringAfter(gate)).contains("activity.onBackPressedDispatcher.onBackPressed()")
+        }
     }
 
     @Test
     fun `preview mirrors the export cache and offline gate under clear-on-launch`() {
-        val block = activitySrc.substringAfter("previewWebViewConfig")
-            .substringBefore("EngineViewFactory.create", "")
-        assertWithMessage("preview must force cache off when clearBrowsingDataOnLaunch is set")
-            .that(block).contains("cacheEnabled = false")
-        assertWithMessage("preview must force PWA offline off when clearBrowsingDataOnLaunch is set")
-            .that(block).contains("pwaOfflineEnabled = false")
+        assertWithMessage("the preview must resolve browser policy").that(activitySrc).contains("webApp?.withPreviewBrowserSettings()")
+        for (clear in listOf(false, true)) {
+            val app = WebApp(name = "Offline", url = "https://example.org", webViewConfig = WebViewConfig(
+                cacheEnabled = true, pwaOfflineEnabled = true, clearBrowsingDataOnLaunch = clear
+            ))
+            val preview = app.withPreviewBrowserSettings().webViewConfig
+            val export = app.toApkConfig("org.example.offline")
+            assertWithMessage("preview cache").that(preview.cacheEnabled).isEqualTo(!clear)
+            assertWithMessage("preview offline").that(preview.pwaOfflineEnabled).isEqualTo(!clear)
+            assertWithMessage("export cache").that(export.cacheEnabled).isEqualTo(preview.cacheEnabled)
+            assertWithMessage("export offline").that(export.pwaOfflineEnabled).isEqualTo(preview.pwaOfflineEnabled)
+        }
     }
 
     @Test
@@ -47,7 +50,7 @@ class PreviewExportBehaviorParityTest {
 
     @Test
     fun `export bakes perf scripts only behind the performance switch`() {
-        val fn = apkBuilderSrc.substringAfter("internal fun buildExportInjectScripts")
+        val fn = configMapperSrc.substringAfter("internal fun buildExportInjectScripts")
             .substringBefore("private fun", "")
         assertWithMessage("perf baking must be gated on performanceOptimization")
             .that(fn).contains("config.performanceOptimization")

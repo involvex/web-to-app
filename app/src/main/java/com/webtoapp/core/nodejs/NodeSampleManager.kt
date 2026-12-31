@@ -14,28 +14,25 @@ object NodeSampleManager {
                 id = "nodejs-express$suffix",
                 name = Strings.sampleNodeExpressName,
                 description = Strings.sampleNodeExpressDesc,
-                frameworkName = "Express",
-                icon = "check_circle",
-                tags = listOf("Express 4", "Todo App", "CRUD"),
-                brandColor = 0xFF259D3D
+                frameworkName = "Node.js",
+                icon = "check",
+                tags = listOf("Node.js", "JSON", "CRUD")
             ),
             TypedSampleProject(
                 id = "nodejs-fastify$suffix",
                 name = Strings.sampleNodeFastifyName,
                 description = Strings.sampleNodeFastifyDesc,
-                frameworkName = "Fastify",
+                frameworkName = "Node.js",
                 icon = "analytics",
-                tags = listOf("Fastify 4", "Dashboard", "Real-time"),
-                brandColor = 0xFF000000
+                tags = listOf("Node.js", "CPU", "RSS")
             ),
             TypedSampleProject(
                 id = "nodejs-koa$suffix",
                 name = Strings.sampleNodeKoaName,
                 description = Strings.sampleNodeKoaDesc,
-                frameworkName = "Koa",
+                frameworkName = "Node.js",
                 icon = "edit_note",
-                tags = listOf("Koa 2", "Markdown", "Notes"),
-                brandColor = 0xFF33333D
+                tags = listOf("Node.js", "Markdown", "JSON")
             )
         )
     }

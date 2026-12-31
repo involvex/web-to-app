@@ -34,10 +34,12 @@ class ServiceLifecycleParityTest {
         val init = read("com/webtoapp/ui/shell/ShellActivityInit.kt")
         val fn = init.substringAfter("fun initNotificationService")
             .substringBefore("fun setTaskDescription", "")
+        assertWithMessage("the shell must apply notification policy").that(fn).contains("SmartNotifications.start(activity, config)")
+        val policy = read("com/webtoapp/core/notification/SmartNotifications.kt")
         assertWithMessage("polling service must be stopped unless the active type is polling")
-            .that(fn).contains("NotificationPollingService.stop(activity)")
+            .that(policy).contains("if (!polling) NotificationPollingService.stop(context)")
         assertWithMessage("websocket service must be stopped unless the active type is websocket")
-            .that(fn).contains("NotificationWebSocketService.stop(activity)")
+            .that(policy).contains("if (!realtime) NotificationWebSocketService.stop(context)")
     }
 
     @Test
@@ -51,12 +53,21 @@ class ServiceLifecycleParityTest {
     }
 
     @Test
-    fun `server modes pass custom php extensions like the launcher path`() {
-        val modes = read("com/webtoapp/ui/shell/ShellServerModes.kt")
-        assertWithMessage("WordPress shell mode must pass custom PHP extensions")
-            .that(modes).contains("customPhpExtensions = config.wordpressConfig.customPhpExtensions")
-        assertWithMessage("PHP shell mode must pass custom PHP extensions")
-            .that(modes).contains("customPhpExtensions = config.phpAppConfig.customPhpExtensions")
+    fun `shell and floating windows use the same launcher for custom extensions`() {
+        val launcher = read("com/webtoapp/core/shell/ShellServerLauncher.kt")
+        for (source in listOf("ui/shell/ShellServerModes", "core/floatingwindow/FloatingWindowService")) {
+            val content = read("com/webtoapp/$source.kt")
+            assertWithMessage(source).that(content).contains("ShellServerLauncher.resolveServerBackedTargetUrl(")
+            assertWithMessage(source).that(content).doesNotContain(".startServer(")
+        }
+        for ((config, field) in listOf(
+            "wordpress" to "customPhpExtensions",
+            "php" to "customPhpExtensions",
+            "python" to "customPythonExtensions",
+            "node" to "customNodeExtensions"
+        )) {
+            assertWithMessage(config).that(launcher).contains("$field = $config.$field")
+        }
     }
 
     @Test
@@ -69,9 +80,19 @@ class ServiceLifecycleParityTest {
     @Test
     fun `multi-web site icons consume faviconUrl`() {
         val mode = read("com/webtoapp/ui/shell/MultiWebShellMode.kt")
+        fun body(name: String) = mode.substringAfter("fun $name(", "").substringBefore("\n}")
+        val content = body("SiteIconContent")
         assertWithMessage("site icon rendering must fall back to faviconUrl")
-            .that(mode).contains("site.faviconUrl")
-        assertWithMessage("the shared site icon component must be used by the tab bars")
-            .that(Regex("SiteIconContent\\(").findAll(mode).count()).isAtLeast(5)
+            .that(content).contains("site.faviconUrl")
+        for (name in listOf("MultiWebTabStrip", "FeedItemCard", "DrawerSiteIcon")) {
+            assertWithMessage("$name must share the icon renderer").that(body(name)).contains("SiteIconContent(")
+        }
+        for (name in listOf("DrawerSiteItem", "DrawerSiteTile")) {
+            assertWithMessage("$name must use the full drawer image").that(body(name)).contains("DrawerSiteIcon(")
+        }
+        assertWithMessage("drawer images must use the plate diameter")
+            .that(body("DrawerSiteIcon")).contains("drawerDiameter = diameter")
+        assertWithMessage("remote drawer icons must crop to fill the circle")
+            .that(content).contains("ContentScale.Crop")
     }
 }

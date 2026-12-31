@@ -1,5 +1,6 @@
 package com.webtoapp.core.backup
 
+import com.webtoapp.core.announcement.toAnnouncement
 import com.webtoapp.core.errorpage.ErrorPageConfig
 import com.webtoapp.core.errorpage.ErrorPageMode
 import com.webtoapp.core.errorpage.ErrorPageStyle
@@ -7,8 +8,6 @@ import com.webtoapp.core.errorpage.MiniGameType
 import com.webtoapp.core.kernel.KernelFlavor
 import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.data.model.ActivationDialogConfig
-import com.webtoapp.data.model.Announcement
-import com.webtoapp.data.model.AnnouncementTemplateType
 import com.webtoapp.data.model.ApkEncryptionConfig
 import com.webtoapp.data.model.ApkExportConfig
 import com.webtoapp.data.model.AppType
@@ -78,6 +77,7 @@ import com.webtoapp.data.model.StatusBarColorMode
 import com.webtoapp.data.model.SwipeRefreshZone
 import com.webtoapp.data.model.ThirdPartyCookieMode
 import com.webtoapp.data.model.TranslateConfig
+import com.webtoapp.data.model.TranslateEngine
 import com.webtoapp.data.model.TranslateLanguage
 import com.webtoapp.data.model.UserAgentMode
 import com.webtoapp.data.model.UserScript
@@ -294,24 +294,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             )
         } else null,
         announcementEnabled = announcementEnabled,
-        announcement = Announcement(
-            title = announcementTitle,
-            content = announcementContent,
-            contentIsHtml = announcementContentIsHtml,
-            linkUrl = announcementLink.ifBlank { null },
-            linkText = announcementLinkText.ifBlank { null },
-            showOnce = announcementShowOnce,
-            enabled = announcementEnabled,
-            version = announcementVersion,
-            template = enumOrDefault(announcementTemplate, AnnouncementTemplateType.MINIMAL),
-            requireConfirmation = announcementRequireConfirmation,
-            allowNeverShow = announcementAllowNeverShow,
-            triggerOnLaunch = announcementTriggerOnLaunch,
-            triggerOnNoNetwork = announcementTriggerOnNoNetwork,
-            triggerIntervalMinutes = announcementTriggerIntervalMinutes,
-            triggerIntervalIncludeLaunch = announcementTriggerIntervalIncludeLaunch,
-            showIcon = announcementShowIcon
-        ),
+        announcement = toAnnouncement().copy(enabled = true),
         adBlockEnabled = adBlockEnabled,
         adBlockRules = adBlockRules,
         adBlockSubscriptions = adBlockSubscriptions,
@@ -319,9 +302,14 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             javaScriptEnabled = wv.javaScriptEnabled,
             domStorageEnabled = wv.domStorageEnabled,
             allowFileAccess = wv.allowFileAccess,
+            allowFileAccessFromFileURLs = wv.allowFileAccessFromFileURLs,
+            allowUniversalAccessFromFileURLs = wv.allowUniversalAccessFromFileURLs,
             allowContentAccess = wv.allowContentAccess,
             cacheEnabled = wv.cacheEnabled,
             clearBrowsingDataOnLaunch = wv.clearBrowsingDataOnLaunch,
+            systemAutofillEnabled = wv.systemAutofillEnabled,
+            webViewLoginsEnabled = wv.webViewLoginsEnabled,
+            geckoLoginsEnabled = wv.geckoLoginsEnabled,
             clientCertificateAuthEnabled = wv.clientCertificateAuthEnabled,
             userAgent = wv.userAgent,
             userAgentMode = enumOrDefault(wv.userAgentMode, UserAgentMode.DEFAULT),
@@ -349,6 +337,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             toolbarShowRefresh = wv.toolbarShowRefresh,
             toolbarShowConsole = wv.toolbarShowConsole,
             toolbarShowFind = wv.toolbarShowFind,
+            hidePluginFloatingButton = wv.hidePluginFloatingButton,
             hideToolbar = wv.hideToolbar,
             showStatusBarInFullscreen = wv.showStatusBarInFullscreen,
             hideStatusBarInVideoFullscreen = wv.hideStatusBarInVideoFullscreen,
@@ -392,6 +381,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             popupBlockerEnabled = wv.popupBlockerEnabled,
             initialScale = wv.initialScale,
             pageZoomPercent = wv.pageZoomPercent,
+            pageZoomBasisPoints = wv.pageZoomBasisPoints,
             textZoomPercent = wv.textZoomPercent,
             viewportMode = enumOrDefault(wv.viewportMode, ViewportMode.DEFAULT),
             customViewportWidth = wv.customViewportWidth,
@@ -434,7 +424,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             databaseEnabled = wv.databaseEnabled,
             enableCookiePersistence = wv.enableCookiePersistence,
             enableClipboardPolyfill = wv.enableClipboardPolyfill,
-            enableNotificationPolyfill = wv.enableNotificationPolyfill,
+            enableNotificationPolyfill = false,
             enableOrientationPolyfill = wv.enableOrientationPolyfill,
             enableCompatPolyfills = wv.enableCompatPolyfills,
             enableNativeBridge = wv.enableNativeBridge,
@@ -443,7 +433,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
                 vibration = wv.nativeBridgeVibration,
                 geolocation = wv.nativeBridgeGeolocation,
                 brightness = wv.nativeBridgeBrightness,
-                notification = wv.nativeBridgeNotification,
+                notification = false,
                 notificationScheduled = wv.nativeBridgeNotificationScheduled,
                 notificationPersistent = wv.nativeBridgeNotificationPersistent,
                 download = wv.nativeBridgeDownload,
@@ -459,10 +449,14 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
                 orientation = wv.nativeBridgeOrientation,
                 fullscreen = wv.nativeBridgeFullscreen,
                 print = wv.nativeBridgePrint,
+                screenCapture = wv.nativeBridgeScreenCapture,
+                pip = wv.nativeBridgePip,
+                rating = wv.nativeBridgeRating,
                 googleSignIn = wv.nativeBridgeGoogleSignIn,
                 googleSignInClientId = wv.nativeBridgeGoogleSignInClientId,
                 directory = wv.nativeBridgeDirectory
             ),
+            pictureInPictureEnabled = wv.pictureInPictureEnabled,
             geolocationEnabled = wv.geolocationEnabled,
             geolocationAccuracy = enumOrDefault(wv.geolocationAccuracy, GeolocationAccuracy.COARSE),
             geolocationPolicy = enumOrDefault(wv.geolocationPolicy, GeolocationPolicy.ALWAYS_ASK),
@@ -511,8 +505,13 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             pwaOfflineStrategy = wv.pwaOfflineStrategy,
             staticAssetPackEnabled = wv.staticAssetPackEnabled,
             staticAssetPackMaxAgeDays = wv.staticAssetPackMaxAgeDays,
+            staticAssetPackMaxTotalSizeMb = wv.staticAssetPackMaxTotalSizeMb,
+            staticAssetPackIncludeImages = wv.staticAssetPackIncludeImages,
+            staticAssetPackIncludeCdn = wv.staticAssetPackIncludeCdn,
             showFloatingBackButton = wv.showFloatingBackButton,
             backButtonBehavior = wv.backButtonBehavior,
+            controlAccent = wv.controlAccent,
+            virtualController = wv.virtualController,
             forwardVolumeKeys = wv.forwardVolumeKeys,
             consumeVolumeKeys = wv.consumeVolumeKeys,
             mediaAlbumName = wv.mediaAlbumName,
@@ -561,7 +560,10 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
                 dohMode = wv.dnsConfig.dohMode,
                 bypassSystemDns = wv.dnsConfig.bypassSystemDns,
                 echEnabled = wv.dnsConfig.echEnabled
-            )
+            ),
+            ratingEnabled = wv.ratingEnabled,
+            ratingTriggerDays = wv.ratingTriggerDays,
+            ratingTriggerLaunches = wv.ratingTriggerLaunches
         ),
         splashEnabled = splashEnabled,
         splashConfig = SplashConfig(
@@ -574,7 +576,8 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             enableAudio = splashEnableAudio,
             videoStartMs = splashVideoStartMs,
             videoEndMs = splashVideoEndMs,
-            showCountdown = splashShowCountdown
+            showCountdown = splashShowCountdown,
+            lottie = splashLottie
         ),
         bgmEnabled = bgmEnabled,
         bgmConfig = BgmConfig(
@@ -611,6 +614,7 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             showNotificationPlayer = bgmShowNotificationPlayer
         ),
         apkExportConfig = ApkExportConfig(
+            appDocuments = appDocuments?.effective(appType) ?: com.webtoapp.data.model.AppDocumentsConfig(),
             customPackageName = packageName,
             customVersionName = versionName,
             customVersionCode = versionCode,
@@ -635,8 +639,9 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
             engineType = engineType,
             deepLinkEnabled = deepLinkEnabled,
             customDeepLinkHosts = deepLinkHosts,
-            performanceOptimization = wv.performanceOptimization,
-            notificationEnabled = notificationEnabled,
+            performanceOptimization = resourceOptimizationEnabled,
+            performanceConfig = resourceOptimizationConfig ?: com.webtoapp.data.model.PerformanceOptimizationConfig(),
+            notificationEnabled = notificationEnabled || wv.enableNotificationPolyfill || wv.enableNativeBridge && wv.nativeBridgeNotification,
             notificationConfig = notificationConfig?.let {
                 NotificationExportConfig(
                     type = NotificationType.entries.firstOrNull { n -> n.key == it.type } ?: NotificationType.NONE,
@@ -650,11 +655,12 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
                     registerUrl = it.registerUrl,
                     registerHeaders = it.registerHeaders,
                     authToken = it.authToken,
-                    fcmProjectId = it.fcmProjectId,
-                    fcmApplicationId = it.fcmApplicationId,
-                    fcmApiKey = it.fcmApiKey,
-                    fcmSenderId = it.fcmSenderId,
-                    fcmGoogleServicesJson = it.fcmGoogleServicesJson
+                    background = it.background,
+                    detectUnread = it.detectUnread,
+                    sound = it.sound,
+                    vibration = it.vibration,
+                    badge = it.badge,
+                    openLinks = it.openLinks
                 )
             } ?: NotificationExportConfig(),
             loggingEnabled = loggingEnabled
@@ -663,7 +669,9 @@ internal fun ShellConfig.toRestoredWebApp(): WebApp {
         translateEnabled = translateEnabled,
         translateConfig = TranslateConfig(
             targetLanguage = TranslateLanguage.entries.firstOrNull { it.code == translateTargetLanguage } ?: TranslateLanguage.CHINESE,
-            showFloatingButton = translateShowButton
+            showFloatingButton = translateShowButton,
+            preferredEngine = enumOrDefault(translatePreferredEngine, TranslateEngine.AUTO),
+            autoTranslateOnLoad = translateAutoOnLoad
         ),
         pluginsEnabled = pluginsEnabled,
         pluginIds = pluginIds,

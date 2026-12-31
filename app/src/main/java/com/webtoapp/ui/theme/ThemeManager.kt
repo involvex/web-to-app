@@ -12,13 +12,14 @@ import com.webtoapp.core.i18n.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-private val Context.themeDataStore: DataStore<Preferences> by previewPreferences(name = "theme_settings")
+internal val Context.themeDataStore: DataStore<Preferences> by previewPreferences(name = "theme_settings")
 
 @SuppressLint("StaticFieldLeak")
 class ThemeManager(private val context: Context) {
@@ -38,12 +39,7 @@ class ThemeManager(private val context: Context) {
     private fun readDarkModeBlocking(): DarkModeSettings = try {
         kotlinx.coroutines.runBlocking {
             val prefs = context.themeDataStore.data.first()
-            val modeName = prefs[KEY_DARK_MODE] ?: DarkModeSettings.SYSTEM.name
-            try {
-                DarkModeSettings.valueOf(modeName)
-            } catch (e: Exception) {
-                DarkModeSettings.SYSTEM
-            }
+            darkMode(prefs)
         }
     } catch (e: Exception) {
         darkModeFlow.value
@@ -53,14 +49,19 @@ class ThemeManager(private val context: Context) {
 
     companion object {
         private val KEY_DARK_MODE = stringPreferencesKey("dark_mode")
-        private val KEY_ACCENT = stringPreferencesKey("accent_color")
+        internal val KEY_ACCENT = stringPreferencesKey("accent_color")
         private val KEY_ENABLE_ANIMATIONS = booleanPreferencesKey("enable_animations")
         private val KEY_ENABLE_HAPTICS = booleanPreferencesKey("enable_haptics")
         private val KEY_ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         private val KEY_FONT_SIZE = stringPreferencesKey("font_size")
         private val KEY_CORNER_STYLE = stringPreferencesKey("corner_style")
         private val KEY_SHOW_DESCRIPTIONS = booleanPreferencesKey("show_descriptions")
+        private val KEY_SHOW_LIST_THUMBNAILS = booleanPreferencesKey("show_list_thumbnails")
+        private val KEY_AUTO_HEALTH_CHECKS = booleanPreferencesKey("auto_health_checks")
         private val KEY_HOME_VIEW_MODE = stringPreferencesKey("home_view_mode")
+
+        internal fun darkMode(prefs: Preferences): DarkModeSettings =
+            DarkModeSettings.entries.find { it.name == prefs[KEY_DARK_MODE] } ?: DarkModeSettings.SYSTEM
 
         @Volatile
         private var instance: ThemeManager? = null
@@ -76,6 +77,12 @@ class ThemeManager(private val context: Context) {
         SYSTEM,
         LIGHT,
         DARK;
+
+        fun isDark(systemDark: Boolean): Boolean = when (this) {
+            SYSTEM -> systemDark
+            LIGHT -> false
+            DARK -> true
+        }
 
         fun getDisplayName(): String = when (this) {
             SYSTEM -> Strings.followSystem
@@ -132,12 +139,7 @@ class ThemeManager(private val context: Context) {
     val themeTypeFlow: StateFlow<AppThemeType> = kotlinx.coroutines.flow.MutableStateFlow(AppThemeType.KIMI_NO_NAWA)
 
     val darkModeFlow: StateFlow<DarkModeSettings> = context.themeDataStore.data.map { prefs ->
-        val modeName = prefs[KEY_DARK_MODE] ?: DarkModeSettings.SYSTEM.name
-        try {
-            DarkModeSettings.valueOf(modeName)
-        } catch (e: Exception) {
-            DarkModeSettings.SYSTEM
-        }
+        darkMode(prefs)
     }.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -180,6 +182,14 @@ class ThemeManager(private val context: Context) {
         started = SharingStarted.Eagerly,
         initialValue = true
     )
+
+    val showListThumbnailsFlow: Flow<Boolean> = context.themeDataStore.data.map { prefs ->
+        prefs[KEY_SHOW_LIST_THUMBNAILS] ?: true
+    }
+
+    val autoHealthChecksFlow: Flow<Boolean> = context.themeDataStore.data.map { prefs ->
+        prefs[KEY_AUTO_HEALTH_CHECKS] ?: true
+    }
 
     val homeViewModeFlow: StateFlow<HomeViewMode> = context.themeDataStore.data.map { prefs ->
         val name = prefs[KEY_HOME_VIEW_MODE] ?: HomeViewMode.LIST.name
@@ -281,6 +291,18 @@ class ThemeManager(private val context: Context) {
     suspend fun setShowDescriptions(enabled: Boolean) {
         context.themeDataStore.edit { prefs ->
             prefs[KEY_SHOW_DESCRIPTIONS] = enabled
+        }
+    }
+
+    suspend fun setShowListThumbnails(enabled: Boolean) {
+        context.themeDataStore.edit { prefs ->
+            prefs[KEY_SHOW_LIST_THUMBNAILS] = enabled
+        }
+    }
+
+    suspend fun setAutoHealthChecks(enabled: Boolean) {
+        context.themeDataStore.edit { prefs ->
+            prefs[KEY_AUTO_HEALTH_CHECKS] = enabled
         }
     }
 

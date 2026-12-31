@@ -1,8 +1,18 @@
 package com.webtoapp.data.dao
 
+import com.webtoapp.data.model.unifyBrowserContent
+import com.webtoapp.data.model.withProjectBrowser
+import com.webtoapp.data.model.SharedBrowserSettings
+import com.webtoapp.data.model.supportsNotificationDiscovery
+import com.webtoapp.data.model.NotificationAccess
+import com.webtoapp.data.model.withNotificationAccess
+import com.webtoapp.data.model.withSmartNotifications
+import com.webtoapp.data.model.withRuntimePermissionsSyncedFromFeatures
+import com.webtoapp.data.model.withoutLegacyNotifications
 import androidx.room.*
 import com.webtoapp.data.model.ApkExportConfig
 import com.webtoapp.data.model.AppType
+import com.webtoapp.data.model.MultiWebConfig
 import com.webtoapp.data.model.WebApp
 import kotlinx.coroutines.flow.Flow
 
@@ -21,10 +31,41 @@ data class WebAppSummary(
     val homeSortIndex: Int,
 )
 
+class ProjectDeletionConflict : IllegalStateException()
+
 data class WebAppStartupCandidate(
     val id: Long,
     val name: String,
     val url: String,
+    val updatedAt: Long,
+    val appType: AppType = AppType.WEB,
+    val multiWebConfig: MultiWebConfig? = null,
+)
+
+internal fun ApkExportConfig.withSharedBuildOptions(options: ApkExportConfig) = copy(
+    preserveIconShape = options.preserveIconShape,
+    performanceOptimization = options.performanceOptimization,
+    performanceConfig = options.performanceConfig,
+    runtimePermissions = runtimePermissions.copy(
+        camera = options.runtimePermissions.camera,
+        microphone = options.runtimePermissions.microphone
+    ),
+    loggingEnabled = options.loggingEnabled,
+    isolationConfig = options.isolationConfig,
+    backgroundRunEnabled = options.backgroundRunEnabled,
+    backgroundRunConfig = options.backgroundRunConfig,
+    notificationEnabled = options.notificationEnabled,
+    notificationConfig = options.notificationConfig
+)
+
+internal fun ApkExportConfig.withBuildOptions(options: ApkExportConfig) = withSharedBuildOptions(options).copy(
+    encryptionConfig = options.encryptionConfig,
+    androidTvMode = options.androidTvMode,
+    appDocuments = options.appDocuments,
+    engineType = options.engineType,
+    perAppSigningEnabled = options.perAppSigningEnabled,
+    saepEnabled = options.saepEnabled,
+    forceFullRebuild = options.forceFullRebuild
 )
 
 @Dao
@@ -46,7 +87,7 @@ interface WebAppDao {
 
     @Query(
         """
-        SELECT id, name, url
+        SELECT id, name, url, updatedAt, appType, NULL AS multiWebConfig
         FROM web_apps
         WHERE appType = :appType
             AND iconPath IS NULL
@@ -62,16 +103,17 @@ interface WebAppDao {
 
     @Query(
         """
-        SELECT *
+        SELECT id, name, url, updatedAt, appType,
+            CASE WHEN appType = 'MULTI_WEB' THEN multiWebConfig END AS multiWebConfig
         FROM web_apps
-        WHERE appType = :appType
-            AND url LIKE 'http://%'
+        WHERE (appType = :appType AND (url LIKE 'http://%' OR url LIKE 'https://%'))
+            OR appType = 'MULTI_WEB'
         ORDER BY updatedAt DESC
         """
     )
     fun getHttpWebApps(
         appType: AppType = AppType.WEB,
-    ): Flow<List<WebApp>>
+    ): Flow<List<WebAppStartupCandidate>>
 
     @Query("SELECT * FROM web_apps WHERE id = :id")
     suspend fun getWebAppById(id: Long): WebApp?
@@ -79,8 +121,45 @@ interface WebAppDao {
     @Query("SELECT * FROM web_apps WHERE id = :id")
     fun getWebAppByIdFlow(id: Long): Flow<WebApp?>
 
+    @Query("SELECT * FROM web_apps WHERE entryId = :entryId LIMIT 2")
+    suspend fun entryMatches(entryId: String): List<WebApp>
+
+    @Query("UPDATE web_apps SET entrySigner = :signer WHERE id = :id AND entryId = :entryId AND (entrySigner IS NULL OR entrySigner = :signer)")
+    suspend fun pinEntrySigner(id: Long, entryId: String, signer: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(webApp: WebApp): Long
+
+    @Transaction
+    suspend fun renameProject(original: WebApp, name: String, automaticPackage: String?): Boolean {
+        val current = getWebAppById(original.id) ?: return false
+        if (current.name != original.name || countByName(name, current.id) != 0) return false
+        update(current.copy(
+            name = name,
+            packageName = current.packageName ?: automaticPackage,
+            updatedAt = System.currentTimeMillis()
+        ))
+        return true
+    }
+
+    @Transaction
+    suspend fun insertProjectCopy(original: WebApp, draft: WebApp, prepare: (WebApp) -> WebApp): Long? {
+        val current = getWebAppById(original.id) ?: return null
+        if (current.updatedAt != original.updatedAt || current.name != original.name ||
+            current.categoryId != original.categoryId || countByName(draft.name, 0) != 0
+        ) return null
+        if (draft.webViewConfig.injectScripts.isEmpty()) return insert(draft)
+        return insertEditorApp(draft, prepare).id
+    }
+
+    @Transaction
+    suspend fun insertEditorApp(draft: WebApp, prepare: (WebApp) -> WebApp): WebApp {
+        val initial = draft.copy(webViewConfig = draft.webViewConfig.copy(injectScripts = emptyList()))
+        val id = insert(initial)
+        val saved = prepare(draft.copy(id = id))
+        update(saved)
+        return saved
+    }
 
     @Update
     suspend fun update(webApp: WebApp)
@@ -93,10 +172,56 @@ interface WebAppDao {
             (webApp.apkExportConfig ?: ApkExportConfig()).copy(publishedPerAppSigning = published)
         } else webApp.apkExportConfig
         update(webApp.copy(
+            entryId = current.entryId,
+            entrySigner = current.entrySigner,
             packageName = current.packageName ?: webApp.packageName ?: formerAutoPackageName,
             apkExportConfig = exportConfig
         ))
         return true
+    }
+
+    @Transaction
+    suspend fun updateBuildOptions(
+        id: Long,
+        options: ApkExportConfig?,
+        access: NotificationAccess? = null,
+        browserSettings: SharedBrowserSettings? = null
+    ) {
+        val current = getWebAppById(id) ?: return
+        val original = current.unifyBrowserContent()
+        val updated = browserSettings?.applyTo(original) ?: original
+        val web = updated.webViewConfig.withoutLegacyNotifications().withNotificationAccess(access)
+        val saved = (current.apkExportConfig ?: ApkExportConfig()).withSmartNotifications(current.webViewConfig)
+        val merged = (if (options == null) saved else saved.withBuildOptions(options))
+            .withRuntimePermissionsSyncedFromFeatures(
+                web, updated.autoStartConfig, updated.bgmEnabled,
+                notificationDiscovery = supportsNotificationDiscovery(current.appType, current.url)
+            )
+        val project = updated.withProjectBrowser(web)
+        if (merged != current.apkExportConfig || project != current) {
+            update(project.copy(apkExportConfig = merged, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    @Transaction
+    suspend fun deleteReviewedProjects(reviewed: List<WebAppSummary>): List<WebApp> {
+        val expected = reviewed.associateBy { it.id }
+        require(expected.isNotEmpty() && expected.size == reviewed.size)
+        val removed = ArrayList<WebApp>(expected.size)
+        for (ids in expected.keys.chunked(500)) {
+            val current = getWebAppsByIds(ids)
+            if (current.size != ids.size) throw ProjectDeletionConflict()
+            for (app in current) {
+                val prior = expected.getValue(app.id)
+                if (app.updatedAt != prior.updatedAt || app.createdAt != prior.createdAt ||
+                    app.categoryId != prior.categoryId || app.name != prior.name ||
+                    app.url != prior.url || app.appType != prior.appType
+                ) throw ProjectDeletionConflict()
+            }
+            deleteByIds(ids)
+            removed.addAll(current)
+        }
+        return removed
     }
 
     @Delete

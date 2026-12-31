@@ -1,37 +1,35 @@
 package com.webtoapp.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.webtoapp.BuildConfig
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.data.model.NotificationExportConfig
-import com.webtoapp.data.model.NotificationType
+import com.webtoapp.data.model.NotificationAccess
+import com.webtoapp.data.model.WebViewConfig
+import com.webtoapp.data.model.notificationAccess
+import com.webtoapp.data.model.notificationBridgeAvailable
 import com.webtoapp.ui.animation.CardCollapseTransition
 import com.webtoapp.ui.animation.CardExpandTransition
-import com.webtoapp.ui.design.WtaChip
-import com.webtoapp.ui.design.WtaSpacing
-import com.webtoapp.ui.design.WtaSwitch
-import com.webtoapp.ui.design.WtaTextField
+import com.webtoapp.ui.design.*
 import com.webtoapp.ui.theme.LocalShowDescriptions
 import com.webtoapp.ui.theme.ifDescriptionsShown
 
@@ -44,151 +42,265 @@ fun NotificationConfigCard(
     config: NotificationExportConfig,
     onEnabledChange: (Boolean) -> Unit,
     onConfigChange: (NotificationExportConfig) -> Unit,
-    modifier: Modifier = Modifier
+    showAdvanced: Boolean,
+    onShowAdvancedChange: (Boolean) -> Unit,
+    web: WebViewConfig,
+    onAccessChange: (NotificationAccess) -> Unit,
+    modifier: Modifier = Modifier,
+    desktop: Boolean = false,
+    editable: Boolean = true,
+    scripts: Boolean = web.javaScriptEnabled
 ) {
-    var showAdvanced by remember { mutableStateOf(false) }
-    val primary = MaterialTheme.colorScheme.primary
-
-    val typeLabel = when (config.type) {
-        NotificationType.WEB_API -> Strings.notificationTypeWebApi
-        NotificationType.POLLING -> Strings.notificationTypePolling
-        NotificationType.WEBSOCKET -> Strings.notificationTypeWebsocket
-        NotificationType.FCM -> Strings.notificationTypeFcm
-        NotificationType.NONE -> Strings.notificationSelectChannel
-    }
-
-    EnhancedElevatedCard(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-
-            // ── 头部 ────────────────────────────────────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+    val title = Strings.notificationConfigTitle
+    val active = editable && enabled
+    val visible = wtaSettingChildrenVisible(title, enabled)
+    val reveal = LocalWtaSettingReveal.current
+    val endpoints = Strings.noticeEndpoints
+    val requested = reveal?.contains(endpoints) == true
+    if (requested) LaunchedEffect(reveal) { onShowAdvancedChange(true) }
+    WtaSettingCard(modifier = modifier) {
+        WtaToggleRow(
+            title = title, icon = Icons.Outlined.Notifications,
+            subtitle = Strings.noticeHint.ifDescriptionsShown(),
+            checked = enabled, enabled = editable, onCheckedChange = onEnabledChange
+        )
+        AnimatedVisibility(visible, enter = CardExpandTransition, exit = CardCollapseTransition) {
+            Column {
+                Column(
+                    Modifier.padding(horizontal = WtaSpacing.RowHorizontal).padding(top = WtaSpacing.Small),
+                    verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (enabled) primary.copy(alpha = 0.1f)
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Notifications,
-                            contentDescription = null,
-                            tint = if (enabled) primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    val alerts = buildList {
+                        add(WtaOption(Strings.smartSound, config.sound, Icons.AutoMirrored.Outlined.VolumeUp, Strings.noticeSound, active) {
+                            onConfigChange(config.copy(sound = it))
+                        })
+                        if (!desktop) add(WtaOption(Strings.smartVibrate, config.vibration, Icons.Outlined.Vibration, Strings.noticeVibrate, active) {
+                            onConfigChange(config.copy(vibration = it))
+                        })
+                        add(WtaOption(Strings.smartBadge, config.badge, Icons.Outlined.FiberManualRecord, Strings.noticeBadge, active) {
+                            onConfigChange(config.copy(badge = it))
+                        })
                     }
-                    Column {
-                        Text(
-                            text = Strings.notificationConfigTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    NoticeOptions(Strings.notificationAlerts, alerts, alerts.size)
+                    NoticeOptions(
+                        Strings.notificationDelivery,
+                        listOf(
+                            WtaOption(Strings.smartBackground, config.background, Icons.Outlined.CloudDownload, Strings.noticeReceive, active) {
+                                onConfigChange(config.copy(background = it))
+                            },
+                            WtaOption(Strings.smartUnread, config.detectUnread, Icons.Outlined.MarkEmailUnread, Strings.noticeUnread, active) {
+                                onConfigChange(config.copy(detectUnread = it))
+                            },
+                            WtaOption(Strings.smartLinks, config.openLinks, Icons.AutoMirrored.Outlined.OpenInNew, Strings.noticeOpen, active) {
+                                onConfigChange(config.copy(openLinks = it))
+                            }
+                        ), 3
+                    )
+                    if (web.enableNativeBridge || wtaSettingRequested(Strings.notificationWebAccess)) {
+                        val access = web.notificationAccess
+                        val available = web.notificationBridgeAvailable(enabled, scripts)
+                        NoticeOptions(
+                            Strings.notificationWebAccess,
+                            listOf(
+                                WtaOption(Strings.nativeBridgeCapsNotificationScheduled, available && access.scheduled,
+                                    label = Strings.noticeSchedule, enabled = editable && available) {
+                                    onAccessChange(access.copy(scheduled = it))
+                                },
+                                WtaOption(Strings.nativeBridgeCapsNotificationPersistent, available && access.persistent,
+                                    label = Strings.noticePersist, enabled = editable && available) {
+                                    onAccessChange(access.copy(persistent = it))
+                                }
+                            ), 2
                         )
-                        if (enabled) {
-                            Text(
-                                text = typeLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (!scripts || !web.enableNativeBridge) {
+                            Text(Strings.noticeBridgeHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
-
-                WtaSwitch(
-                    checked = enabled,
-                    onCheckedChange = onEnabledChange
-                )
-            }
-
-            AnimatedVisibility(
-                visible = enabled,
-                enter = CardExpandTransition,
-                exit = CardCollapseTransition
-            ) {
-                Column(
-                    modifier = Modifier.padding(top = WtaSpacing.ContentGap),
-                    verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)
-                ) {
-
-                    // ── 推送通道 ─────────────────────────────────────
-                    Text(
-                        text = Strings.notificationTypeLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primary
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small),
-                        verticalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
+                if (config.background || config.openLinks || requested) {
+                    val configured = buildList {
+                        if (config.background && config.wsUrl.isNotBlank()) add(if (config.wsUrl.trim().startsWith("https://", true)) "SSE" else "WebSocket")
+                        if (config.background && config.pollUrl.isNotBlank()) add(Strings.noticePolling)
+                        if (config.openLinks && config.clickUrl.isNotBlank()) add(Strings.noticeTarget)
+                    }
+                    WtaSettingRow(
+                        title = endpoints,
+                        icon = Icons.Outlined.Tune,
+                        showIconPlate = false,
+                        titleStyle = MaterialTheme.typography.titleSmall,
+                        enabled = active,
+                        onClick = { onShowAdvancedChange(true) }
                     ) {
-                        WtaChip(
-                            selected = config.type == NotificationType.WEB_API,
-                            onClick = {
-                                onConfigChange(config.copy(type = NotificationType.WEB_API))
-                            },
-                            label = Strings.notificationTypeWebApi
-                        )
-                        WtaChip(
-                            selected = config.type == NotificationType.POLLING,
-                            onClick = {
-                                onConfigChange(config.copy(type = NotificationType.POLLING))
-                            },
-                            label = Strings.notificationTypePolling
-                        )
-                        WtaChip(
-                            selected = config.type == NotificationType.WEBSOCKET,
-                            onClick = {
-                                onConfigChange(config.copy(type = NotificationType.WEBSOCKET))
-                            },
-                            label = Strings.notificationTypeWebsocket
-                        )
-                        if (!BuildConfig.FDROID) {
-                            WtaChip(
-                                selected = config.type == NotificationType.FCM,
-                                onClick = {
-                                    onConfigChange(config.copy(type = NotificationType.FCM))
-                                },
-                                label = Strings.notificationTypeFcm
+                        Text(configured.joinToString(" · ").ifBlank { Strings.defaultLabel },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false))
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+    if (showAdvanced && visible) {
+        NotificationEndpoints(config, active, onConfigChange) { onShowAdvancedChange(false) }
+    }
+}
+
+@Composable
+private fun NoticeOptions(title: String, options: List<WtaOption>, columns: Int) {
+    Column(Modifier.fillMaxWidth().wtaSettingAnchor(title)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        WtaOptionGrid(options, columns)
+    }
+}
+
+private enum class NoticePage { LIVE, POLL, TARGET }
+
+private enum class NoticeDetails { AUTH, REGISTER }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotificationEndpoints(
+    config: NotificationExportConfig,
+    active: Boolean,
+    change: (NotificationExportConfig) -> Unit,
+    close: () -> Unit
+) {
+    val reveal = LocalWtaSettingReveal.current
+    val requested = when {
+        wtaSettingRequested(Strings.notificationClickUrl) -> NoticePage.TARGET
+        wtaSettingRequested(Strings.notificationPollUrl) -> NoticePage.POLL
+        wtaSettingRequested(Strings.notificationWsUrl) -> NoticePage.LIVE
+        else -> null
+    }
+    val requestedDetails = when {
+        wtaSettingRequested(Strings.notificationAuthToken) || wtaSettingRequested(Strings.notificationWsHeaders) -> NoticeDetails.AUTH
+        wtaSettingRequested(Strings.notificationRegisterUrl) || wtaSettingRequested(Strings.notificationRegisterHeaders) -> NoticeDetails.REGISTER
+        else -> null
+    }
+    var details by rememberSaveable { mutableStateOf(requestedDetails) }
+    val pages = buildList {
+        if (config.background || requested == NoticePage.LIVE) add(NoticePage.LIVE)
+        if (config.background || requested == NoticePage.POLL) add(NoticePage.POLL)
+        if (config.openLinks || requested == NoticePage.TARGET) add(NoticePage.TARGET)
+    }
+    if (pages.isEmpty()) {
+        LaunchedEffect(Unit) { close() }
+        return
+    }
+    var page by rememberSaveable { mutableStateOf(requested ?: when {
+        config.background && config.wsUrl.isNotBlank() -> NoticePage.LIVE
+        config.background && config.pollUrl.isNotBlank() -> NoticePage.POLL
+        config.openLinks && config.clickUrl.isNotBlank() -> NoticePage.TARGET
+        else -> pages.first()
+    }) }
+    LaunchedEffect(reveal) {
+        if (requested != null) page = requested
+        if (requestedDetails != null) details = requestedDetails
+    }
+    val selected = page.takeIf { it in pages } ?: pages.first()
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.imePadding().padding(16.dp).widthIn(max = 520.dp).fillMaxWidth().wrapContentHeight(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(horizontal = WtaSpacing.RowHorizontal, vertical = WtaSpacing.ContentGap)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Tune, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(WtaSpacing.Small))
+                    Text(Strings.noticeEndpoints, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = close) { Text(Strings.done) }
+                }
+                if (pages.size > 1) {
+                    Spacer(Modifier.height(WtaSpacing.Small))
+                    WtaAdaptiveChoices(pages.map {
+                        when (it) {
+                            NoticePage.LIVE -> Strings.noticeLive
+                            NoticePage.POLL -> Strings.noticePolling
+                            NoticePage.TARGET -> Strings.noticeTarget
+                        }
+                    }, pages.indexOf(selected), true) { page = pages[it] }
+                }
+                key(selected) {
+                    Column(
+                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                            .padding(vertical = WtaSpacing.RowHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)
+                    ) {
+                        if (LocalShowDescriptions.current && selected != NoticePage.TARGET) {
+                            Text(Strings.noticeSourcesHint, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        @Composable
+                        fun field(label: String, value: String, placeholder: String, available: Boolean, multi: Boolean = false,
+                            secret: Boolean = false, update: (String) -> NotificationExportConfig) {
+                            WtaTextField(
+                                value = value, label = label, enabled = active && available,
+                                placeholder = placeholder, singleLine = !multi, minLines = if (multi) 2 else 1,
+                                maxLines = if (multi) 4 else 1,
+                                visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+                                keyboardOptions = KeyboardOptions(keyboardType = when {
+                                    secret -> KeyboardType.Password
+                                    multi -> KeyboardType.Text
+                                    else -> KeyboardType.Uri
+                                }),
+                                modifier = Modifier.fillMaxWidth().wtaSettingAnchor(label),
+                                onValueChange = { change(update(it)) }
                             )
                         }
-                    }
-
-                    when (config.type) {
-                        NotificationType.WEB_API ->
-                            HintLine(Strings.notificationWebApiDesc)
-
-                        NotificationType.POLLING ->
-                            PollingSection(config, onConfigChange, showAdvanced) {
-                                showAdvanced = it
+                        when (selected) {
+                            NoticePage.TARGET -> field(Strings.notificationClickUrl, config.clickUrl,
+                                Strings.notificationClickUrlPlaceholder, config.openLinks) { config.copy(clickUrl = it) }
+                            NoticePage.LIVE -> {
+                                field(Strings.notificationWsUrl, config.wsUrl, Strings.notificationWsUrlPlaceholder, config.background) {
+                                    config.copy(wsUrl = it)
+                                }
+                                val socket = config.background && config.wsUrl.isNotBlank()
+                                if (wtaSettingChildrenVisible(Strings.notificationWsUrl, socket)) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)) {
+                                        NoticeDetails.entries.forEach { item ->
+                                            val auth = item == NoticeDetails.AUTH
+                                            val configured = if (auth) config.authToken.isNotBlank() || config.wsHeaders.isNotBlank()
+                                                else config.registerUrl.isNotBlank()
+                                            val title = if (auth) Strings.noticeAuth else Strings.noticeRegister
+                                            WtaChip(
+                                                label = if (configured) title + " · " + Strings.configured else title,
+                                                leadingIcon = if (auth) Icons.Outlined.Key else Icons.Outlined.Link,
+                                                selected = details == item, showSelectedCheck = false,
+                                                onClick = { details = if (details == item) null else item }
+                                            )
+                                        }
+                                    }
+                                    when (details) {
+                                        NoticeDetails.AUTH -> {
+                                            field(Strings.notificationAuthToken, config.authToken, Strings.notificationAuthTokenPlaceholder,
+                                                socket, secret = true) { config.copy(authToken = it) }
+                                            field(Strings.notificationWsHeaders, config.wsHeaders, Strings.notificationWsHeadersPlaceholder,
+                                                socket, multi = true) { config.copy(wsHeaders = it) }
+                                        }
+                                        NoticeDetails.REGISTER -> {
+                                            field(Strings.notificationRegisterUrl, config.registerUrl, Strings.notificationRegisterUrlPlaceholder,
+                                                socket) { config.copy(registerUrl = it) }
+                                            if (config.registerUrl.isNotBlank() || wtaSettingRequested(Strings.notificationRegisterHeaders)) {
+                                                field(Strings.notificationRegisterHeaders, config.registerHeaders, Strings.notificationRegisterHeadersPlaceholder,
+                                                    socket && config.registerUrl.isNotBlank(), multi = true) { config.copy(registerHeaders = it) }
+                                            }
+                                        }
+                                        null -> Unit
+                                    }
+                                }
                             }
-
-                        NotificationType.WEBSOCKET ->
-                            WebSocketSection(config, onConfigChange, showAdvanced) {
-                                showAdvanced = it
+                            NoticePage.POLL -> {
+                                field(Strings.notificationPollUrl, config.pollUrl, Strings.notificationPollUrlPlaceholder,
+                                    config.background) { config.copy(pollUrl = it) }
+                                val polling = config.background && config.pollUrl.isNotBlank()
+                                if (wtaSettingChildrenVisible(Strings.notificationPollUrl, polling)) {
+                                    PollingOptions(config, active && polling, change)
+                                    field(Strings.notificationPollHeaders, config.pollHeaders, Strings.notificationPollHeadersPlaceholder,
+                                        polling, multi = true) { config.copy(pollHeaders = it) }
+                                }
                             }
-
-                        NotificationType.FCM ->
-                            FcmSection(config, onConfigChange, showAdvanced) {
-                                showAdvanced = it
-                            }
-
-                        NotificationType.NONE ->
-                            HintLine(Strings.notificationSelectChannel)
+                        }
                     }
                 }
             }
@@ -196,40 +308,19 @@ fun NotificationConfigCard(
     }
 }
 
-// ──────────────────────────── 轮询 ────────────────────────────
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PollingSection(
-    config: NotificationExportConfig,
-    onConfigChange: (NotificationExportConfig) -> Unit,
-    showAdvanced: Boolean,
-    onShowAdvancedChange: (Boolean) -> Unit
-) {
+private fun PollingOptions(config: NotificationExportConfig, enabled: Boolean, onConfigChange: (NotificationExportConfig) -> Unit) {
     val primary = MaterialTheme.colorScheme.primary
-    var customInterval by remember(config.pollIntervalMinutes) {
-        mutableStateOf(config.pollIntervalMinutes !in POLL_INTERVAL_PRESETS)
-    }
-    var intervalInput by remember(config.pollIntervalMinutes) {
-        mutableStateOf(config.pollIntervalMinutes.toString())
-    }
+    var customInterval by rememberSaveable { mutableStateOf(config.pollIntervalMinutes !in POLL_INTERVAL_PRESETS) }
+    var intervalInput by rememberSaveable { mutableStateOf(config.pollIntervalMinutes.toString()) }
     val parsedInterval = intervalInput.toIntOrNull()
-    val intervalValid = parsedInterval == null || parsedInterval >= 5
+    val intervalValid = parsedInterval != null && parsedInterval in 5..1440
 
     Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)) {
-        WtaTextField(
-            value = config.pollUrl,
-            onValueChange = { onConfigChange(config.copy(pollUrl = it)) },
-            label = Strings.notificationPollUrl,
-            placeholder = Strings.notificationPollUrlPlaceholder,
-            leadingIcon = Icons.Outlined.Link,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // 间隔：常用档一键选，其他值走自定义输入
         Text(
             text = Strings.notificationPollInterval,
+            modifier = Modifier.wtaSettingAnchor(Strings.notificationPollInterval),
             style = MaterialTheme.typography.labelMedium,
             color = primary
         )
@@ -240,9 +331,11 @@ private fun PollingSection(
         ) {
             POLL_INTERVAL_PRESETS.forEach { minutes ->
                 WtaChip(
+                    enabled = enabled,
                     selected = !customInterval && config.pollIntervalMinutes == minutes,
                     onClick = {
                         customInterval = false
+                        intervalInput = minutes.toString()
                         onConfigChange(config.copy(pollIntervalMinutes = minutes))
                     },
                     label = Strings.screenAwakeTimeoutValue(minutes),
@@ -250,6 +343,7 @@ private fun PollingSection(
                 )
             }
             WtaChip(
+                enabled = enabled,
                 selected = customInterval,
                 onClick = { customInterval = true },
                 label = Strings.customOption,
@@ -262,15 +356,15 @@ private fun PollingSection(
             exit = CardCollapseTransition
         ) {
             WtaTextField(
-                value = intervalInput,
+                value = intervalInput, enabled = enabled,
                 onValueChange = { v ->
                     intervalInput = v.filter { it.isDigit() }
-                    intervalInput.toIntOrNull()?.takeIf { it >= 5 }?.let {
+                    intervalInput.toIntOrNull()?.takeIf { it in 5..1440 }?.let {
                         onConfigChange(config.copy(pollIntervalMinutes = it))
                     }
                 },
                 label = Strings.notificationPollInterval,
-                supportingText = Strings.notificationPollIntervalHint.ifDescriptionsShown(),
+                supportingText = if (!intervalValid) "5–1440" else Strings.notificationPollIntervalHint.ifDescriptionsShown(),
                 isError = !intervalValid,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
@@ -278,302 +372,9 @@ private fun PollingSection(
             )
         }
 
-        // 请求方式
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
-        ) {
-            Text(
-                text = Strings.notificationPollMethod,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            WtaChip(
-                selected = config.pollMethod == "GET",
-                onClick = { onConfigChange(config.copy(pollMethod = "GET")) },
-                label = "GET",
-                showSelectedCheck = false
-            )
-            WtaChip(
-                selected = config.pollMethod == "POST",
-                onClick = { onConfigChange(config.copy(pollMethod = "POST")) },
-                label = "POST",
-                showSelectedCheck = false
-            )
-        }
-
-        AdvancedFold(
-            expanded = showAdvanced,
-            onToggle = onShowAdvancedChange
-        ) {
-            WtaTextField(
-                value = config.pollHeaders,
-                onValueChange = { onConfigChange(config.copy(pollHeaders = it)) },
-                label = Strings.notificationPollHeaders,
-                placeholder = Strings.notificationPollHeadersPlaceholder,
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.clickUrl,
-                onValueChange = { onConfigChange(config.copy(clickUrl = it)) },
-                label = Strings.notificationClickUrl,
-                placeholder = Strings.notificationClickUrlPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+        WtaLabeledChoices(
+            title = Strings.notificationPollMethod, labels = listOf("GET", "POST"),
+            selected = if (config.pollMethod.equals("POST", true)) 1 else 0, enabled = enabled
+        ) { onConfigChange(config.copy(pollMethod = if (it == 1) "POST" else "GET")) }
     }
 }
-
-// ──────────────────────────── WebSocket ────────────────────────────
-
-@Composable
-private fun WebSocketSection(
-    config: NotificationExportConfig,
-    onConfigChange: (NotificationExportConfig) -> Unit,
-    showAdvanced: Boolean,
-    onShowAdvancedChange: (Boolean) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)) {
-        HintLine(Strings.notificationWebsocketDesc)
-
-        WtaTextField(
-            value = config.wsUrl,
-            onValueChange = { onConfigChange(config.copy(wsUrl = it)) },
-            label = Strings.notificationWsUrl,
-            placeholder = Strings.notificationWsUrlPlaceholder,
-            leadingIcon = Icons.Outlined.Link,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        WtaTextField(
-            value = config.authToken,
-            onValueChange = { onConfigChange(config.copy(authToken = it)) },
-            label = Strings.notificationAuthToken,
-            placeholder = Strings.notificationAuthTokenPlaceholder,
-            leadingIcon = Icons.Outlined.Key,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        AdvancedFold(
-            expanded = showAdvanced,
-            onToggle = onShowAdvancedChange
-        ) {
-            WtaTextField(
-                value = config.registerUrl,
-                onValueChange = { onConfigChange(config.copy(registerUrl = it)) },
-                label = Strings.notificationRegisterUrl,
-                placeholder = Strings.notificationRegisterUrlPlaceholder,
-                leadingIcon = Icons.Outlined.Public,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.wsHeaders,
-                onValueChange = { onConfigChange(config.copy(wsHeaders = it)) },
-                label = Strings.notificationWsHeaders,
-                placeholder = Strings.notificationWsHeadersPlaceholder,
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.registerHeaders,
-                onValueChange = { onConfigChange(config.copy(registerHeaders = it)) },
-                label = Strings.notificationRegisterHeaders,
-                placeholder = Strings.notificationRegisterHeadersPlaceholder,
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.clickUrl,
-                onValueChange = { onConfigChange(config.copy(clickUrl = it)) },
-                label = Strings.notificationClickUrl,
-                placeholder = Strings.notificationClickUrlPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
-// ──────────────────────────── FCM ────────────────────────────
-
-@Composable
-private fun FcmSection(
-    config: NotificationExportConfig,
-    onConfigChange: (NotificationExportConfig) -> Unit,
-    showAdvanced: Boolean,
-    onShowAdvancedChange: (Boolean) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)) {
-        HintLine(Strings.notificationFcmDesc)
-
-        WtaTextField(
-            value = config.fcmGoogleServicesJson,
-            onValueChange = { raw ->
-                val parsed =
-                    com.webtoapp.core.notification.NotificationFcmManager.parseGoogleServicesJson(raw)
-                if (parsed != null) {
-                    onConfigChange(
-                        config.copy(
-                            fcmGoogleServicesJson = raw,
-                            fcmProjectId = parsed.projectId,
-                            fcmApplicationId = parsed.applicationId,
-                            fcmApiKey = parsed.apiKey,
-                            fcmSenderId = parsed.senderId
-                        )
-                    )
-                } else {
-                    onConfigChange(config.copy(fcmGoogleServicesJson = raw))
-                }
-            },
-            label = Strings.notificationFcmGoogleServicesJson,
-            placeholder = Strings.notificationFcmGoogleServicesJsonPlaceholder,
-            minLines = 3,
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        AdvancedFold(
-            expanded = showAdvanced,
-            onToggle = onShowAdvancedChange
-        ) {
-            WtaTextField(
-                value = config.fcmProjectId,
-                onValueChange = { onConfigChange(config.copy(fcmProjectId = it)) },
-                label = Strings.notificationFcmProjectId,
-                placeholder = Strings.notificationFcmProjectIdPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.fcmApplicationId,
-                onValueChange = { onConfigChange(config.copy(fcmApplicationId = it)) },
-                label = Strings.notificationFcmApplicationId,
-                placeholder = Strings.notificationFcmApplicationIdPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.fcmApiKey,
-                onValueChange = { onConfigChange(config.copy(fcmApiKey = it)) },
-                label = Strings.notificationFcmApiKey,
-                placeholder = Strings.notificationFcmApiKeyPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.fcmSenderId,
-                onValueChange = { onConfigChange(config.copy(fcmSenderId = it)) },
-                label = Strings.notificationFcmSenderId,
-                placeholder = Strings.notificationFcmSenderIdPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.registerUrl,
-                onValueChange = { onConfigChange(config.copy(registerUrl = it)) },
-                label = Strings.notificationRegisterUrl,
-                placeholder = Strings.notificationRegisterUrlPlaceholder,
-                leadingIcon = Icons.Outlined.Public,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.authToken,
-                onValueChange = { onConfigChange(config.copy(authToken = it)) },
-                label = Strings.notificationAuthToken,
-                placeholder = Strings.notificationAuthTokenPlaceholder,
-                leadingIcon = Icons.Outlined.Key,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.registerHeaders,
-                onValueChange = { onConfigChange(config.copy(registerHeaders = it)) },
-                label = Strings.notificationRegisterHeaders,
-                placeholder = Strings.notificationRegisterHeadersPlaceholder,
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-            WtaTextField(
-                value = config.clickUrl,
-                onValueChange = { onConfigChange(config.copy(clickUrl = it)) },
-                label = Strings.notificationClickUrl,
-                placeholder = Strings.notificationClickUrlPlaceholder,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
-// ──────────────────────────── 共享小部件 ────────────────────────────
-
-/** 一行小字提示：图标 + 说明，替代过去的整幅 Banner。 */
-@Composable
-private fun HintLine(text: String) {
-    if (!LocalShowDescriptions.current) return
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Icon(
-            Icons.Outlined.Info,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .size(16.dp)
-                .padding(top = 1.dp)
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-/** 统一的"高级选项"折叠区。 */
-@Composable
-private fun AdvancedFold(
-    expanded: Boolean,
-    onToggle: (Boolean) -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = Strings.advancedOptions,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        TextButton(onClick = { onToggle(!expanded) }) {
-            Text(if (expanded) Strings.collapse else Strings.expand)
-            Icon(
-                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-    AnimatedVisibility(
-        visible = expanded,
-        enter = CardExpandTransition,
-        exit = CardCollapseTransition
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)) {
-            content()
-        }
-    }
-}
-
-

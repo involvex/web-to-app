@@ -9,6 +9,8 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.webtoapp.data.converter.Converters
+import com.webtoapp.data.dao.PluginProjectDao
+import com.webtoapp.data.dao.ProjectPackageDao
 import com.webtoapp.data.dao.WebAppDao
 import com.webtoapp.data.dao.AppCategoryDao
 import com.webtoapp.data.model.WebApp
@@ -19,13 +21,15 @@ import com.webtoapp.core.stats.AppUsageStatsDao
 
 @Database(
     entities = [WebApp::class, AppCategory::class, AppUsageStats::class, AppHealthRecord::class],
-    version = 47,
+    version = 50,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun webAppDao(): WebAppDao
+    internal abstract fun projectPackageDao(): ProjectPackageDao
+    abstract fun pluginProjectDao(): PluginProjectDao
     abstract fun appCategoryDao(): AppCategoryDao
     abstract fun appUsageStatsDao(): AppUsageStatsDao
 
@@ -1342,6 +1346,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_47_48 = object : Migration(47, 48) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_usage_stats ADD COLUMN daily TEXT")
+            }
+        }
+
+        private val MIGRATION_48_49 = object : Migration(48, 49) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_health_records ADD COLUMN siteId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX index_app_health_records_appId_siteId_checkedAt ON app_health_records(appId, siteId, checkedAt)")
+            }
+        }
+
+        internal val MIGRATION_49_50 = object : Migration(49, 50) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE web_apps ADD COLUMN entryId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE web_apps ADD COLUMN entrySigner TEXT")
+                db.execSQL("UPDATE web_apps SET entryId = lower(hex(randomblob(16)))")
+            }
+        }
+
         private fun buildDatabase(context: Context): AppDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
@@ -1390,7 +1415,10 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_43_44,
                     MIGRATION_44_45,
                     MIGRATION_45_46,
-                    MIGRATION_46_47
+                    MIGRATION_46_47,
+                    MIGRATION_47_48,
+                    MIGRATION_48_49,
+                    MIGRATION_49_50
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6, 7)

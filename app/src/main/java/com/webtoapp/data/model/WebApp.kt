@@ -118,7 +118,10 @@ data class WebApp(
     val updatedAt: Long = System.currentTimeMillis(),
 
     @ColumnInfo(defaultValue = "0")
-    val homeSortIndex: Int = 0
+    val homeSortIndex: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val entryId: String = "",
+    val entrySigner: String? = null
 )
 
 enum class AnnouncementTemplateType {
@@ -269,6 +272,10 @@ data class WebViewConfig(
     val allowContentAccess: Boolean = true,
     val cacheEnabled: Boolean = true,
     val clearBrowsingDataOnLaunch: Boolean = false,
+    val browserLaunch: com.webtoapp.data.model.BrowserLaunchConfig = com.webtoapp.data.model.BrowserLaunchConfig(),
+    val systemAutofillEnabled: Boolean = false,
+    val webViewLoginsEnabled: Boolean = false,
+    val geckoLoginsEnabled: Boolean = false,
     val clientCertificateAuthEnabled: Boolean = false,
     val userAgent: String? = null,
     val userAgentMode: UserAgentMode = UserAgentMode.DEFAULT,
@@ -296,6 +303,7 @@ data class WebViewConfig(
     val toolbarShowRefresh: Boolean = true,
     val toolbarShowConsole: Boolean = true,
     val toolbarShowFind: Boolean = true,
+    val hidePluginFloatingButton: Boolean = false,
     val hideToolbar: Boolean = false,
     val showStatusBarInFullscreen: Boolean = false,
     val hideStatusBarInVideoFullscreen: Boolean = true,
@@ -334,6 +342,7 @@ data class WebViewConfig(
 
     val initialScale: Int = 0,
     val pageZoomPercent: Int = 100,
+    val pageZoomBasisPoints: Int? = null,
     val textZoomPercent: Int? = null,
     val viewportMode: ViewportMode = ViewportMode.DEFAULT,
     val customViewportWidth: Int = 0,
@@ -411,7 +420,7 @@ data class WebViewConfig(
 
     val backgroundMediaPlayback: Boolean = false,
 
-    val primeUserActivation: Boolean = true,
+    val primeUserActivation: Boolean = false,
     val primeUserActivationMode: PrimeUserActivationMode = PrimeUserActivationMode.SYNTHETIC_TAP,
     val primeUserActivationTiming: PrimeUserActivationTiming = PrimeUserActivationTiming.ON_PAGE_FINISHED,
 
@@ -445,6 +454,8 @@ data class WebViewConfig(
 
     val showFloatingBackButton: Boolean = false,
     val backButtonBehavior: String = BACK_GO_BACK,
+    val controlAccent: com.webtoapp.data.model.ControlAccentConfig = com.webtoapp.data.model.ControlAccentConfig(),
+    val virtualController: com.webtoapp.data.model.VirtualControllerConfig = com.webtoapp.data.model.VirtualControllerConfig(),
     val forwardVolumeKeys: Boolean = false,
     val consumeVolumeKeys: Boolean = false,
     val mediaAlbumName: String = "",
@@ -482,10 +493,12 @@ data class WebViewConfig(
 
     val enableShareReceive: Boolean get() = receiveShareImages || receiveShareText
 
-    val prefillsFileChooser: Boolean get() = enableShareReceive &&
+    val hasIncomingContent: Boolean get() = enableShareReceive || openWithEnabled
+
+    val prefillsFileChooser: Boolean get() = hasIncomingContent &&
         shareDeliveryMode != ShareDeliveryMode.JS_EVENT
 
-    val broadcastsShareEvent: Boolean get() = enableShareReceive &&
+    val broadcastsShareEvent: Boolean get() = hasIncomingContent &&
         shareDeliveryMode != ShareDeliveryMode.FILE_CHOOSER_PREFILL
 
     companion object {
@@ -624,12 +637,21 @@ data class SplashConfig(
     val videoStartMs: Long = 0,
     val videoEndMs: Long = 5000,
     val videoDurationMs: Long = 0,
-    val showCountdown: Boolean = true
+    val showCountdown: Boolean = true,
+    val lottie: LottieSplashOptions = LottieSplashOptions()
 )
 
-enum class SplashType {
-    IMAGE,
-    VIDEO
+enum class SplashType(val extension: String) {
+    IMAGE("png"),
+    VIDEO("mp4"),
+    LOTTIE("json");
+
+    companion object {
+        fun assetPath(type: String): String {
+            val media = entries.firstOrNull { it.name == type } ?: IMAGE
+            return "splash_media.${media.extension}"
+        }
+    }
 }
 
 enum class SplashOrientation {
@@ -1210,7 +1232,8 @@ data class ApkExportConfig(
     val autoVersionBump: Boolean = true,
     val publishedPerAppSigning: PublishedPerAppSigning? = null,
     val nativeLaunchSceneJson: String? = null,
-    val androidTvMode: Boolean = false
+    val androidTvMode: Boolean = false,
+    val appDocuments: AppDocumentsConfig = AppDocumentsConfig()
 )
 
 data class PublishedPerAppSigning(
@@ -1222,8 +1245,22 @@ data class NetworkTrustConfig(
     val trustSystemCa: Boolean = true,
     val trustUserCa: Boolean = false,
     val customCaCertificates: List<CustomCaCertificate> = emptyList(),
-    val cleartextTrafficPermitted: Boolean = true
-)
+    val cleartextTrafficPermitted: Boolean? = null,
+    val cleartextMode: CleartextMode? = null,
+    val cleartextHosts: String = ""
+) {
+    val trafficMode: CleartextMode
+        get() = cleartextMode ?: when (cleartextTrafficPermitted) {
+            true -> CleartextMode.ALLOW_ALL
+            false -> CleartextMode.CUSTOM
+            null -> CleartextMode.AUTO
+        }
+
+    val trafficHosts: String
+        get() = if (cleartextMode == null && cleartextTrafficPermitted == false) {
+            "localhost\n127.0.0.1"
+        } else cleartextHosts
+}
 
 data class CustomCaCertificate(
     val id: String,
@@ -1514,6 +1551,15 @@ object ManifestUtils {
     }
 }
 
+class NotificationTypeReader : com.google.gson.JsonDeserializer<NotificationType> {
+    override fun deserialize(
+        json: com.google.gson.JsonElement,
+        type: java.lang.reflect.Type,
+        context: com.google.gson.JsonDeserializationContext
+    ): NotificationType = NotificationType.entries.firstOrNull { it.key.equals(json.asString, true) } ?: NotificationType.NONE
+}
+
+@com.google.gson.annotations.JsonAdapter(NotificationTypeReader::class)
 enum class NotificationType(val key: String) {
     @com.google.gson.annotations.SerializedName("none")
     NONE("none"),
@@ -1522,9 +1568,7 @@ enum class NotificationType(val key: String) {
     @com.google.gson.annotations.SerializedName("polling")
     POLLING("polling"),
     @com.google.gson.annotations.SerializedName("websocket")
-    WEBSOCKET("websocket"),
-    @com.google.gson.annotations.SerializedName("fcm")
-    FCM("fcm")
+    WEBSOCKET("websocket")
 }
 
 data class NotificationExportConfig(
@@ -1549,17 +1593,51 @@ data class NotificationExportConfig(
     val registerHeaders: String = "",
 
     val authToken: String = "",
-
-    val fcmProjectId: String = "",
-
-    val fcmApplicationId: String = "",
-
-    val fcmApiKey: String = "",
-
-    val fcmSenderId: String = "",
-
-    val fcmGoogleServicesJson: String = ""
+    val background: Boolean = true,
+    val detectUnread: Boolean = true,
+    val sound: Boolean = true,
+    val vibration: Boolean = true,
+    val badge: Boolean = true,
+    val openLinks: Boolean = true
 )
+
+fun NotificationExportConfig.smart(): NotificationExportConfig = when (type) {
+    NotificationType.NONE -> this
+    NotificationType.WEB_API -> copy(type = NotificationType.NONE, pollUrl = "", wsUrl = "", registerUrl = "", authToken = "",
+        registerHeaders = "", pollHeaders = "", wsHeaders = "")
+    NotificationType.WEBSOCKET -> copy(type = NotificationType.NONE, pollUrl = "", pollHeaders = "")
+    NotificationType.POLLING -> copy(type = NotificationType.NONE, wsUrl = "", registerUrl = "", authToken = "",
+        wsHeaders = "", registerHeaders = "")
+}
+
+fun NotificationExportConfig.hasServer(): Boolean = smart().let {
+    it.background && (it.wsUrl.isNotBlank() || it.pollUrl.isNotBlank())
+}
+
+val WebViewConfig.legacyNotifications: Boolean
+    get() = enableNotificationPolyfill || enableNativeBridge && nativeBridgeCapabilities.notification
+
+fun WebViewConfig.withoutLegacyNotifications(): WebViewConfig = if (!legacyNotifications) this else copy(
+    enableNotificationPolyfill = false,
+    nativeBridgeCapabilities = nativeBridgeCapabilities.copy(notification = false)
+)
+
+fun ApkExportConfig.withSmartNotifications(web: WebViewConfig): ApkExportConfig {
+    val smart = notificationConfig.smart()
+    if (!web.legacyNotifications && smart === notificationConfig) return this
+    val bridgeOnly = !notificationEnabled && !web.enableNotificationPolyfill && web.legacyNotifications
+    return copy(
+        notificationEnabled = notificationEnabled || web.legacyNotifications,
+        notificationConfig = if (bridgeOnly) smart.copy(background = false, detectUnread = false) else smart
+    )
+}
+
+fun WebApp.unifyNotifications(): WebApp {
+    val options = apkExportConfig ?: if (webViewConfig.legacyNotifications) ApkExportConfig() else return this
+    val next = options.withSmartNotifications(webViewConfig)
+    if (next === apkExportConfig && !webViewConfig.legacyNotifications) return this
+    return copy(webViewConfig = webViewConfig.withoutLegacyNotifications(), apkExportConfig = next)
+}
 
 enum class Base64DeepLinkMode {
 
@@ -1668,7 +1746,11 @@ data class NativeBridgeCapabilities(
 )
 
 fun NativeBridgeCapabilities.withNotificationPolyfill(polyfillEnabled: Boolean): NativeBridgeCapabilities =
-    if (polyfillEnabled) copy(notification = true) else this
+    copy(
+        notification = polyfillEnabled,
+        notificationScheduled = polyfillEnabled && notificationScheduled,
+        notificationPersistent = polyfillEnabled && notificationPersistent
+    )
 
 fun notificationPolyfillOnlyCapabilities(): NativeBridgeCapabilities = NativeBridgeCapabilities(
     clipboard = false,

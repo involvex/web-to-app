@@ -9,7 +9,7 @@ import com.webtoapp.core.agent.permission.PermissionPrompter
 import com.webtoapp.core.agent.todo.TodoManager
 import com.webtoapp.core.agent.tool.AppChange
 import com.webtoapp.core.agent.tool.ToolContext
-import com.webtoapp.data.dao.WebAppDao
+import com.webtoapp.core.agent.AgentTestWebAppDao
 import com.webtoapp.data.dao.WebAppStartupCandidate
 import com.webtoapp.data.dao.WebAppSummary
 import com.webtoapp.data.model.AiModel
@@ -32,11 +32,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/**
- * CreateApp/UpdateApp must attach an [AppChange] to every successful result so the
- * agent UI can surface the "app changes" review card after a turn — without it the
- * turn ends with zero indication that an app was created or modified.
- */
 @RunWith(RobolectricTestRunner::class)
 class AppChangeToolTest {
 
@@ -84,7 +79,6 @@ class AppChangeToolTest {
         assertEquals(AppChange.Kind.UPDATE, change.kind)
         assertEquals(7L, change.appId)
         assertEquals("New Name", change.appName)
-        // The patch's top-level keys are what the review card shows as "what changed".
         assertEquals(listOf("name", "url"), change.changedFields)
         assertEquals("New Name", repo.updatedApp!!.name)
     }
@@ -151,6 +145,30 @@ class AppChangeToolTest {
         assertEquals(null, update.appChange)
     }
 
+    @Test
+    fun multiSiteToolRoundTripPreservesSitesAndRejectsUnknownGestures() = runTest {
+        val repo = FakeRepo()
+        val ctx = context(repo)
+        val created = CreateAppTool().execute(JsonObject().apply {
+            addProperty("appType", "MULTI_WEB")
+            addProperty("name", "Collection")
+            addProperty("manifest", """{"multiWebConfig":{"sites":[{"url":"https://a.example"},{"url":"https://b.example"}],
+                "displayMode":"TOP_TABS","appearance":{"cardRadius":18}}}""")
+        }, ctx)
+        assertFalse(created.text, created.isError)
+        val args = JsonObject().apply { addProperty("appId", created.appChange!!.appId) }
+        val initial = repo.getWebAppById(repo.lastInsertedId)!!.multiWebConfig!!
+        args.addProperty("patch", """{"multiWebConfig":{"appearance":{"swipeDisabled":true}}}""")
+        assertTrue(UpdateAppTool().execute(args, ctx).isError)
+        assertEquals(null, repo.updatedApp)
+        args.addProperty("patch", """{"multiWebConfig":{"appearance":{"swipeEnabled":false}}}""")
+        val result = UpdateAppTool().execute(args, ctx)
+        assertEquals(listOf("multiWebConfig"), result.appChange!!.changedFields)
+        assertEquals(initial.copy(appearance = initial.appearance!!.copy(swipeEnabled = false)), repo.updatedApp!!.multiWebConfig)
+        assertTrue(GetAppTool().execute(args, ctx).text.contains("\"swipeEnabled\":false"))
+        assertTrue(UpdateAppTool().execute(args, ctx).isError)
+    }
+
     private fun context(repo: FakeRepo): ToolContext {
         val appCtx = ApplicationProvider.getApplicationContext<android.content.Context>()
         return ToolContext(
@@ -169,7 +187,7 @@ class AppChangeToolTest {
         )
     }
 
-    private class FakeRepo(seed: WebApp? = null) : WebAppDao {
+    private class FakeRepo(seed: WebApp? = null) : AgentTestWebAppDao {
         private val nextId = MutableStateFlow(seed?.id?.plus(1) ?: 1L)
         private val apps = MutableStateFlow(seed?.let { listOf(it) } ?: emptyList<WebApp>())
         var lastInsertedId: Long = -1
@@ -179,7 +197,7 @@ class AppChangeToolTest {
 
         override fun getAllWebApps(): Flow<List<WebApp>> = apps
         override fun getAllWebAppSummaries(): Flow<List<WebAppSummary>> = flowOf(emptyList())
-        override fun getHttpWebApps(appType: AppType): Flow<List<WebApp>> = flowOf(emptyList())
+        override fun getHttpWebApps(appType: AppType): Flow<List<WebAppStartupCandidate>> = flowOf(emptyList())
         override suspend fun getStartupCandidatesWithoutIcons(appType: AppType, limit: Int): List<WebAppStartupCandidate> = emptyList()
         override suspend fun getWebAppById(id: Long): WebApp? = apps.value.firstOrNull { it.id == id }
         override fun getWebAppByIdFlow(id: Long): Flow<WebApp?> = flowOf(apps.value.firstOrNull { it.id == id })

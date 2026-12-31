@@ -1,11 +1,16 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.data.model.asDownloadLocation
+import com.webtoapp.data.model.resolvedBrowserSettings
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.data.model.ScriptRunTime
 import com.webtoapp.data.model.WebViewConfig
 
-fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
+fun buildWebViewConfig(
+    config: ShellConfig,
+    colors: com.webtoapp.ui.theme.RuntimeColors? = config.runtimeColors
+): WebViewConfig {
 
     val isLocalFileApp = config.appType.trim().uppercase() in setOf("HTML", "FRONTEND")
     val needsFileAccess = isLocalFileApp || config.htmlUsesFileScheme || config.webViewConfig.allowFileAccess
@@ -14,9 +19,13 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         javaScriptEnabled = config.webViewConfig.javaScriptEnabled,
         domStorageEnabled = config.webViewConfig.domStorageEnabled,
         allowFileAccess = needsFileAccess,
-        allowContentAccess = config.webViewConfig.allowContentAccess || needsFileAccess,
-        cacheEnabled = config.webViewConfig.cacheEnabled && !config.webViewConfig.clearBrowsingDataOnLaunch,
+        allowContentAccess = config.webViewConfig.allowContentAccess || isLocalFileApp || config.htmlUsesFileScheme,
+        cacheEnabled = config.webViewConfig.cacheEnabled,
         clearBrowsingDataOnLaunch = config.webViewConfig.clearBrowsingDataOnLaunch,
+        browserLaunch = config.webViewConfig.browserLaunch,
+        systemAutofillEnabled = config.webViewConfig.systemAutofillEnabled,
+        webViewLoginsEnabled = config.webViewConfig.webViewLoginsEnabled,
+        geckoLoginsEnabled = config.webViewConfig.geckoLoginsEnabled,
         clientCertificateAuthEnabled = config.webViewConfig.clientCertificateAuthEnabled,
         zoomEnabled = config.webViewConfig.zoomEnabled,
         desktopMode = config.webViewConfig.desktopMode,
@@ -37,7 +46,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         openTappedLinksInBrowser = config.webViewConfig.openTappedLinksInBrowser,
         downloadEnabled = config.webViewConfig.downloadEnabled,
         openDownloadedApks = config.webViewConfig.openDownloadedApks,
-        downloadLocationMode = try { com.webtoapp.data.model.DownloadLocationMode.valueOf(config.webViewConfig.downloadLocationMode) } catch (e: Exception) { com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD },
+        downloadLocationMode = config.webViewConfig.downloadLocationMode.asDownloadLocation(),
         customDownloadDirUri = config.webViewConfig.customDownloadDirUri,
         hideToolbar = config.webViewConfig.hideToolbar,
         browserToolbarEnabled = config.webViewConfig.browserToolbarEnabled,
@@ -48,7 +57,9 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         toolbarShowRefresh = config.webViewConfig.toolbarShowRefresh,
         toolbarShowConsole = config.webViewConfig.toolbarShowConsole,
         toolbarShowFind = config.webViewConfig.toolbarShowFind,
+        hidePluginFloatingButton = config.webViewConfig.hidePluginFloatingButton,
         showStatusBarInFullscreen = config.webViewConfig.showStatusBarInFullscreen,
+        hideStatusBarInVideoFullscreen = config.webViewConfig.hideStatusBarInVideoFullscreen,
         showNavigationBarInFullscreen = config.webViewConfig.showNavigationBarInFullscreen,
         showToolbarInFullscreen = config.webViewConfig.showToolbarInFullscreen,
         displayCutoutMode = try {
@@ -79,7 +90,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
 
         statusBarColorModeDark = try { com.webtoapp.data.model.StatusBarColorMode.valueOf(config.webViewConfig.statusBarColorModeDark) } catch (e: Exception) { com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT },
         statusBarColorDark = config.webViewConfig.statusBarColorDark,
-        statusBarDarkIconsDark = config.webViewConfig.statusBarDarkIconsDark ?: false,
+        statusBarDarkIconsDark = config.webViewConfig.statusBarDarkIconsDark,
         statusBarBackgroundTypeDark = try { com.webtoapp.data.model.StatusBarBackgroundType.valueOf(config.webViewConfig.statusBarBackgroundTypeDark) } catch (e: Exception) { com.webtoapp.data.model.StatusBarBackgroundType.COLOR },
         statusBarBackgroundImageDark = config.webViewConfig.statusBarBackgroundImageDark,
         statusBarBackgroundAlphaDark = config.webViewConfig.statusBarBackgroundAlphaDark,
@@ -92,6 +103,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
 
         initialScale = config.webViewConfig.initialScale,
         pageZoomPercent = config.webViewConfig.pageZoomPercent,
+        pageZoomBasisPoints = config.webViewConfig.pageZoomBasisPoints,
         textZoomPercent = config.webViewConfig.textZoomPercent,
         viewportMode = try { com.webtoapp.data.model.ViewportMode.valueOf(config.webViewConfig.viewportMode) } catch (e: Exception) { com.webtoapp.data.model.ViewportMode.DEFAULT },
         customViewportWidth = config.webViewConfig.customViewportWidth,
@@ -113,7 +125,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         decodeBase64Mode = try {
             com.webtoapp.data.model.Base64DeepLinkMode.valueOf(config.webViewConfig.decodeBase64Mode)
         } catch (e: Exception) { com.webtoapp.data.model.Base64DeepLinkMode.GESTURE_ONLY },
-        mediaAutoplayEnabled = config.webViewConfig.mediaAutoplayEnabled || isLocalFileApp,
+        mediaAutoplayEnabled = config.webViewConfig.mediaAutoplayEnabled,
         mediaAutoplayScope = try {
             com.webtoapp.data.model.MediaAutoplayScope.valueOf(config.webViewConfig.mediaAutoplayScope)
         } catch (e: Exception) { com.webtoapp.data.model.MediaAutoplayScope.VIDEO_ONLY },
@@ -143,36 +155,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         enableOrientationPolyfill = config.webViewConfig.enableOrientationPolyfill,
         enableCompatPolyfills = config.webViewConfig.enableCompatPolyfills,
         enableNativeBridge = config.webViewConfig.enableNativeBridge,
-        nativeBridgeCapabilities = com.webtoapp.data.model.NativeBridgeCapabilities(
-            clipboard = config.webViewConfig.nativeBridgeClipboard,
-            vibration = config.webViewConfig.nativeBridgeVibration,
-            geolocation = config.webViewConfig.nativeBridgeGeolocation,
-            brightness = config.webViewConfig.nativeBridgeBrightness,
-            notification = config.webViewConfig.nativeBridgeNotification,
-            notificationScheduled = config.webViewConfig.nativeBridgeNotificationScheduled,
-            notificationPersistent = config.webViewConfig.nativeBridgeNotificationPersistent,
-            download = config.webViewConfig.nativeBridgeDownload,
-            privateNetwork = config.webViewConfig.nativeBridgePrivateNetwork,
-            screenWake = config.webViewConfig.nativeBridgeScreenWake,
-            openExternal = config.webViewConfig.nativeBridgeOpenExternal,
-            deviceInfo = config.webViewConfig.nativeBridgeDeviceInfo,
-            securityInfo = config.webViewConfig.nativeBridgeSecurityInfo,
-            networkInfo = config.webViewConfig.nativeBridgeNetworkInfo,
-            toast = config.webViewConfig.nativeBridgeToast,
-            logging = config.webViewConfig.nativeBridgeLogging,
-            findInPage = config.webViewConfig.nativeBridgeFindInPage,
-            orientation = config.webViewConfig.nativeBridgeOrientation,
-            fullscreen = config.webViewConfig.nativeBridgeFullscreen,
-            print = config.webViewConfig.nativeBridgePrint,
-            screenCapture = config.webViewConfig.nativeBridgeScreenCapture,
-            pip = config.webViewConfig.nativeBridgePip,
-            rating = config.webViewConfig.nativeBridgeRating,
-
-            googleSignIn = config.webViewConfig.nativeBridgeGoogleSignIn,
-            googleSignInClientId = config.webViewConfig.nativeBridgeGoogleSignInClientId,
-            directory = config.webViewConfig.nativeBridgeDirectory,
-
-        ),
+        nativeBridgeCapabilities = config.bridgeCapabilities(),
         javaScriptCanOpenWindows = config.webViewConfig.javaScriptCanOpenWindows,
         jsOpenWindowsPolicy = try {
             com.webtoapp.data.model.JsOpenWindowsPolicy.valueOf(config.webViewConfig.jsOpenWindowsPolicy)
@@ -228,6 +211,8 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         screenBrightness = config.webViewConfig.screenBrightness,
         showFloatingBackButton = config.webViewConfig.showFloatingBackButton,
         backButtonBehavior = config.webViewConfig.backButtonBehavior,
+        controlAccent = colors?.resolve(config.webViewConfig.controlAccent) ?: config.webViewConfig.controlAccent,
+        virtualController = config.webViewConfig.virtualController,
         forwardVolumeKeys = config.webViewConfig.forwardVolumeKeys,
         consumeVolumeKeys = config.webViewConfig.consumeVolumeKeys,
         mediaAlbumName = config.webViewConfig.mediaAlbumName,
@@ -285,13 +270,19 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
          fullscreenEnabled = config.webViewConfig.fullscreenEnabled,
 
          pictureInPictureEnabled = config.webViewConfig.pictureInPictureEnabled,
+         ratingEnabled = config.webViewConfig.ratingEnabled,
+         ratingTriggerDays = config.webViewConfig.ratingTriggerDays,
+         ratingTriggerLaunches = config.webViewConfig.ratingTriggerLaunches,
 
          performanceOptimization = config.webViewConfig.performanceOptimization,
-        pwaOfflineEnabled = config.webViewConfig.pwaOfflineEnabled && !config.webViewConfig.clearBrowsingDataOnLaunch,
+        pwaOfflineEnabled = config.webViewConfig.pwaOfflineEnabled,
         pwaOfflineStrategy = config.webViewConfig.pwaOfflineStrategy,
 
         staticAssetPackEnabled = config.webViewConfig.staticAssetPackEnabled,
         staticAssetPackMaxAgeDays = config.webViewConfig.staticAssetPackMaxAgeDays,
+        staticAssetPackMaxTotalSizeMb = config.webViewConfig.staticAssetPackMaxTotalSizeMb,
+        staticAssetPackIncludeImages = config.webViewConfig.staticAssetPackIncludeImages,
+        staticAssetPackIncludeCdn = config.webViewConfig.staticAssetPackIncludeCdn,
 
         errorPageConfig = com.webtoapp.core.errorpage.ErrorPageConfig(
             mode = try { com.webtoapp.core.errorpage.ErrorPageMode.valueOf(config.webViewConfig.errorPageConfig.mode) } catch (e: Exception) { com.webtoapp.core.errorpage.ErrorPageMode.BUILTIN_STYLE },
@@ -310,8 +301,8 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
             showRenderCrashErrorUi = config.webViewConfig.errorPageConfig.showRenderCrashErrorUi
         ),
 
-        allowFileAccessFromFileURLs = isLocalFileApp,
-        allowUniversalAccessFromFileURLs = isLocalFileApp,
+        allowFileAccessFromFileURLs = config.webViewConfig.allowFileAccessFromFileURLs,
+        allowUniversalAccessFromFileURLs = config.webViewConfig.allowUniversalAccessFromFileURLs,
 
         proxyMode = config.webViewConfig.proxyMode,
         proxyHost = config.webViewConfig.proxyHost,
@@ -359,7 +350,7 @@ fun buildWebViewConfig(config: ShellConfig): WebViewConfig {
         AppLogger.d("ShellActivity", "  Script[$i]: name='${script.name}', enabled=${script.enabled}, runAt=${script.runAt.name}, codeLength=${script.code.length}")
     }
 
-    return webViewConfig
+    return webViewConfig.resolvedBrowserSettings()
 }
 
 fun com.webtoapp.core.shell.WebViewShellConfig.toWebViewConfig(isLocalFileApp: Boolean): WebViewConfig {
@@ -369,3 +360,34 @@ fun com.webtoapp.core.shell.WebViewShellConfig.toWebViewConfig(isLocalFileApp: B
     )
     return buildWebViewConfig(tempConfig)
 }
+
+
+internal fun ShellConfig.bridgeCapabilities() =
+    com.webtoapp.data.model.NativeBridgeCapabilities(
+        clipboard = webViewConfig.nativeBridgeClipboard,
+        vibration = webViewConfig.nativeBridgeVibration,
+        geolocation = webViewConfig.nativeBridgeGeolocation,
+        brightness = webViewConfig.nativeBridgeBrightness,
+        notification = webViewConfig.nativeBridgeNotification,
+        notificationScheduled = webViewConfig.nativeBridgeNotificationScheduled,
+        notificationPersistent = webViewConfig.nativeBridgeNotificationPersistent,
+        download = webViewConfig.nativeBridgeDownload,
+        privateNetwork = webViewConfig.nativeBridgePrivateNetwork,
+        screenWake = webViewConfig.nativeBridgeScreenWake,
+        openExternal = webViewConfig.nativeBridgeOpenExternal,
+        deviceInfo = webViewConfig.nativeBridgeDeviceInfo,
+        securityInfo = webViewConfig.nativeBridgeSecurityInfo,
+        networkInfo = webViewConfig.nativeBridgeNetworkInfo,
+        toast = webViewConfig.nativeBridgeToast,
+        logging = webViewConfig.nativeBridgeLogging,
+        findInPage = webViewConfig.nativeBridgeFindInPage,
+        orientation = webViewConfig.nativeBridgeOrientation,
+        fullscreen = webViewConfig.nativeBridgeFullscreen,
+        print = webViewConfig.enablePrintBridge && webViewConfig.nativeBridgePrint,
+        screenCapture = webViewConfig.nativeBridgeScreenCapture,
+        pip = webViewConfig.nativeBridgePip,
+        rating = webViewConfig.nativeBridgeRating,
+        googleSignIn = webViewConfig.nativeBridgeGoogleSignIn,
+        googleSignInClientId = webViewConfig.nativeBridgeGoogleSignInClientId,
+        directory = webViewConfig.nativeBridgeDirectory,
+    )

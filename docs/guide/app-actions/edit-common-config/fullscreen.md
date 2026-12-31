@@ -7,7 +7,8 @@ Open **Browsing → Fullscreen Mode** in [Edit Common Config](/guide/app-actions
 - **Always show status bar** keeps the top bar visible. Enable it and expand **Customize status bar** to set colors, icons and backgrounds separately for light and dark modes. Choose theme, page color, transparent or custom color. Transparent and image backgrounds overlay the page.
 - **Show Navigation Bar** keeps the bottom system bar visible.
 - **Display cutout** applies to web-based apps on Android 9 and later. The default is **Extend into cutout**. If a notch covers buttons, try **Avoid cutout area** or **Use system default**.
-- **Content Padding** sets the inset in dp. Use one value for all sides or adjust the top, bottom, left and right independently.
+- **Content Padding** sets one inset from 0 to 48 dp. Turn on **Set each side separately** to use four sliders. Turning it off clears individual overrides and restores the previous uniform value.
+- Fullscreen and the toolbar can be enabled together. Android adds the insets around the space left by the toolbar. Desktop apps use JavaScript to add the corresponding CSS pixel padding. Changes to fullscreen and padding on the build screen are saved to the project.
 
 ## Interaction with the browser toolbar
 
@@ -30,7 +31,9 @@ They are available before the page's first paint on System WebView builds and re
 }
 ```
 
-These are **not** `env(safe-area-inset-*)`. Android WebView does not reliably populate those variables, and where newer Chromium does, they describe the browser's gesture bar rather than the display cutout. WebToApp neither injects `viewport-fit=cover` nor rewrites the page's viewport meta, so existing CSS keeps working unchanged.
+With **Extend into cutout** and the status bar hidden, System WebView pages using `env(safe-area-inset-top)` can start at the top of the screen. Your configured content padding still applies. To keep a particular button clear of the camera, use the measured `--wta-safe-area-inset-top` on that control. WebToApp leaves the page's viewport and CSS intact.
+
+If you keep the status bar visible or choose another cutout mode, the web engine handles the standard CSS safe area as usual. Side and bottom insets are preserved.
 
 - With **Avoid cutout area** (`NEVER`) all four values are `0px`: the window is already outside the cutout region, and applying a second inset would double the offset.
 - The values describe the display cutout only, not the status or navigation bars. Use the status-bar and fullscreen padding options for those.
@@ -41,7 +44,7 @@ These are **not** `env(safe-area-inset-*)`. Android WebView does not reliably po
 - If the [floating window](/guide/app-actions/edit-common-config/floating-window) is also on, the app opens as that window. Fullscreen does not replace it.
 - When the status bar is visible, the splash countdown/skip chip sits below it so it is never covered.
 - The bottom content padding stays on the physical screen edge. Opening the keyboard keeps only the part of that band the keyboard does not cover. Once the keyboard is taller than the band, the page sits flush on the keyboard.
-- Transparent and follow-page modes sample the system WebView and paint the navigation bar and the fullscreen margin bands from the page. The first paint is sampled again, so the first screen is not left on the light fallback. Theme mode paints the status bar in the interface color, including dark mode. Custom mode keeps the color you set. GeckoView cannot return that sample, so it keeps the previous bar colors.
+- In System WebView, transparent and follow-page modes sample the page again after the first paint. The navigation bar and bottom padding follow the visible bottom edge. Navigation icons adapt to that background. When the status bar follows a solid header, automatic icons follow its legible text. Manual icon choices take priority. Theme mode follows the interface palette and custom mode keeps your color. GeckoView keeps the previous bar colors when sampling is unavailable.
 - Top and bottom tab pages use the fullscreen content padding once. Cards, the drawer, and the feed already did.
 - Fullscreen **video** orientation (landscape/sensor for fullscreen video playback, `fullscreenVideoOrientation`) is configured under [Special Settings](/guide/app-actions/edit-common-config/special-settings). The same card also has **hide status bar in video fullscreen** (`hideStatusBarInVideoFullscreen`, on by default), which force-hides the status bar while a web video is in HTML5 fullscreen even when "show status bar in fullscreen" is on.
 - Keyboard-avoidance behavior below Android 11 uses the classic window-resize path; see [Special Settings](/guide/app-actions/edit-common-config/special-settings) for the keyboard adjust mode.

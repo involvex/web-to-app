@@ -79,8 +79,8 @@ android {
         minSdk = 24
 
         targetSdk = 36
-        versionCode = 94
-        versionName = "3.0.0"
+        versionCode = 99
+        versionName = "3.2.0"
         buildConfigField("boolean", "SHELL_RUNTIME_ONLY", "false")
         buildConfigField("boolean", "FDROID", isFdroidBuild.toString())
 
@@ -94,7 +94,7 @@ android {
 
         externalNativeBuild {
             cmake {
-                arguments += "-DANDROID_STL=c++_shared"
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DWTA_HOST=ON")
             }
         }
     }
@@ -139,6 +139,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        if (providers.gradleProperty("uiBenchmark").orNull == "true") {
+            create("benchmark") {
+                initWith(getByName("release"))
+                signingConfig = signingConfigs.getByName("debug")
+                isProfileable = true
+                if (providers.gradleProperty("collectUiProfile").orNull == "true") {
+                    isMinifyEnabled = false
+                    isShrinkResources = false
+                }
+                matchingFallbacks += "release"
+            }
         }
     }
 
@@ -221,23 +233,17 @@ android {
     androidResources {
         ignoreAssetsPattern = "*.po:*.ja"
 
-        localeFilters += listOf("zh", "en", "ar")
+        localeFilters += listOf("zh", "zh-rCN", "en", "ar", "pt", "es", "fr", "de", "ru", "ja", "ko")
     }
 
     sourceSets {
         getByName("main") {
             if (isFdroidBuild) {
                 java.srcDir("src/fdroid/java")
+                jniLibs.setSrcDirs(emptyList<String>())
             } else {
                 java.srcDir("src/google/java")
-            }
-        }
-        if (isFdroidBuild) {
-            getByName("debug") {
-                manifest.srcFile("src/fdroid/AndroidManifest.xml")
-            }
-            getByName("release") {
-                manifest.srcFile("src/fdroid/AndroidManifest.xml")
+                assets.srcDir("src/google/assets")
             }
         }
     }
@@ -272,6 +278,73 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     if (!skipShellTemplateSync.get()) {
         dependsOn("syncShellTemplateApk")
     }
+}
+
+abstract class CompileEntryAssets : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: DirectoryProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val icon: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val platform: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val tools: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun compile() {
+        val src = sources.get().asFile
+        val dest = output.dir("light_entry").get().asFile.apply { mkdirs() }
+        val work = temporaryDir
+        val sdk = platform.get().asFile
+        val bin = tools.get().asFile
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        fun execute(tool: File, vararg args: Any) {
+            val command = listOf(tool.absolutePath) + args.map { it.toString() }
+            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val message = process.inputStream.bufferedReader().use { it.readText() }
+            if (process.waitFor() != 0) throw GradleException(message)
+        }
+        val classes = work.resolve("classes").apply { mkdirs() }
+        val javac = File(System.getProperty("java.home"), if (windows) "bin/javac.exe" else "bin/javac")
+        execute(javac, "--release", "8", "-classpath", sdk, "-d", classes, src.resolve("Launcher.java"))
+        execute(bin.resolve(if (windows) "d8.bat" else "d8"), "--release", "--lib", sdk, "--min-api", "24",
+            "--output", dest, classes.resolve("dev/webtoapp/entry/Launcher.class"))
+        val aapt = bin.resolve(if (windows) "aapt2.exe" else "aapt2")
+        val compiled = work.resolve("res.zip")
+        val linked = work.resolve("entry.ap_")
+        val resources = work.resolve("res")
+        src.resolve("res").copyRecursively(resources, overwrite = true)
+        icon.get().asFile.copyTo(resources.resolve("mipmap-mdpi/ic_launcher.png"), overwrite = true)
+        execute(aapt, "compile", "--dir", resources, "-o", compiled)
+        execute(aapt, "link", "-I", sdk, "--manifest", src.resolve("AndroidManifest.xml"), "-o", linked, compiled)
+        ZipFile(linked).use { zip ->
+            for (name in listOf("AndroidManifest.xml", "resources.arsc")) {
+                zip.getInputStream(zip.getEntry(name)).use { input ->
+                    dest.resolve("$name.bin").outputStream().use { input.copyTo(it) }
+                }
+            }
+            checkNotNull(zip.getEntry("res/mipmap-mdpi-v4/ic_launcher.png"))
+        }
+    }
+}
+
+val entrySdk = android.sdkDirectory
+val entryAssets = tasks.register<CompileEntryAssets>("compileEntryAssets") {
+    sources.set(layout.projectDirectory.dir("light-entry"))
+    icon.set(layout.projectDirectory.file("src/main/res/mipmap-mdpi/ic_launcher.png"))
+    platform.set(entrySdk.resolve("platforms/android-36/android.jar"))
+    tools.set(entrySdk.resolve("build-tools/36.0.0"))
+    output.set(layout.buildDirectory.dir("generated/entryAssets"))
 }
 
 val cloneHostAar = project(":clone-host").layout.buildDirectory.file("outputs/aar/clone-host-release.aar")
@@ -517,15 +590,18 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
         patches.forEach { patch ->
             run(listOf(posixTool("patch"), "-p1", "--input", patch.invariantSeparatorsPath), cwd = src, env = toolsEnv)
         }
-        File(src, "src/math/x86_64").also { it.mkdirs() }
-            .resolve(x80ShimFile.get().asFile.name).run {
-                x80ShimFile.get().asFile.copyTo(this, overwrite = true)
-            }
+        val shim = x80ShimFile.get().asFile
+        for (arch in listOf("i386", "x86_64")) {
+            val mathDir = File(src, "src/math/$arch").apply { mkdirs() }
+            shim.copyTo(File(mathDir, shim.name), overwrite = true)
+        }
 
         val strip = File(bin, "llvm-strip$suffix").absolutePath
         val jobs = Runtime.getRuntime().availableProcessors().toString()
         val targets = listOf(
             "arm64-v8a" to ("aarch64-linux-musl" to "libclang_rt.builtins-aarch64-android.a"),
+            "armeabi-v7a" to ("armv7-linux-musleabihf" to "libclang_rt.builtins-arm-android.a"),
+            "x86" to ("i686-linux-musl" to "libclang_rt.builtins-i686-android.a"),
             "x86_64" to ("x86_64-linux-musl" to "libclang_rt.builtins-x86_64-android.a")
         )
         val out = outputDir.get().asFile
@@ -537,7 +613,11 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
             val configureEnv = toolsEnv + mapOf(
                 "CC" to "clang --target=$triple",
                 "CROSS_COMPILE" to "llvm-",
-                "CFLAGS" to "-O2",
+                "CFLAGS" to when (abi) {
+                    "armeabi-v7a" -> "-O2 -mfpu=vfpv3-d16"
+                    "x86" -> "-O2 -march=i686 -msse3 -mstackrealign"
+                    else -> "-O2"
+                },
                 "LDFLAGS" to "-Wl,-z,max-page-size=16384"
             )
             run(listOf(posixTool("sh"), "../musl-$version/configure", "--target=$triple"), cwd = buildDir, env = configureEnv)
@@ -551,6 +631,20 @@ abstract class BuildMuslBridgeTask : DefaultTask() {
         }
     }
 }
+
+abstract class BuildFdroidSigner : Exec() {
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+}
+
+val fdroidSigner = if (isFdroidBuild) tasks.register<BuildFdroidSigner>("buildFdroidSigner") {
+    val script = rootProject.file("scripts/desktop/build-fdroid-signer.sh")
+    val signer = rootProject.file("desktop-shell/signer")
+    inputs.files(script, signer.resolve("Cargo.lock"), signer.resolve("Cargo.toml"), signer.resolve("src"))
+    inputs.file(android.ndkDirectory.resolve("source.properties"))
+    output.set(layout.buildDirectory.dir("generated/fdroidSigner"))
+    commandLine("bash", script, android.ndkDirectory, output.get().asFile)
+} else null
 
 val muslBridgeTask = tasks.register<BuildMuslBridgeTask>("buildMuslBridge") {
     group = "build"
@@ -585,6 +679,9 @@ androidComponents {
     onVariants { variant ->
         val capName = variant.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         val variantBuildTypeName = variant.buildType ?: "release"
+        if (!isFdroidBuild && variantBuildTypeName == "debug") {
+            variant.packaging.dex.useLegacyPackaging.set(false)
+        }
         val cxxBuildType = if (variantBuildTypeName.equals("debug", ignoreCase = true)) "Debug" else "RelWithDebInfo"
         val nativeBuildTaskName = "buildCMake$cxxBuildType"
 
@@ -597,6 +694,8 @@ androidComponents {
                 BuildMuslBridgeTask::outputDir
             )
         }
+        fdroidSigner?.let { variant.sources.jniLibs?.addGeneratedSourceDirectory(it, BuildFdroidSigner::output) }
+        variant.sources.assets?.addGeneratedSourceDirectory(entryAssets, CompileEntryAssets::output)
         val syncNodeLauncherTask = tasks.register<SyncNativeExecutableJniLibsTask>("syncNodeLauncherJniLibs$capName") {
             group = "build"
             description = "Copies ABI-specific node launcher executables into generated jniLibs for ${variant.name}."
@@ -653,7 +752,10 @@ protobuf {
     }
 }
 
+apply(from = rootProject.file("gradle/third-party-notices.gradle"))
+
 dependencies {
+    implementation("com.airbnb.android:lottie:6.7.1")
 
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
@@ -663,7 +765,7 @@ dependencies {
     implementation("com.google.protobuf:protobuf-javalite:3.25.5")
 
     implementation("com.google.android.material:material:1.14.0")
-    implementation("androidx.activity:activity-compose:1.8.1")
+    implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.6.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.2")
@@ -675,7 +777,8 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.5.0-alpha17")
 
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
-    implementation("androidx.navigation:navigation-compose:2.7.5")
+    implementation("androidx.navigation:navigation-compose:2.9.7")
+    implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("androidx.room:room-runtime:2.7.2")
@@ -689,13 +792,14 @@ dependencies {
 
     implementation("com.google.code.gson:gson:2.10.1")
 
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
-
-    if (!isFdroidBuild) {
-        implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
-        implementation("com.google.firebase:firebase-messaging")
+    implementation("org.unifiedpush.android:connector:3.3.6") {
+        exclude(group = "com.google.crypto.tink", module = "tink")
     }
+    implementation("com.google.crypto.tink:tink-android:1.24.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jsoup:jsoup:1.18.3")
+    implementation("com.caverock:androidsvg-aar:1.4")
+    implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
 
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.78.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.78.1")
@@ -704,11 +808,12 @@ dependencies {
     implementation("io.insert-koin:koin-androidx-compose:3.5.3")
 
     implementation("androidx.webkit:webkit:1.15.0")
+    implementation("androidx.browser:browser:1.9.0")
 
     implementation("androidx.datastore:datastore-preferences:1.2.1")
     implementation("androidx.datastore:datastore-preferences-proto:1.2.1")
 
-    implementation("org.apache.commons:commons-compress:1.26.0")
+    implementation("org.apache.commons:commons-compress:1.26.1")
     implementation("org.tukaani:xz:1.9")
 
     implementation("com.android.tools.build:apksig:8.3.0")
@@ -801,6 +906,7 @@ val releaseVersionInputs = listOf(
 val releaseChangelogDir = rootProject.file("fastlane/metadata/android/en-US/changelogs")
 
 tasks.withType<Test>().configureEach {
+    maxHeapSize = "1g"
     inputs.files(releaseVersionInputs)
     inputs.dir(releaseChangelogDir)
 }

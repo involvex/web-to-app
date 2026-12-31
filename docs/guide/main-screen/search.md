@@ -1,7 +1,21 @@
-# Search projects
+# Global search
 
-Tap the magnifying glass on [My Apps](/guide/main-screen/my-apps). Enter part of a name or URL in the search box below the top bar. Results update as you type and ignore letter case.
+Tap the magnifying glass on [My Apps](/guide/main-screen/my-apps). **All** groups results by app, app setting, tool, WebToApp setting, creation shortcut and plugin. Choose a category to see only those results. With an empty search field, you can browse a category or use quick access.
 
-Search applies within the selected [category](/guide/main-screen/categories). Choose **All** to search every project. Tap **×** to clear the query and close search.
+## Find a setting
 
-Looking for a setting such as **Webpage Text Size**? Use [Search settings in the editor](/guide/app-actions/edit-common-config/) instead.
+Search for `dark`. Choose **Dark mode** under **WebToApp settings** to change the builder's appearance. Choose **Web Page Follows System Dark Mode** under **App settings** to configure a project.
+
+If several projects support the setting, select one by name. A single compatible project opens directly. The [editor](/guide/app-actions/edit-common-config/) expands the relevant groups and highlights the control. You decide whether to change it. For example, projects using Custom Tabs or TWA are excluded from embedded WebView settings.
+
+## Search only your apps
+
+Choose **Apps** to use the regular list or grid. Search matches names, URLs, categories, app types and enabled features. Every word separated by spaces must match, even if the words appear in different fields. Chinese names also support pinyin and initials.
+
+Use **Filter apps** to combine conditions. For example, select Web and HTML, then check ad blocking and announcements. Results include either type, with both features enabled. The current [category](/guide/main-screen/categories) narrows this view further. **All** searches across categories.
+
+## Local results and history
+
+Plugin results include installed and built-in plugins, bundled listings and the locally cached catalog. Searching does not query a remote store. Opening a store listing can refresh its details.
+
+Submitting a search or opening a result can add the query to **Recent searches** on this device. Clear the search field and select **All** to remove individual entries or clear the list.

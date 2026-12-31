@@ -1,5 +1,11 @@
 package com.webtoapp.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.webtoapp.ui.design.WtaSearchField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,9 +16,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,23 +28,24 @@ import com.webtoapp.core.i18n.Strings
 import com.webtoapp.data.model.GalleryCategory
 import com.webtoapp.ui.animation.CardCollapseTransition
 import com.webtoapp.ui.animation.CardExpandTransition
-import com.webtoapp.ui.components.PremiumTextField
 import com.webtoapp.ui.design.WtaAlertDialog
 import com.webtoapp.ui.design.WtaChoiceRow
-import com.webtoapp.ui.design.WtaSectionDivider
+import com.webtoapp.ui.design.WtaChip
 import com.webtoapp.ui.design.WtaSelectableRow
 import com.webtoapp.ui.design.WtaSettingCard
 import com.webtoapp.ui.design.WtaSpacing
+import com.webtoapp.ui.design.WtaTextField
 import com.webtoapp.ui.theme.LocalShowDescriptions
 
 @Composable
 internal fun GallerySourceSetting(
+    modifier: Modifier,
     useDeviceFolder: Boolean,
     enabled: Boolean,
     onSourceChange: (Boolean) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    WtaSettingCard {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    WtaSettingCard(modifier = modifier) {
         WtaChoiceRow(
             title = Strings.source,
             value = if (useDeviceFolder) Strings.galleryDeviceFolder else Strings.galleryEmbeddedMedia,
@@ -74,7 +79,6 @@ internal fun GallerySourceSetting(
             exit = CardCollapseTransition
         ) {
             Column {
-                WtaSectionDivider()
                 Text(
                     Strings.galleryDeviceFolderHint,
                     style = MaterialTheme.typography.bodySmall,
@@ -97,27 +101,35 @@ internal fun GalleryFolderStrip(
         modifier = Modifier.fillMaxWidth().padding(horizontal = WtaSpacing.RowHorizontal),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LazyRow(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val strip = rememberLazyListState()
+        LaunchedEffect(selectedId, folders.size) {
+            val target = folders.indexOfFirst { it.id == selectedId } + 1
+            val layout = strip.layoutInfo
+            val cell = layout.visibleItemsInfo.find { it.index == target }
+            if (cell == null || cell.offset < 0 || cell.offset + cell.size > layout.viewportEndOffset) {
+                strip.animateScrollToItem(target)
+            }
+        }
+        LazyRow(state = strip, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                FilterChip(
+                WtaChip(
                     selected = selectedId == null,
                     enabled = enabled,
                     onClick = { onSelect(null) },
-                    label = { Text(Strings.all) }
+                    label = Strings.all, showSelectedCheck = false
                 )
             }
             items(folders, key = { it.id }) { folder ->
-                FilterChip(
+                WtaChip(
                     selected = selectedId == folder.id,
                     enabled = enabled,
                     onClick = { onSelect(folder.id) },
-                    label = { Text(folder.name) }
+                    modifier = Modifier.animateItem(),
+                    label = folder.name, showSelectedCheck = false
                 )
             }
         }
-        IconButton(onClick = onNewFolder, enabled = enabled) {
-            Icon(Icons.Default.CreateNewFolder, Strings.galleryNewFolder)
-        }
+        ToolIconButton(onNewFolder, Icons.Default.CreateNewFolder, Strings.galleryNewFolder, enabled = enabled, tonal = true)
     }
 }
 
@@ -128,7 +140,7 @@ internal fun GalleryFolderNameDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    var text by remember(folder) { mutableStateOf(folder?.name.orEmpty()) }
+    var text by rememberSaveable(folder?.id) { mutableStateOf(folder?.name.orEmpty()) }
     val name = text.trim()
     val available = name.isNotEmpty() && folders.none { it.id != folder?.id && it.name.equals(name, true) }
     WtaAlertDialog(
@@ -140,11 +152,14 @@ internal fun GalleryFolderNameDialog(
             TextButton(onClick = { onSave(name) }, enabled = available) { Text(Strings.btnSave) }
         },
         content = {
-            PremiumTextField(
+            WtaTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text(Strings.galleryFolderName) },
                 singleLine = true,
+                isError = name.isNotBlank() && !available,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (available) onSave(name) }),
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -158,16 +173,22 @@ internal fun GalleryMoveDialog(
     onMove: (String?) -> Unit,
     onNewFolder: () -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val matches = folders.filter { it.name.contains(query.trim(), ignoreCase = true) }
     WtaAlertDialog(
         title = Strings.galleryMoveToFolder,
         icon = Icons.Default.Folder,
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text(Strings.cancel) } },
         content = {
+            if (folders.size > 5) WtaSearchField(query, { query = it }, placeholder = Strings.galleryFolderName)
             LazyColumn(modifier = Modifier.heightIn(max = 320.dp).fillMaxWidth()) {
-                item { WtaSelectableRow(Strings.galleryUnfiled, false, { onMove(null) }) }
-                items(folders, key = { it.id }) { folder ->
-                    WtaSelectableRow(folder.name, false, { onMove(folder.id) })
+                if (query.isBlank()) item { WtaSelectableRow(Strings.galleryUnfiled, false, { onMove(null) }) }
+                if (matches.isEmpty() && query.isNotBlank()) item {
+                    Text(Strings.noSearchResult, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(matches, key = { it.id }) { folder ->
+                    WtaSelectableRow(folder.name, false, { onMove(folder.id) }, modifier = Modifier.animateItem())
                 }
             }
             TextButton(onClick = onNewFolder) {

@@ -95,6 +95,9 @@ class ShellModeManager(private val context: Context) {
                 null
             } else {
                 AppLogger.d(TAG, "配置有效，进入 Shell 模式, appType=${config?.appType}")
+                if (com.webtoapp.BuildConfig.SHELL_RUNTIME_ONLY && config?.appDocuments?.enabled != true) {
+                    AppDocumentsProvider.clearDisabledScope(context)
+                }
                 config?.forDevice(config.androidTvMode && com.webtoapp.util.TvUtils.isTv(context))
             }
         } catch (e: Exception) {
@@ -138,9 +141,18 @@ data class ShellConfig(
     @SerializedName("targetUrl")
     val targetUrl: String = "",
 
+    @SerializedName("localMediaKinds")
+    val localMediaKinds: List<String> = emptyList(),
+
     @SerializedName("htmlUsesFileScheme")
     val htmlUsesFileScheme: Boolean = false,
 
+    @SerializedName("resourceOptimizationEnabled")
+    val resourceOptimizationEnabled: Boolean = false,
+    @SerializedName("resourceOptimizationConfig")
+    val resourceOptimizationConfig: com.webtoapp.data.model.PerformanceOptimizationConfig? = null,
+    @SerializedName("appDocuments")
+    val appDocuments: com.webtoapp.data.model.AppDocumentsConfig? = null,
     @SerializedName("androidTvMode")
     val androidTvMode: Boolean = false,
     @SerializedName("tvCursor")
@@ -292,6 +304,10 @@ data class ShellConfig(
     @SerializedName("splashShowCountdown")
     val splashShowCountdown: Boolean = true,
 
+    @SerializedName("splashLottie")
+    val splashLottie: com.webtoapp.data.model.LottieSplashOptions = com.webtoapp.data.model.LottieSplashOptions(),
+
+
     @SerializedName("splashVideoStartMs")
     val splashVideoStartMs: Long = 0,
 
@@ -352,6 +368,9 @@ data class ShellConfig(
     @SerializedName("themeType")
     val themeType: String = "AURORA",
 
+    @SerializedName("runtimeColors")
+    val runtimeColors: com.webtoapp.ui.theme.RuntimeColors? = null,
+
     @SerializedName("darkMode")
     val darkMode: String = "SYSTEM",
 
@@ -363,6 +382,12 @@ data class ShellConfig(
 
     @SerializedName("translateShowButton")
     val translateShowButton: Boolean = true,
+
+    @SerializedName("translateAutoOnLoad")
+    val translateAutoOnLoad: Boolean = true,
+
+    @SerializedName("translatePreferredEngine")
+    val translatePreferredEngine: String = "AUTO",
 
     @SerializedName("pluginsEnabled")
     val pluginsEnabled: Boolean = false,
@@ -1107,6 +1132,12 @@ data class WebViewShellConfig(
     @SerializedName("allowFileAccess")
     val allowFileAccess: Boolean = false,
 
+    @SerializedName("allowFileAccessFromFileURLs")
+    val allowFileAccessFromFileURLs: Boolean = false,
+
+    @SerializedName("allowUniversalAccessFromFileURLs")
+    val allowUniversalAccessFromFileURLs: Boolean = false,
+
     @SerializedName("allowContentAccess")
     val allowContentAccess: Boolean = true,
 
@@ -1116,6 +1147,14 @@ data class WebViewShellConfig(
     @SerializedName("clearBrowsingDataOnLaunch")
     val clearBrowsingDataOnLaunch: Boolean = false,
 
+    @SerializedName("webViewLoginsEnabled")
+    val webViewLoginsEnabled: Boolean = false,
+    @SerializedName("geckoLoginsEnabled")
+    val geckoLoginsEnabled: Boolean = false,
+    @SerializedName("browserLaunch")
+    val browserLaunch: com.webtoapp.data.model.BrowserLaunchConfig = com.webtoapp.data.model.BrowserLaunchConfig(),
+    @SerializedName("systemAutofillEnabled")
+    val systemAutofillEnabled: Boolean = false,
     @SerializedName("clientCertificateAuthEnabled")
     val clientCertificateAuthEnabled: Boolean = false,
 
@@ -1158,6 +1197,8 @@ data class WebViewShellConfig(
         val toolbarShowConsole: Boolean = true,
         @SerializedName("toolbarShowFind")
         val toolbarShowFind: Boolean = true,
+        @SerializedName("hidePluginFloatingButton")
+        val hidePluginFloatingButton: Boolean = false,
 
     @SerializedName("showStatusBarInFullscreen")
     val showStatusBarInFullscreen: Boolean = false,
@@ -1262,6 +1303,9 @@ data class WebViewShellConfig(
 
     @SerializedName("pageZoomPercent")
     val pageZoomPercent: Int = 100,
+
+    @SerializedName("pageZoomBasisPoints")
+    val pageZoomBasisPoints: Int? = null,
 
     @SerializedName("textZoomPercent")
     val textZoomPercent: Int? = null,
@@ -1516,7 +1560,7 @@ data class WebViewShellConfig(
     val cloudflareCompatMode: String = "AUTO_DETECT",
 
     @SerializedName("primeUserActivation")
-    val primeUserActivation: Boolean = true,
+    val primeUserActivation: Boolean = false,
 
     @SerializedName("primeUserActivationMode")
     val primeUserActivationMode: String = "SYNTHETIC_TAP",
@@ -1575,6 +1619,10 @@ data class WebViewShellConfig(
     @SerializedName("backButtonBehavior")
     val backButtonBehavior: String = "GO_BACK",
 
+    @SerializedName("controlAccent")
+    val controlAccent: com.webtoapp.data.model.ControlAccentConfig = com.webtoapp.data.model.ControlAccentConfig(),
+    @SerializedName("virtualController")
+    val virtualController: com.webtoapp.data.model.VirtualControllerConfig = com.webtoapp.data.model.VirtualControllerConfig(),
     @SerializedName("forwardVolumeKeys")
     val forwardVolumeKeys: Boolean = false,
 
@@ -1625,6 +1673,15 @@ data class WebViewShellConfig(
 
     @SerializedName("staticAssetPackMaxAgeDays")
     val staticAssetPackMaxAgeDays: Int = 30,
+
+    @SerializedName("staticAssetPackMaxTotalSizeMb")
+    val staticAssetPackMaxTotalSizeMb: Int = 50,
+
+    @SerializedName("staticAssetPackIncludeImages")
+    val staticAssetPackIncludeImages: Boolean = false,
+
+    @SerializedName("staticAssetPackIncludeCdn")
+    val staticAssetPackIncludeCdn: Boolean = true,
 
     @SerializedName("errorPageConfig")
     val errorPageConfig: ErrorPageShellConfig = ErrorPageShellConfig(),
@@ -2027,19 +2084,16 @@ data class NotificationShellConfig(
 
     @SerializedName("authToken")
     val authToken: String = "",
-
-    @SerializedName("fcmProjectId")
-    val fcmProjectId: String = "",
-
-    @SerializedName("fcmApplicationId")
-    val fcmApplicationId: String = "",
-
-    @SerializedName("fcmApiKey")
-    val fcmApiKey: String = "",
-
-    @SerializedName("fcmSenderId")
-    val fcmSenderId: String = "",
-
-    @SerializedName("fcmGoogleServicesJson")
-    val fcmGoogleServicesJson: String = ""
+    @SerializedName("background")
+    val background: Boolean = true,
+    @SerializedName("detectUnread")
+    val detectUnread: Boolean = true,
+    @SerializedName("sound")
+    val sound: Boolean = true,
+    @SerializedName("vibration")
+    val vibration: Boolean = true,
+    @SerializedName("badge")
+    val badge: Boolean = true,
+    @SerializedName("openLinks")
+    val openLinks: Boolean = true
 )

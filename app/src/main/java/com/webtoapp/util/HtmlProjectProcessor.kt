@@ -14,40 +14,9 @@ object HtmlProjectProcessor {
 
     private val encodingCache = LruCache<String, String>(50)
 
-    private val cssLinkRegex = Regex("""<link[^>]*\shref\s*=\s*["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
-    private val jsScriptRegex = Regex("""<script[^>]*\ssrc\s*=\s*["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
-    private val imgSrcRegex = Regex("""<img[^>]*\ssrc\s*=\s*["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
-    private val absolutePathRegex = Regex("""(\s)(href|src)\s*=\s*(["'])(/(?!/)[^"']+)\3""", RegexOption.IGNORE_CASE)
-    private val protocolRelativeRegex = Regex("""(\s)(href|src)\s*=\s*(["'])(//[^"']+)\3""", RegexOption.IGNORE_CASE)
-
-    private val localCssRegex = Regex("""<link[^>]*\shref\s*=\s*(["'])([^"']*\.css(?:[?#][^"']*)?)\1[^>]*>""", RegexOption.IGNORE_CASE)
-
-    private val localJsRegex = Regex("""(?s)<script[^>]*\ssrc\s*=\s*(["'])([^"']*\.m?js(?:[?#][^"']*)?)\1[^>]*>.*?</script>""", RegexOption.IGNORE_CASE)
-    // Matches blocks emitted by inlineCss/inlineJs so a reprocess removes them before
-    // appending a fresh copy (idempotent re-inlining).
-    private val inlinedCssBlockRegex = Regex("""(?s)<style>\s*/\* Inlined CSS \*/.*?</style>\s*""", RegexOption.IGNORE_CASE)
-    private val inlinedJsBlockRegex = Regex("""(?s)<script>\s*/\* Inlined JS \*/.*?</script>\s*""", RegexOption.IGNORE_CASE)
-    // Left-over comment markers from a previous inline pass.
-    private val inlinedMarkerCommentRegex = Regex("""<!-- (CSS|JS) inlined -->\s*""", RegexOption.IGNORE_CASE)
     private val charsetRegex = Regex("""charset=["']?([^"'\s>]+)""", RegexOption.IGNORE_CASE)
-    private val metaCharsetTagRegex = Regex("""<meta\s+charset\s*=\s*(["']?)[^"'\s>]+\1""", RegexOption.IGNORE_CASE)
-    private val httpEquivCharsetRegex = Regex("""(<meta[^>]*content\s*=\s*["'][^"']*?)charset=[^"'\s;>]+(["'])""", RegexOption.IGNORE_CASE)
     private val referenceSchemeRegex = Regex("""^[a-z][a-z0-9+.-]*:""", RegexOption.IGNORE_CASE)
     private val dynamicReferenceMarkers = listOf("${'$'}{", "{{", "}}", "<%", "%>", "||", "&&")
-
-    private val closeHeadRegex = Regex("</head>", RegexOption.IGNORE_CASE)
-    private val openBodyRegex = Regex("<body", RegexOption.IGNORE_CASE)
-    private val openHtmlTagRegex = Regex("<html[^>]*>", RegexOption.IGNORE_CASE)
-
-    private val closeBodyRegex = Regex("</body>", RegexOption.IGNORE_CASE)
-    private val closeHtmlRegex = Regex("</html>", RegexOption.IGNORE_CASE)
-
-    private val openHeadRegex = Regex("<head>", RegexOption.IGNORE_CASE)
-
-    private val legacyInjectedViewportRegex = Regex(
-        """<meta\s+name\s*=\s*["']viewport["']\s+content\s*=\s*["']width=device-width,\s*initial-scale=1\.0,\s*maximum-scale=1\.0,\s*user-scalable=no["']\s*/?>""",
-        RegexOption.IGNORE_CASE
-    )
 
     data class ProjectAnalysis(
         val htmlFiles: List<FileInfo>,
@@ -110,7 +79,8 @@ object HtmlProjectProcessor {
         htmlFilePath: String?,
         cssFilePath: String?,
         jsFilePath: String?,
-        additionalFiles: List<String> = emptyList()
+        additionalFiles: List<String> = emptyList(),
+        projectFiles: Map<String, String>? = null
     ): ProjectAnalysis {
         val issues = mutableListOf<ProjectIssue>()
         val suggestions = mutableListOf<String>()
@@ -127,7 +97,17 @@ object HtmlProjectProcessor {
 
                 val references = if (file.length() <= MAX_ANALYZE_FILE_SIZE) {
                     val content = readFileWithEncoding(file, encoding)
-                    analyzeHtmlReferences(content, file.parentFile)
+                    val pageName = projectFiles?.entries?.firstOrNull { it.value == path }?.key ?: file.name
+                    val parent = File(pageName).parentFile
+                    val extraPaths = additionalFiles.associateBy { File(it).name }
+                    analyzeHtmlReferences(content) { reference ->
+                        val relative = File(parent, reference).normalize().invariantSeparatorsPath
+                        if (projectFiles != null) {
+                            projectFiles[relative]?.let(::File)
+                        } else {
+                            extraPaths[relative]?.let(::File) ?: File(file.parentFile, reference)
+                        }
+                    }
                 } else {
                     issues.add(ProjectIssue(
                         severity = IssueSeverity.INFO,
@@ -235,252 +215,44 @@ object HtmlProjectProcessor {
         )
     }
 
-    fun processHtmlContent(
-        htmlContent: String,
-        cssContent: String?,
-        jsContent: String?,
-        fixPaths: Boolean = true,
-        removeLocalRefs: Boolean = true
-    ): String {
-        var result = htmlContent
+    fun processHtmlContent(htmlContent: String): String =
+        HtmlPage(htmlContent).apply { prepareMetadata() }.render()
 
-        if (fixPaths) {
-            result = fixResourcePaths(result)
-        }
+    fun rewriteCharsetDeclaration(html: String): String =
+        HtmlPage(html).apply { prepareMetadata(viewport = false) }.render()
 
-        if (removeLocalRefs) {
-            result = removeLocalResourceReferences(result,
-                hasCssContent = !cssContent.isNullOrBlank(),
-                hasJsContent = !jsContent.isNullOrBlank())
-        }
-
-        if (!cssContent.isNullOrBlank()) {
-            result = inlineCss(result, cssContent)
-        }
-
-        if (!jsContent.isNullOrBlank()) {
-            result = inlineJs(result, jsContent)
-        }
-
-        result = legacyInjectedViewportRegex.replace(result, """<meta name="viewport" content="width=device-width, initial-scale=1.0">""")
-
-        if (!result.contains("viewport", ignoreCase = true)) {
-            result = addViewportMeta(result)
-        }
-
-        result = rewriteCharsetDeclaration(result)
-
-        return result
-    }
-
-    fun rewriteCharsetDeclaration(html: String): String {
-        var result = metaCharsetTagRegex.replace(html) { match ->
-            val quote = match.groupValues[1]
-            "<meta charset=${quote}utf-8${quote}"
-        }
-        result = httpEquivCharsetRegex.replace(result) { match ->
-            val prefix = match.groupValues[1]
-            val quote = match.groupValues[2]
-            "${prefix}charset=utf-8${quote}"
-        }
-        return result
-    }
-
-    private fun fixResourcePaths(html: String): String {
-        var result = html
-
-        result = protocolRelativeRegex.replace(result) { match ->
-            val prefix = match.groupValues[1]
-            val attr = match.groupValues[2]
-            val quote = match.groupValues[3]
-            val path = match.groupValues[4]
-            if (isDynamicReference(path)) match.value else "$prefix$attr=${quote}https:$path$quote"
-        }
-
-        result = absolutePathRegex.replace(result) { match ->
-            val prefix = match.groupValues[1]
-            val attr = match.groupValues[2]
-            val quote = match.groupValues[3]
-            val path = match.groupValues[4]
-            if (isDynamicReference(path)) match.value else "$prefix$attr=$quote.$path$quote"
-        }
-
-        return result
-    }
-
-    private fun removeLocalResourceReferences(
+    private fun analyzeHtmlReferences(
         html: String,
-        hasCssContent: Boolean = true,
-        hasJsContent: Boolean = true
-    ): String {
-        var result = html
-
-        if (hasCssContent) {
-            // Drop previously-inlined blocks before appending a fresh one, otherwise
-            // reprocessing an already-inlined HTML (file-list change on edit) stacks one
-            // more <style>/<script> copy per save and the JS executes N times.
-            result = inlinedCssBlockRegex.replace(result, "")
-            result = localCssRegex.replace(result) { match ->
-                if (shouldAnalyzeLocalReference(match.groupValues[2])) "<!-- CSS inlined -->" else match.value
-            }
+        resolve: (String) -> File?
+    ): List<ResourceReference> = HtmlPage(html).document.select("link[href], script[src], img[src]").mapNotNull { tag ->
+        val path = tag.attr(if (tag.normalName() == "link") "href" else "src")
+        if (!shouldAnalyzeLocalReference(path)) return@mapNotNull null
+        val type = when (tag.normalName()) {
+            "script" -> ReferenceType.JS_SCRIPT
+            "img" -> ReferenceType.IMAGE
+            else -> if (stripReferenceSuffix(path).endsWith(".css", true)) ReferenceType.CSS_LINK else return@mapNotNull null
         }
-
-        if (hasJsContent) {
-            result = inlinedJsBlockRegex.replace(result, "")
-            result = inlinedMarkerCommentRegex.replace(result, "")
-            result = localJsRegex.replace(result) { match ->
-                if (shouldAnalyzeLocalReference(match.groupValues[2])) "<!-- JS inlined -->" else match.value
-            }
-        }
-
-        return result
+        analyzeReference(path, type, resolve)
     }
 
-    private fun inlineCss(html: String, css: String): String {
-        val styleTag = "<style>\n/* Inlined CSS */\n$css\n</style>"
-        val escapedStyleTag = Regex.escapeReplacement(styleTag)
-
-        return when {
-            html.contains("</head>", ignoreCase = true) -> {
-                html.replaceFirst(closeHeadRegex, "$escapedStyleTag\n</head>")
-            }
-            html.contains("<body", ignoreCase = true) -> {
-                html.replaceFirst(openBodyRegex, "$escapedStyleTag\n<body")
-            }
-            html.contains("<html", ignoreCase = true) -> {
-                val match = openHtmlTagRegex.find(html)
-                if (match != null) {
-                    html.substring(0, match.range.last + 1) +
-                        "\n<head>\n$styleTag\n</head>" +
-                        html.substring(match.range.last + 1)
-                } else {
-                    "$styleTag\n$html"
-                }
-            }
-            else -> "$styleTag\n$html"
-        }
-    }
-
-    private fun inlineJs(html: String, js: String): String {
-        val wrappedJs = wrapJsForSafeExecution(js)
-        val scriptTag = "<script>\n/* Inlined JS */\n$wrappedJs\n</script>"
-        val escapedScriptTag = Regex.escapeReplacement(scriptTag)
-
-        return when {
-            html.contains("</body>", ignoreCase = true) -> {
-                html.replaceFirst(closeBodyRegex, "$escapedScriptTag\n</body>")
-            }
-            html.contains("</html>", ignoreCase = true) -> {
-                html.replaceFirst(closeHtmlRegex, "$escapedScriptTag\n</html>")
-            }
-            else -> "$html\n$scriptTag"
-        }
-    }
-
-    private fun wrapJsForSafeExecution(js: String): String {
-        val trimmed = js.trim()
-        if (trimmed.isEmpty()) return ""
-
-        val hasWrapper = trimmed.contains("DOMContentLoaded", ignoreCase = true) ||
-                        trimmed.contains("window.onload", ignoreCase = true) ||
-                        trimmed.contains("addEventListener('load'", ignoreCase = true) ||
-                        trimmed.contains("addEventListener(\"load\"", ignoreCase = true) ||
-                        trimmed.contains("\$(document).ready", ignoreCase = true) ||
-                        trimmed.contains("\$(function()", ignoreCase = true)
-
-        return if (hasWrapper) {
-            trimmed
-        } else {
-            """
-(function() {
-    'use strict';
-
-    function initApp() {
-        try {
-$trimmed
-        } catch (e) {
-            console.error('[WebToApp] JS execution error:', e);
-        }
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initApp);
-    } else {
-        initApp();
-    }
-})();
-            """.trimIndent()
-        }
-    }
-
-    private fun addViewportMeta(html: String): String {
-        val viewportMeta = """<meta name="viewport" content="width=device-width, initial-scale=1.0">"""
-
-        return when {
-            html.contains("<head>", ignoreCase = true) -> {
-                html.replaceFirst(openHeadRegex, "<head>\n$viewportMeta")
-            }
-            html.contains("<html", ignoreCase = true) -> {
-                val match = openHtmlTagRegex.find(html)
-                if (match != null) {
-                    html.substring(0, match.range.last + 1) +
-                        "\n<head>\n$viewportMeta\n</head>" +
-                        html.substring(match.range.last + 1)
-                } else {
-                    "$viewportMeta\n$html"
-                }
-            }
-            else -> "$viewportMeta\n$html"
-        }
-    }
-
-    private fun analyzeHtmlReferences(html: String, baseDir: File?): List<ResourceReference> {
-        val references = mutableListOf<ResourceReference>()
-
-        cssLinkRegex.findAll(html).forEach { match ->
-            val path = match.groupValues[1]
-            if (shouldAnalyzeLocalReference(path) && stripReferenceSuffix(path).endsWith(".css", ignoreCase = true)) {
-                references.add(analyzeReference(path, ReferenceType.CSS_LINK, baseDir))
-            }
-        }
-
-        jsScriptRegex.findAll(html).forEach { match ->
-            val path = match.groupValues[1]
-            if (shouldAnalyzeLocalReference(path)) {
-                references.add(analyzeReference(path, ReferenceType.JS_SCRIPT, baseDir))
-            }
-        }
-
-        imgSrcRegex.findAll(html).forEach { match ->
-            val path = match.groupValues[1]
-            if (shouldAnalyzeLocalReference(path)) {
-                references.add(analyzeReference(path, ReferenceType.IMAGE, baseDir))
-            }
-        }
-
-        return references
-    }
-
-    private fun analyzeReference(path: String, type: ReferenceType, baseDir: File?): ResourceReference {
+    private fun analyzeReference(
+        path: String,
+        type: ReferenceType,
+        resolve: (String) -> File?
+    ): ResourceReference {
         val localPath = stripReferenceSuffix(path)
-        val isAbsolute = localPath.startsWith("/")
-        val resolvedPath = if (baseDir != null && !isAbsolute) {
-            File(baseDir, localPath.removePrefix("./")).absolutePath
-        } else null
-
-        val exists = resolvedPath?.let { File(it).exists() } ?: false
-
+        val absolute = localPath.startsWith("/")
+        val resolved = if (absolute) null else resolve(localPath.removePrefix("./"))
         val issue = when {
-            isAbsolute -> Strings.absolutePathWarning
-            !exists && resolvedPath != null -> Strings.referencedFileNotExist
+            absolute -> Strings.absolutePathWarning
+            resolved?.isFile != true -> Strings.referencedFileNotExist
             else -> null
         }
-
         return ResourceReference(
             type = type,
             originalPath = path,
-            resolvedPath = resolvedPath,
-            isValid = !isAbsolute && (exists || resolvedPath == null),
+            resolvedPath = resolved?.absolutePath,
+            isValid = issue == null,
             issue = issue
         )
     }

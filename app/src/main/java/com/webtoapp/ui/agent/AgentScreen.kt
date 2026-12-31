@@ -1,11 +1,19 @@
 package com.webtoapp.ui.agent
 
+import com.webtoapp.ui.screens.ToolSecondary
+import com.webtoapp.ui.screens.ToolIconButton
 import android.app.Application
+import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -42,7 +51,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
@@ -64,22 +73,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.webtoapp.core.agent.session.AgentMessage
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.ui.agent.components.AgentContextSheet
 import com.webtoapp.ui.agent.components.AgentDrawer
@@ -99,6 +111,7 @@ import com.webtoapp.ui.agent.components.PreviewSheet
 import com.webtoapp.ui.agent.components.StreamingBubble
 import com.webtoapp.ui.agent.components.TodoChecklist
 import com.webtoapp.ui.agent.components.formatMessageForCopy
+import com.webtoapp.ui.design.WtaAlertDialog
 import com.webtoapp.ui.design.WtaButton
 import com.webtoapp.ui.design.WtaButtonSize
 import com.webtoapp.ui.design.WtaButtonVariant
@@ -106,15 +119,11 @@ import com.webtoapp.ui.design.WtaCard
 import com.webtoapp.ui.design.WtaCardTone
 import com.webtoapp.ui.design.WtaDropdownMenu
 import com.webtoapp.ui.design.WtaDropdownMenuItem
-import com.webtoapp.ui.design.WtaFadeIn
-import com.webtoapp.ui.design.WtaFadeOut
-import com.webtoapp.ui.design.WtaIconButton
 import com.webtoapp.ui.design.WtaRadius
 import com.webtoapp.ui.design.WtaScreen
 import com.webtoapp.ui.design.WtaSize
 import com.webtoapp.ui.design.WtaSpacing
-import com.webtoapp.ui.design.WtaStatusBanner
-import com.webtoapp.ui.design.WtaStatusTone
+import com.webtoapp.ui.theme.LocalAnimationSettings
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -130,7 +139,10 @@ fun AgentScreen(
     val app = context.applicationContext as Application
     val vm: AgentViewModel = viewModel(factory = AgentViewModel.factory(app))
     val state by vm.ui.collectAsStateWithLifecycle()
-    val clipboard = LocalClipboardManager.current
+    val live by vm.livePreview.collectAsStateWithLifecycle()
+    val livePage = live?.takeIf { it.sessionId == state.currentSession?.id }
+    var watching by remember(livePage) { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -178,12 +190,17 @@ fun AgentScreen(
             when {
                 state.slashOpen -> vm.dismissSlash()
                 state.mentionPickerOpen -> vm.dismissMention()
+                state.editingMessageId != null && state.canSend -> vm.cancelEditing()
                 else -> onBack()
             }
         }
         Unit
     }
-    BackHandler { leaveScreen() }
+    BackHandler(
+        enabled = state.previewOpen || state.drawerOpen || drawerState.currentValue != DrawerValue.Closed ||
+            state.slashOpen || state.mentionPickerOpen || (state.editingMessageId != null && state.canSend),
+        onBack = leaveScreen
+    )
 
     LaunchedEffect(state.pendingPlanReview) {
         if (state.pendingPlanReview != null) focusManager.clearFocus()
@@ -224,16 +241,47 @@ fun AgentScreen(
 
     val saveable = remember(state.projectFiles) { state.projectFiles.isNotEmpty() }
 
-    val messageActions = remember(vm) {
+    var targetSession by rememberSaveable { mutableStateOf<String?>(null) }
+    var targetMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteFrom by rememberSaveable(state.currentSession?.id) { mutableStateOf<String?>(null) }
+    deleteFrom?.let { id ->
+        val messages = state.currentSession?.messages.orEmpty()
+        val index = messages.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            WtaAlertDialog(
+                onDismissRequest = { deleteFrom = null },
+                title = Strings.agentMessageActionDelete,
+                text = Strings.agentDeleteTail.format(messages.size - index),
+                confirmButton = {
+                    WtaButton(
+                        onClick = {
+                            deleteFrom = null
+                            vm.deleteFromMessage(id)
+                        },
+                        text = Strings.agentSessionDelete,
+                        enabled = state.canSend
+                    )
+                },
+                dismissButton = {
+                    WtaButton({ deleteFrom = null }, Strings.cancel, variant = WtaButtonVariant.Text)
+                }
+            )
+        }
+    }
+
+    val messageActions = remember(vm, state.currentSession?.id) {
         MessageActions(
             onCopy = { msg, includeDetails ->
                 val text = formatMessageForCopy(msg, includeDetails)
-                clipboard.setText(AnnotatedString(text))
-                scope.launch { snackbar.showSnackbar(Strings.agentMessageCopied) }
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, text)))
+                    snackbar.showSnackbar(Strings.agentMessageCopied)
+                }
             },
             onEdit = vm::startEditing,
             onRegenerate = { msg -> vm.regenerate(msg.id) },
-            onDeleteFromHere = { msg -> vm.deleteFromMessage(msg.id) }
+            resolveAttachment = vm::attachmentPreviewFile,
+            onDeleteFromHere = { msg -> deleteFrom = msg.id }
         )
     }
 
@@ -256,7 +304,9 @@ fun AgentScreen(
                         onClose = vm::closeDrawer,
                         onTabChange = vm::setDrawerTab,
                         onSearchChange = vm::setDrawerSearch,
-                        onPickSession = { id ->
+                        onPickSession = { id, messageId ->
+                            targetSession = id
+                            targetMessage = messageId
                             vm.closeDrawer()
                             vm.selectSession(id)
                         },
@@ -280,8 +330,10 @@ fun AgentScreen(
                             vm.openPreview()
                         },
                         onCopyFilePath = { path ->
-                            clipboard.setText(AnnotatedString(path))
-                            scope.launch { snackbar.showSnackbar(Strings.agentPathCopied) }
+                            scope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, path)))
+                                snackbar.showSnackbar(Strings.agentPathCopied)
+                            }
                         },
                         onOpenWith = { path ->
                             vm.closeDrawer()
@@ -298,12 +350,22 @@ fun AgentScreen(
             snackbarHostState = snackbar,
             onBack = leaveScreen,
             actions = {
-                WtaIconButton(
+                if (livePage != null) {
+                    ToolIconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            watching = true
+                        },
+                        icon = Icons.Outlined.PlayArrow,
+                        contentDescription = Strings.agentPreviewOpen
+                    )
+                }
+                ToolIconButton(
                     onClick = vm::openDrawer,
                     icon = Icons.Outlined.History,
                     contentDescription = Strings.agentOpenDrawer
                 )
-                WtaIconButton(
+                ToolIconButton(
                     onClick = vm::tryNewSession,
                     icon = Icons.Outlined.Add,
                     contentDescription = Strings.agentNewSession,
@@ -311,9 +373,9 @@ fun AgentScreen(
                 )
                 val approvalMode = if (state.autoApprove) Strings.agentAutoModeLabel else Strings.agentManualModeLabel
                 Box {
-                    WtaIconButton(
+                    ToolIconButton(
                         onClick = { actionsOpen = true },
-                        icon = if (state.autoApprove) Icons.Outlined.Bolt else Icons.Outlined.MoreVert,
+                        icon = if (state.autoApprove) Icons.Outlined.Bolt else Icons.Outlined.MoreHoriz,
                         contentDescription = "${Strings.moreOptions} · $approvalMode"
                     )
                     WtaDropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
@@ -394,28 +456,44 @@ fun AgentScreen(
                     )
                 }
                 conversationPositions.SaveableStateProvider(state.currentSession?.id.orEmpty()) {
+                    if (state.todos.isNotEmpty()) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = WtaSpacing.ScreenHorizontal, vertical = WtaSpacing.Small)) {
+                            TodoChecklist(state.todos)
+                        }
+                    }
                     Conversation(
                         state = state,
                         actions = messageActions,
                         onPickSession = vm::selectSession,
                         onOpenSessions = { vm.openDrawer(AgentUiState.DrawerTab.Sessions) },
-                        onFillComposer = vm::setComposerText,
+                        onFillComposer = vm::insertStarter,
+                        onOpenModel = openModel,
+                        onOpenContext = vm::openContextPicker,
+                        onOpenTools = { toolsOpen = true },
+                        targetMessage = targetMessage.takeIf { targetSession == state.currentSession?.id },
+                        onTargetReached = { targetMessage = null },
                         modifier = Modifier.weight(1f),
-                        fileReview = {
+                        fileReview = { pauseFollow ->
                             ChangesReviewCard(
                                 changes = state.pendingChanges,
                                 expanded = state.changesReviewExpanded,
-                                onToggle = vm::toggleChangesReview,
+                                onToggle = {
+                                    pauseFollow()
+                                    vm.toggleChangesReview()
+                                },
                                 onUndoOne = vm::undoChange,
                                 onUndoAll = vm::undoAllChanges,
                                 onClear = vm::clearChangesReview
                             )
                         },
-                        appReview = {
+                        appReview = { pauseFollow ->
                             AppChangesReviewCard(
                                 changes = state.pendingAppChanges,
                                 expanded = state.appChangesExpanded,
-                                onToggle = vm::toggleAppChangesReview,
+                                onToggle = {
+                                    pauseFollow()
+                                    vm.toggleAppChangesReview()
+                                },
                                 onClear = vm::clearAppChanges,
                                 onOpenApp = onOpenApp
                             )
@@ -446,6 +524,10 @@ fun AgentScreen(
                     onOpenContextPicker = {
                         focusManager.clearFocus()
                         vm.openContextPicker()
+                    },
+                    onOpenAiSettings = {
+                        focusManager.clearFocus()
+                        onOpenAiSettings()
                     },
                     onOpenModelPicker = openModel
                 )
@@ -487,6 +569,10 @@ fun AgentScreen(
         )
     }
 
+    if (watching && livePage != null) {
+        com.webtoapp.ui.agent.components.LivePreviewSheet(livePage) { watching = false }
+    }
+
     PreviewSheet(
         visible = state.previewOpen,
         state = state,
@@ -497,7 +583,7 @@ fun AgentScreen(
 
     state.pendingPermission?.let { req ->
 
-        if (!state.autoApprove) {
+        if (!state.autoApprove || req.toolName == "preview") {
             PermissionDialog(req, onResponse = { vm.answerPermission(req.toolCallId, it) })
         }
     }
@@ -519,6 +605,10 @@ fun AgentScreen(
             groups = state.modelProviderGroups,
             initialSelectedProviderKeyId = state.selectedProviderKeyId,
             onSelect = vm::selectModel,
+            onAddModel = {
+                vm.dismissModelPicker()
+                onAddModel()
+            },
             onDismiss = vm::dismissModelPicker
         )
     }
@@ -526,17 +616,16 @@ fun AgentScreen(
 
 @Composable
 private fun EditingHint(onCancel: () -> Unit) {
-    Box(
-        modifier = Modifier.padding(
-            horizontal = WtaSpacing.ScreenHorizontal,
-            vertical = WtaSpacing.Small
-        )
+    Row(
+        modifier = Modifier.padding(horizontal = WtaSpacing.ScreenHorizontal),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        WtaStatusBanner(
-            message = Strings.agentEditingHeader,
-            tone = WtaStatusTone.Info,
-            actionLabel = Strings.agentEditingCancel,
-            onAction = onCancel
+        Text(Strings.agentEditingHeader, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        WtaButton(
+            text = Strings.agentEditingCancel,
+            onClick = onCancel,
+            variant = WtaButtonVariant.Text,
+            size = WtaButtonSize.Small
         )
     }
 }
@@ -620,10 +709,9 @@ private fun PlanReviewSheet(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Small)
         ) {
-            WtaButton(
+            ToolSecondary(
                 onClick = onRequestRevisions,
                 text = Strings.agentPlanRequestRevisions,
-                variant = WtaButtonVariant.Outlined,
                 size = WtaButtonSize.Medium,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 contentPadding = PaddingValues(horizontal = WtaSpacing.Medium, vertical = WtaSpacing.Small)
@@ -647,58 +735,95 @@ private fun Conversation(
     onPickSession: (String) -> Unit,
     onOpenSessions: () -> Unit,
     onFillComposer: (String) -> Unit,
+    onOpenModel: () -> Unit,
+    onOpenContext: () -> Unit,
+    onOpenTools: () -> Unit,
+    targetMessage: String?,
+    onTargetReached: () -> Unit,
     modifier: Modifier = Modifier,
-    fileReview: @Composable () -> Unit,
-    appReview: @Composable () -> Unit
+    fileReview: @Composable (pauseFollow: () -> Unit) -> Unit,
+    appReview: @Composable (pauseFollow: () -> Unit) -> Unit
 ) {
     val listState = rememberLazyListState()
-    val messages = state.currentSession?.messages.orEmpty().filterNot {
-        it.id == state.streamingDraftMessageId
+    val history = state.currentSession?.messages.orEmpty()
+    val draftId = state.streamingDraftMessageId
+    val messages = remember(history, draftId) {
+        if (draftId == null) history else history.filterNot { it.id == draftId }
     }
-
     var followBottom by rememberSaveable { mutableStateOf(true) }
-    val pauseFollow: () -> Unit = remember { { followBottom = false } }
+    var jumping by remember { mutableStateOf(false) }
+    val pauseFollow: () -> Unit = remember {
+        {
+            jumping = false
+            followBottom = false
+        }
+    }
     val atBottom by remember { derivedStateOf { !listState.canScrollForward } }
-    val totalContentItems = messages.size +
-        (if (state.todos.isNotEmpty()) 1 else 0) +
-        (if (state.pendingChanges.isNotEmpty()) 1 else 0) +
-        (if (state.pendingAppChanges.isNotEmpty()) 1 else 0) +
-        (if (state.isWorking) 1 else 0)
-
-    val userScrollMonitor = remember {
+    val motion = MaterialTheme.motionScheme
+    val fade = motion.fastEffectsSpec<Float>()
+    val placement = motion.fastSpatialSpec<IntOffset>()
+    val animated = LocalAnimationSettings.current.enabled
+    val userScrollMonitor = remember(listState) {
         object : NestedScrollConnection {
-            override fun onPreScroll(
-                available: androidx.compose.ui.geometry.Offset,
-                source: NestedScrollSource
-            ): androidx.compose.ui.geometry.Offset {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y > 0f && listState.canScrollBackward) {
-                    followBottom = false
+                    pauseFollow()
                 }
-                return androidx.compose.ui.geometry.Offset.Zero
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < 0f && !listState.canScrollForward) {
+                    followBottom = true
+                }
+                return Offset.Zero
             }
         }
     }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.totalItemsCount > 0 && !listState.canScrollForward }
-            .collect { bottomVisible -> if (bottomVisible) followBottom = true }
+
+    val promptId = messages.lastOrNull()?.takeIf { it.role == AgentMessage.Role.USER }?.id
+    var previousPrompt by remember { mutableStateOf(promptId) }
+    LaunchedEffect(promptId) {
+        if (promptId != null && promptId != previousPrompt && state.isWorking && !followBottom) {
+            if (atBottom) followBottom = true else jumping = true
+        }
+        previousPrompt = promptId
     }
+
+    LaunchedEffect(targetMessage) {
+        if (targetMessage == null) return@LaunchedEffect
+        val index = messages.indexOfFirst { it.id == targetMessage }
+        if (index >= 0) {
+            pauseFollow()
+            try {
+                if (animated) listState.animateScrollToItem(index) else listState.scrollToItem(index)
+            } finally {
+                onTargetReached()
+            }
+        } else onTargetReached()
+    }
+
+    LaunchedEffect(jumping) {
+        if (!jumping) return@LaunchedEffect
+        try {
+            val target = listState.layoutInfo.latestTarget()
+            when {
+                target == null -> Unit
+                !animated -> listState.scrollToItem(target.index)
+                target.distance == null -> listState.animateScrollToItem(target.index)
+                else -> listState.animateScrollBy(target.distance.toFloat(), motion.defaultSpatialSpec())
+            }
+            followBottom = true
+        } finally {
+            jumping = false
+        }
+    }
+
     LaunchedEffect(listState) {
         snapshotFlow {
-            if (!followBottom || listState.isScrollInProgress || !listState.canScrollForward) {
-                null
-            } else {
-                val layout = listState.layoutInfo
-                val lastIndex = layout.totalItemsCount - 1
-                val tail = layout.visibleItemsInfo.lastOrNull { it.index == lastIndex }
-                when {
-                    lastIndex < 0 -> null
-                    tail == null -> LatestScrollTarget(lastIndex)
-                    else -> {
-                        val distance = tail.offset + tail.size - layout.viewportEndOffset + layout.afterContentPadding
-                        LatestScrollTarget(lastIndex, distance).takeIf { distance > 0 }
-                    }
-                }
-            }
+            if (followBottom && !listState.isScrollInProgress && listState.canScrollForward) {
+                listState.layoutInfo.latestTarget()
+            } else null
         }.filterNotNull().collect { target ->
             coroutineScope {
                 launch {
@@ -711,10 +836,14 @@ private fun Conversation(
         }
     }
 
-    if (totalContentItems == 0) {
-
+    if (messages.isEmpty() && state.todos.isEmpty() && !state.isWorking &&
+        state.pendingChanges.isEmpty() && state.pendingAppChanges.isEmpty()
+    ) {
         AgentWelcome(
-            sessions = state.sessions,
+            state = state,
+            onOpenModel = onOpenModel,
+            onOpenContext = onOpenContext,
+            onOpenTools = onOpenTools,
             onPickSession = onPickSession,
             onOpenSessions = onOpenSessions,
             onFillComposer = onFillComposer,
@@ -730,8 +859,9 @@ private fun Conversation(
                 .fillMaxSize()
                 .nestedScroll(userScrollMonitor),
             contentPadding = PaddingValues(
-                horizontal = WtaSpacing.ScreenHorizontal,
-                vertical = WtaSpacing.Medium
+                start = WtaSpacing.ScreenHorizontal,
+                end = WtaSpacing.ScreenHorizontal,
+                top = WtaSpacing.Medium
             ),
             verticalArrangement = Arrangement.spacedBy(WtaSpacing.Medium)
         ) {
@@ -739,20 +869,15 @@ private fun Conversation(
                 MessageBubble(
                     message = msg,
                     actions = actions,
-                    modifier = Modifier.animateItem(),
+                    canEdit = state.canSend,
+                    canRegenerate = state.canSend && state.editingMessageId == null && !state.modelMissing,
+                    modifier = Modifier.animateItem(fade, placement, fade),
                     onInspectActivity = pauseFollow
                 )
             }
-            if (state.todos.isNotEmpty()) {
-                item(key = "todos") {
-                    Box(Modifier.animateItem()) {
-                        TodoChecklist(state.todos)
-                    }
-                }
-            }
             if (state.isWorking) {
                 item(key = "streaming") {
-                    Box(Modifier.animateItem()) {
+                    Box(Modifier.animateItem(fade, placement, null)) {
                         StreamingBubble(
                             text = state.streamingText,
                             thinkingSegments = state.streamingThinkingSegments,
@@ -765,33 +890,42 @@ private fun Conversation(
             }
             if (state.pendingChanges.isNotEmpty()) {
                 item(key = "file-review") {
-                    Box(Modifier.animateItem()) { fileReview() }
+                    Box(Modifier.animateItem(fade, placement, fade)) { fileReview(pauseFollow) }
                 }
             }
             if (state.pendingAppChanges.isNotEmpty()) {
                 item(key = "app-review") {
-                    Box(Modifier.animateItem()) { appReview() }
+                    Box(Modifier.animateItem(fade, placement, fade)) { appReview(pauseFollow) }
                 }
             }
+            item(key = "conversation-end") { Spacer(Modifier.height(0.dp)) }
         }
 
         AnimatedVisibility(
-            visible = !atBottom && !followBottom,
-            enter = WtaFadeIn,
-            exit = WtaFadeOut,
+            visible = !atBottom && !followBottom && !jumping,
+            enter = fadeIn(fade) + slideInVertically(placement) { it / 2 },
+            exit = fadeOut(fade) + slideOutVertically(placement) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = WtaSpacing.Medium)
         ) {
             JumpToLatestPill(
                 working = state.isWorking && !followBottom,
-                onClick = { followBottom = true }
+                onClick = { jumping = true }
             )
         }
     }
 }
 
 private data class LatestScrollTarget(val index: Int, val distance: Int? = null)
+
+private fun LazyListLayoutInfo.latestTarget(): LatestScrollTarget? {
+    val end = totalItemsCount - 1
+    if (end < 1) return null
+    val tail = visibleItemsInfo.lastOrNull { it.index == end - 1 } ?: return LatestScrollTarget(end)
+    val distance = tail.offset + tail.size + mainAxisItemSpacing - viewportEndOffset
+    return if (distance > 0) LatestScrollTarget(end, distance) else null
+}
 
 @Composable
 private fun JumpToLatestPill(working: Boolean, onClick: () -> Unit) {

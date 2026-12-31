@@ -1,5 +1,7 @@
 package com.webtoapp.core.apkbuilder
 
+import com.webtoapp.data.model.mediaReadKinds
+
 internal object ApkConfigJsonFactory {
     const val SCHEMA_VERSION = 1
     const val FLOATING_WINDOW_MINIMIZED_ICON_ASSET = "floating_window_minimized_icon.png"
@@ -12,6 +14,32 @@ internal object ApkConfigJsonFactory {
     }
 
     internal fun toShellConfigJson(config: ApkConfig): String = configGson.toJson(config.toShellPayload())
+
+    internal fun multiWebPreview(config: ApkConfig): com.webtoapp.core.shell.ShellConfig {
+        val web = configGson.fromJson(
+            configGson.toJsonTree(config.webViewConfigPayload()),
+            com.webtoapp.core.shell.WebViewShellConfig::class.java
+        )
+        val multi = configGson.fromJson(
+            configGson.toJsonTree(config.multiWebConfigPayload() - "sites"),
+            com.webtoapp.core.shell.MultiWebShellConfig::class.java
+        )
+        return com.webtoapp.core.shell.ShellConfig(
+            appName = config.appName,
+            appType = config.appType,
+            engineType = config.engineType,
+            androidTvMode = config.meta.androidTvMode,
+            multiWebConfig = multi.copy(sites = config.multiWeb.sites),
+            networkTrustConfig = config.networkTrustConfig,
+            webViewConfig = web.copy(
+                statusBarBackgroundImage = config.statusBar.backgroundImage,
+                statusBarBackgroundImageDark = config.statusBar.backgroundImageDark,
+                floatingWindowConfig = web.floatingWindowConfig.copy(
+                    minimizedIconPath = config.floatingWindow.minimizedIconPath
+                )
+            )
+        )
+    }
 
     fun create(config: ApkConfig, gson: com.google.gson.Gson = configGson): String {
         ApkConfigValidator.requireValid(config)
@@ -28,7 +56,11 @@ internal object ApkConfigJsonFactory {
         "targetUrl" to meta.targetUrl,
         "htmlUsesFileScheme" to meta.htmlUsesFileScheme,
         "loggingEnabled" to meta.loggingEnabled,
+        "localMediaKinds" to runtimePermissions.mediaReadKinds(),
         "androidTvMode" to meta.androidTvMode,
+        "appDocuments" to meta.appDocuments,
+        "resourceOptimizationEnabled" to optionalServices.resourceOptimizationEnabled,
+        "resourceOptimizationConfig" to optionalServices.resourceOptimizationConfig,
         "versionCode" to meta.versionCode,
         "versionName" to meta.versionName,
         "activationEnabled" to activation.enabled,
@@ -74,6 +106,7 @@ internal object ApkConfigJsonFactory {
         "splashDuration" to splash.duration,
         "splashClickToSkip" to splash.clickToSkip,
         "splashShowCountdown" to splash.showCountdown,
+        "splashLottie" to splash.lottie,
         "splashVideoStartMs" to splash.videoStartMs,
         "splashVideoEndMs" to splash.videoEndMs,
         "splashLandscape" to splash.landscape,
@@ -106,10 +139,13 @@ internal object ApkConfigJsonFactory {
         "bgmShowFloatingPlayer" to bgm.showFloatingPlayer,
         "bgmShowNotificationPlayer" to bgm.showNotificationPlayer,
         "themeType" to meta.themeType,
+        "runtimeColors" to meta.runtimeColors,
         "darkMode" to meta.darkMode,
         "translateEnabled" to translate.enabled,
         "translateTargetLanguage" to translate.targetLanguage,
         "translateShowButton" to translate.showButton,
+        "translateAutoOnLoad" to translate.autoOnLoad,
+        "translatePreferredEngine" to translate.preferredEngine,
         "pluginsEnabled" to plugin.enabled,
         "pluginIds" to plugin.pluginIds,
         "embeddedPlugins" to plugin.embeddedPlugins.map { it.toPayload() },
@@ -158,9 +194,15 @@ internal object ApkConfigJsonFactory {
         "javaScriptEnabled" to webView.javaScriptEnabled,
         "domStorageEnabled" to webView.domStorageEnabled,
         "allowFileAccess" to webView.allowFileAccess,
+        "allowFileAccessFromFileURLs" to webView.allowFileAccessFromFileURLs,
+        "allowUniversalAccessFromFileURLs" to webView.allowUniversalAccessFromFileURLs,
         "allowContentAccess" to webView.allowContentAccess,
         "cacheEnabled" to webView.cacheEnabled,
         "clearBrowsingDataOnLaunch" to webView.clearBrowsingDataOnLaunch,
+        "browserLaunch" to webView.browserLaunch,
+        "systemAutofillEnabled" to webView.systemAutofillEnabled,
+        "webViewLoginsEnabled" to webView.webViewLoginsEnabled,
+        "geckoLoginsEnabled" to webView.geckoLoginsEnabled,
         "clientCertificateAuthEnabled" to webView.clientCertificateAuthEnabled,
         "zoomEnabled" to webView.zoomEnabled,
         "desktopMode" to webView.desktopMode,
@@ -182,6 +224,7 @@ internal object ApkConfigJsonFactory {
         "toolbarShowRefresh" to webView.toolbarShowRefresh,
         "toolbarShowConsole" to webView.toolbarShowConsole,
         "toolbarShowFind" to webView.toolbarShowFind,
+        "hidePluginFloatingButton" to webView.hidePluginFloatingButton,
         "showStatusBarInFullscreen" to webView.showStatusBarInFullscreen,
         "hideStatusBarInVideoFullscreen" to webView.hideStatusBarInVideoFullscreen,
         "showNavigationBarInFullscreen" to webView.showNavigationBarInFullscreen,
@@ -227,6 +270,7 @@ internal object ApkConfigJsonFactory {
         "openTappedLinksInBrowser" to webView.openTappedLinksInBrowser,
         "initialScale" to webViewBehavior.initialScale,
         "pageZoomPercent" to webViewBehavior.pageZoomPercent,
+        "pageZoomBasisPoints" to webViewBehavior.pageZoomBasisPoints,
         "textZoomPercent" to webViewBehavior.textZoomPercent,
         "viewportMode" to webViewBehavior.viewportMode,
         "customViewportWidth" to webViewBehavior.customViewportWidth,
@@ -334,6 +378,9 @@ internal object ApkConfigJsonFactory {
         "pwaOfflineStrategy" to webView.pwaOfflineStrategy,
         "staticAssetPackEnabled" to webView.staticAssetPackEnabled,
         "staticAssetPackMaxAgeDays" to webView.staticAssetPackMaxAgeDays,
+        "staticAssetPackMaxTotalSizeMb" to webView.staticAssetPackMaxTotalSizeMb,
+        "staticAssetPackIncludeImages" to webView.staticAssetPackIncludeImages,
+        "staticAssetPackIncludeCdn" to webView.staticAssetPackIncludeCdn,
         "proxyMode" to proxy.mode,
         "proxyHost" to proxy.host,
         "proxyPort" to proxy.port,
@@ -358,6 +405,8 @@ internal object ApkConfigJsonFactory {
         "antiCapture" to webView.antiCapture,
         "showFloatingBackButton" to webView.showFloatingBackButton,
         "backButtonBehavior" to webView.backButtonBehavior,
+        "controlAccent" to webView.controlAccent,
+        "virtualController" to webView.virtualController,
         "forwardVolumeKeys" to webView.forwardVolumeKeys,
         "consumeVolumeKeys" to webView.consumeVolumeKeys,
         "mediaAlbumName" to webView.mediaAlbumName,
@@ -510,7 +559,9 @@ internal object ApkConfigJsonFactory {
                 "sha256" to it.sha256
             )
         },
-        "cleartextTrafficPermitted" to meta.networkTrustConfig.cleartextTrafficPermitted
+        "cleartextTrafficPermitted" to cleartextPolicy.allowAll,
+        "cleartextMode" to networkTrustConfig.trafficMode.name,
+        "cleartextHosts" to networkTrustConfig.trafficHosts
     )
 
     private fun ApkConfig.wordpressConfigPayload(): Map<String, Any?> = linkedMapOf(

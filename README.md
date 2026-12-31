@@ -1,333 +1,377 @@
+<h1 align="center">
+  <a name="webtoapp" href="https://shiaho777.github.io/web-to-app/"><img src=".github/assets/readme/webtoapp.svg" width="100%" alt="WebToApp"></a>
+</h1>
+
 <div align="center">
 
-<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="WebToApp icon" />
+### Build Android, Windows, macOS and Linux apps on your phone
 
-# WebToApp
-
-### Build Android APKs from web projects, directly on your phone.
-
-Start with a URL, local files or a server project. Preview it on your phone and build a signed APK. WebToApp also supports plugins, on-device runtimes and Google Play bundles for eligible projects.
-
-**English** · [简体中文](.github/docs/README_CN.md)
+Start with a URL, local files or a server project. Preview it on Android, then build a signed APK or export a desktop app directly on your phone.
 
 <p align="center">
-  <a href="https://github.com/shiaho777/web-to-app/stargazers">
-    <img src="https://img.shields.io/github/stars/shiaho777/web-to-app?style=for-the-badge" alt="Stars">
-  </a>
-  <a href="https://github.com/shiaho777/web-to-app/network/members">
-    <img src="https://img.shields.io/github/forks/shiaho777/web-to-app?style=for-the-badge" alt="Forks">
-  </a>
-  <a href="https://github.com/shiaho777/web-to-app/releases/latest">
-    <img src="https://img.shields.io/github/v/release/shiaho777/web-to-app" alt="Latest Version">
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-Unlicense-blue?style=for-the-badge" alt="License: Unlicense">
-  </a>
-  <a href="https://github.com/shiaho777/web-to-app/releases">
-    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+">
-  </a>
-  <a href="https://github.com/shiaho777/web-to-app/actions/workflows/android-ci.yml">
-    <img src="https://github.com/shiaho777/web-to-app/actions/workflows/android-ci.yml/badge.svg" alt="Android CI">
-  </a>
-  <a href="https://shiaho777.github.io/web-to-app/">
-    <img src="https://img.shields.io/badge/docs-online-blue?style=for-the-badge" alt="Documentation">
-  </a>
+  <a href=".github/docs/README_CN.md"><img src=".github/assets/readme/languages.svg" width="22" height="22" align="absmiddle" alt="切换至简体中文"></a>&nbsp; <b>English &nbsp;·&nbsp; <a href=".github/docs/README_CN.md">简体中文</a></b>
 </p>
 
 <p align="center">
-  <a href="https://trendshift.io/repositories/22597?utm_source=repository-badge&utm_medium=badge&utm_campaign=badge-repository-22597" target="_blank" rel="noopener noreferrer">
-    <img src="https://trendshift.io/api/badge/repositories/22597" alt="shiaho777%2Fweb-to-app | Trendshift" width="250" height="55">
-  </a>
+  <a href="https://github.com/shiaho777/web-to-app/stargazers"><img src="https://img.shields.io/github/stars/shiaho777/web-to-app?style=flat&logo=github" width="94" alt="Stars"></a>
+  <a href="https://github.com/shiaho777/web-to-app/network/members"><img src="https://img.shields.io/github/forks/shiaho777/web-to-app?style=flat" width="75" alt="Forks"></a>
+  <a href="https://github.com/shiaho777/web-to-app/actions/workflows/android-ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/shiaho777/web-to-app/android-ci.yml?branch=main&style=flat&label=CI" width="78" alt="Android CI"></a>
+  <a href="https://shiaho777.github.io/web-to-app/"><img src="https://img.shields.io/badge/docs-online-blue?style=flat" width="81" alt="Documentation"></a>
+  <a href="https://github.com/shiaho777/web-to-app/releases/latest"><img src="https://img.shields.io/github/v/release/shiaho777/web-to-app?style=flat" width="98" alt="Latest Version"></a>
+  <a href="https://github.com/shiaho777/web-to-app/releases"><img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat&logo=android&logoColor=white" width="112" alt="Android 7.0+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Unlicense-blue?style=flat" width="119" alt="License: Unlicense"></a>
+</p>
+
+<p align="center">
+  <a href="https://trendshift.io/repositories/22597?utm_source=repository-badge&utm_medium=badge&utm_campaign=badge-repository-22597"><img src="https://trendshift.io/api/badge/repositories/22597" width="338" alt="GitHub Trending · Repository of the Day"></a>
+  <a href="https://trendshift.io/repositories/22597?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-22597"><img src="https://trendshift.io/api/badge/trendshift/repositories/22597/weekly?language=Kotlin" width="338" alt="Trendshift · Kotlin Repository of the Week"></a>
+</p>
+
+<p align="center">
+  <a href="https://play.google.com/store/apps/details?id=shiaho.webtoapp"><img src="docs/public/google-play-en.png" width="47%" alt="Get WebToApp on Google Play"></a>
+  <a href="https://github.com/shiaho777/web-to-app/releases/latest"><img src=".github/assets/readme/github-releases-en.svg" width="47%" alt="Download the APK from GitHub Releases"></a>
+</p>
+
+<p align="center">
+  <a href="https://shiaho777.github.io/web-to-app/"><img src=".github/assets/readme/guide.svg" width="23" height="23" align="absmiddle" alt="">&nbsp;<b>User&nbsp;guide</b></a> &nbsp;
+  <a href="https://shiaho777.github.io/web-to-app/guide/faq"><img src=".github/assets/readme/help.svg" width="23" height="23" align="absmiddle" alt="">&nbsp;<b>FAQ</b></a> &nbsp;
+  <a href="https://shiaho777.github.io/web-to-app/developer/"><img src=".github/assets/readme/code.svg" width="23" height="23" align="absmiddle" alt="">&nbsp;<b>Developer&nbsp;docs</b></a>
 </p>
 
 </div>
 
+---
+
 <p align="center">
-  <a href="#screenshots">Screenshots</a> ·
-  <a href="#what-makes-webtoapp-different">What's different</a> ·
-  <a href="#capability-overview">Capability overview</a> ·
-  <a href="#what-you-can-build">What you can build</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#full-feature-map">Feature map</a> ·
-  <a href="#agent">Agent</a> ·
-  <a href="#plugin-market">Plugin market</a> ·
-  <a href="#documentation">Docs</a> ·
-  <a href="#repository-layout">Repository layout</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#build-from-source">Build</a>
+  <a href="#quick-start"><img src=".github/assets/readme/start-en.svg" alt="Quick start" width="125" height="34"></a>
+  <a href="#projects"><img src=".github/assets/readme/projects-en.svg" alt="Projects" width="108" height="34"></a>
+  <a href="#settings"><img src=".github/assets/readme/editor-en.svg" alt="Settings" width="106" height="34"></a>
+  <a href="#extensions-and-ai"><img src=".github/assets/readme/tools-en.svg" alt="Extensions and AI" width="130" height="34"></a>
+  <a href="#export"><img src=".github/assets/readme/export-en.svg" alt="Export" width="96" height="34"></a>
 </p>
-
----
-
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/01-home.jpg" width="200" alt="My Apps home screen"><br><sub><b>My Apps</b><br>your projects at a glance</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/02-app-types.jpg" width="200" alt="Create panel with 12 app types"><br><sub><b>Create</b><br>pick from 12 app types</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/03-app-actions.jpg" width="200" alt="Per-app action menu"><br><sub><b>Actions</b><br>build, share, export & more</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/04-toolbox.jpg" width="200" alt="Main toolbox menu"><br><sub><b>Toolbox</b><br>Agent, plugins & local tools</sub></td>
-  </tr>
-  <tr>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/05-editor-basic.jpg" width="200" alt="Editor basic info card"><br><sub><b>Editor</b><br>Icon, name, URL & analysis</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/06-editor-activation.jpg" width="200" alt="Editor activation code card"><br><sub><b>Editor</b><br>activation codes</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/07-editor-fullscreen.jpg" width="200" alt="Editor fullscreen settings"><br><sub><b>Editor</b><br>fullscreen & orientation</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/08-editor-floating.jpg" width="200" alt="Editor floating window settings"><br><sub><b>Editor</b><br>floating window</sub></td>
-  </tr>
-  <tr>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/09-editor-toggles.jpg" width="200" alt="Editor feature toggles"><br><sub><b>Editor</b><br>Splash, music & translation</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/10-editor-more.jpg" width="200" alt="Editor plugins and ad-blocking toggles"><br><sub><b>Editor</b><br>plugins, ads & more toggles</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/11-editor-advanced.jpg" width="200" alt="Editor advanced and export settings"><br><sub><b>Editor</b><br>advanced & export settings</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/12-agent.jpg" width="200" alt="Agent screen with build suggestions"><br><sub><b>Agent</b><br>describe it, AI builds it</sub></td>
-  </tr>
-  <tr>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/13-agent-chat.jpg" width="200" alt="Agent chat session"><br><sub><b>Agent</b><br>a live build session</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/14-build-environment.jpg" width="200" alt="Local build environment"><br><sub><b>Build env</b><br>Node, npm & build tools</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/15-plugins.jpg" width="200" alt="Plugins list"><br><sub><b>Plugins</b><br>Built-in & market modules</sub></td>
-    <td align="center" valign="top" width="25%"><img src=".github/assets/screenshots/16-about.jpg" width="200" alt="About page"><br><sub><b>About</b><br>version & community links</sub></td>
-  </tr>
-</table>
-
----
-
-## What makes WebToApp different
-
-- **Build on your phone.** Import a project, preview it, choose permissions, sign the APK and install it without a remote build server.
-- **Package a runtime.** Projects that need a local server can use Node.js, PHP, Python, Go or WordPress. The builder downloads the required components on demand.
-- **Configure each website.** Choose its browser engine, DNS, proxy, filters and plugins. Userscripts and compatible Chrome MV3 extensions are supported.
-- **Choose an output.** [Build an APK](https://shiaho777.github.io/web-to-app/guide/app-actions/build-apk) to install, [export source](https://shiaho777.github.io/web-to-app/guide/app-actions/export-apk) to develop or restore a single project, or [back up your workspace](https://shiaho777.github.io/web-to-app/guide/more-features/data-backup) to migrate devices.
-
----
-
-## Capability overview
-
-A quick scan of what's in the box. Each links to the detailed feature map below.
-
-| Area | Highlights |
-| --- | --- |
-| **Build targets** | Web · HTML · Frontend · WordPress · Node.js · PHP · Python · Go · Image · Video · Gallery · Multi-Web |
-| **Browser engines** | System WebView by default; optional GeckoView (Firefox) runtime |
-| **Network & anti-censorship** | DoH (7 providers), TLS fingerprint spoofing + MITM bridge, ECH, static/PAC/SOCKS5 proxies, CORS bypass |
-| **Privacy & hardening** | 50+ vector browser fingerprint disguise, resource encryption (AES-256-GCM), anti-debug, activation gating |
-| **Local runtimes** | Native Node.js 18.20, PHP 8.4 + Composer 2.10, Python 3.14, official Go 1.26.10, WordPress 7.x over SQLite |
-| **Extensions** | Built-in modules, userscripts with `GM_*`, MV3 Chrome extensions, live Chrome Web Store search |
-| **APK/AAB output** | On-device V1/V2/V3 signing, Google Play AAB export with targetSdk rewrite, keystore management |
-| **Agent** | Full-app automation via up to 60 tools: generate, build, export, manage ports/engines/runtimes, clone apps, ad-block rules, config templates, and more; auto-retry on 429/5xx, and rotate to another saved key when a provider rate-limits the session |
-| **Host languages** | **10 UI languages** — 中文 · English · العربية · Português · Español · Français · Deutsch · Русский · 日本語 · 한국어 (Arabic RTL) |
-
----
-
-## What you can build
-
-| Input | Output | Good for |
-| --- | --- | --- |
-| Website URL | WebView-based APK | Landing pages, tools, dashboards, docs, internal systems |
-| HTML / static front-end | Local file or localhost APK | React, Vue, Vite, static builds. A plain page can omit the internet permission |
-| Node.js / PHP / Python / Go | APK with an on-device local server | Small server apps, admin tools, demos, prototypes |
-| WordPress | APK running WordPress over local PHP + SQLite | Portable sites, theme/plugin demos, content packages |
-| Images / video / galleries | Media-focused APK | Albums, course materials, portfolios, offline viewers |
-| Multiple sites | Tab/card/feed/drawer multi-web APK | Link hubs, portals, app collections |
-| Installed APK | Rebranded clone or shortcut disguise | Icon/name/package experiments, repackaging research |
-
-Node.js, PHP, Python, Go, WordPress, image, and video stay in the app. Turn them on from **About → Advanced features** (off by default). Gallery does not need that switch.
-
----
 
 ## Quick start
 
-1. Download the builder from [GitHub Releases](https://github.com/shiaho777/web-to-app/releases) and install it on **Android 7.0 (API 24) or newer**.
-2. On **My Apps**, tap **Create App → Web**, enter an app name and website URL, then tap **Save**.
-3. Tap the project card to preview it. To adjust it, tap **⋮ → Edit** on the card and use **Search settings**.
-4. Tap **⋮ → Build APK → Build** on the project card. When the build finishes, tap **Install** and test the standalone app.
+Install WebToApp on **Android 7.0 (API 24) or newer**. On GitHub, open the latest release and download the file ending in `.apk` under **Assets**.
 
-[Getting started](https://shiaho777.github.io/web-to-app/guide/getting-started) · [Choose an app type](https://shiaho777.github.io/web-to-app/guide/app-types/) · [Customize the builder](https://shiaho777.github.io/web-to-app/guide/main-screen/dark-light) · [Export an AAB](https://shiaho777.github.io/web-to-app/guide/more-features/google-play)
+The GitHub and Google Play editions store projects separately. [Back up your projects](https://shiaho777.github.io/web-to-app/guide/more-features/data-backup) before switching.
 
----
+1. On **My Apps**, tap **Create App → Web**.
+2. Enter `Example Site` for **App Name** and `https://example.com` for **Website URL**. Tap **Save**.
+3. Tap the **Example Site** card to preview it. When you see **Example Domain**, return to **My Apps**.
+4. Tap **⋮ → Build app** on that card. Keep **Standalone APK** selected, tap **Build**, then **Install**. Open **Example Site** from your home screen and check for the same page.
 
-## Full feature map
+**Want to run it on a computer?** Switch to [Desktop](https://shiaho777.github.io/web-to-app/guide/app-actions/export-desktop) on the same build screen, choose your target and tap **Export**. Transfer and extract the complete archive.
 
-WebToApp has a large number of switches. The sections below group them by use case, kept collapsible so the top of the page stays scannable.
+**Which ⋮ menu?** The one on the card controls that project. The one in the top bar opens [global tools](https://shiaho777.github.io/web-to-app/guide/main-screen/more), including File Manager, Data Backup and About.
 
-<details>
-<summary><b>🌐 Browser engine & networking</b></summary>
+<table>
+  <tr>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/01-home.jpg"><img src=".github/assets/screenshots/01-home.jpg" width="210" alt="My Apps"></a><br><sub><b>My Apps</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/02-app-types.jpg"><img src=".github/assets/screenshots/02-app-types.jpg" width="210" alt="App types"></a><br><sub><b>App types</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/03-app-actions.jpg"><img src=".github/assets/screenshots/03-app-actions.jpg" width="210" alt="Project menu"></a><br><sub><b>Project menu</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/04-toolbox.jpg"><img src=".github/assets/screenshots/04-toolbox.jpg" width="210" alt="Tools"></a><br><sub><b>Tools</b></sub></td>
+  </tr>
+</table>
 
-- **Dual engine** — System WebView by default, or an optional GeckoView (Firefox) runtime downloaded on first use.
-- **Kernel flavor disguise** — present as Chrome, Edge, Samsung Internet, Firefox, or Safari-style while keeping the real engine.
-- **Desktop mode**, custom User-Agent, and JS/CSS injection at document-start / end / idle.
-- **Page zoom** — set a per-app starting scale for the whole page. System WebView applies it before loading the site. GeckoView applies it through the page's viewport.
-- **Web app navigation** — reopen the last page and scroll position on launch, or open tapped dashboard links in the system browser.
-- **Android TV** — enable Android TV compatibility when exporting a web-based project to use the same APK on phones and TVs. TV users can move the cursor with the D-pad and switch sites with the remote. [Build APK](https://shiaho777.github.io/web-to-app/guide/app-actions/build-apk)
-- **Native launch content** — package a public first screen for Web and Multi-Site APKs while the configured browser loads the live page. See the [APK export guide](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/apk-export#public-native-launch-content).
-- **Popup handling** — same window, external browser, popup window, or block. A script-opened window stays a real child, so popup sign-in can reach `window.opener`.
-- **Proxies** — static HTTP/HTTPS/SOCKS5, PAC, authentication, bypass rules, and a local HTTP-to-SOCKS bridge.
-- **DNS-over-HTTPS** — Cloudflare, Google, AdGuard, NextDNS, CleanBrowsing, Quad9, Mullvad, plus custom endpoints; strict or automatic modes.
-- **Encrypted Client Hello (ECH)** — encrypt the SNI in the TLS handshake on **both engines**: GeckoView via TRR + its ECH prefs, the system WebView via the MITM bridge's Chromium upstream (auto-downloaded on first use, embedded in exported APKs). Auto-wires DoH when toggled; a SOCKS upstream proxy takes precedence.
-- **TLS fingerprint spoofing** — impersonate Chrome 131 / Firefox 133 / Safari 18 JA3 profiles (or custom ciphers), served through a local TLS-MITM bridge so the outgoing ClientHello matches a real browser.
-- **CORS bypass** — on by default for static SPAs that call external APIs blocked by CORS; same-origin traffic is left alone, and CORS-only apps can use a lightweight `PrivateNetworkNativeBridgeAdapter` without the full Native Bridge surface.
-- **Failover** — automatic fallback to mirror URLs when the primary target is unreachable.
-- **PWA** offline cache strategies, custom error pages, per-app host overrides, and payment-scheme handlers.
-- **Compatibility toggles** — blob download interception, scroll memory, image repair, clipboard / orientation / notification polyfills, private-network bridging, and Native Bridge capability gates. The folder gate lets a page keep one chosen directory and read and write files inside it.
-- **Download location** — system Downloads, app-private storage, a user-picked SAF folder, or the system save dialog on every download, wired through the full packaging passthrough chain.
+### Try your own website
 
-</details>
+Tap **⋮ → Edit** on the card and replace the example URL with your home page. When the icons appear, pick the clearest one and tap **Save and Preview**. Sign in, follow a link within the site and press Android's Back button once. Check that you land on the page you expected.
 
-<details>
-<summary><b>🛡️ Privacy, fingerprint defense & hardening</b></summary>
-
-- **Browser fingerprint disguise across 50+ vectors** — User-Agent, WebGL, Canvas, AudioContext, ClientRects, timezone, language, memory, media devices, WebRTC, fonts, battery, permissions, performance, storage, notifications, CSS media, iframe propagation, and error-stack cleanup.
-- **Hosts-rule ad blocker** with cosmetic MutationObserver filtering, built-in lists from EasyList, uBlock Origin, AdGuard, AdAway, and language-specific sources. Select lists and custom subscriptions per app and bundle the rules in the APK.
-- **Resource encryption** (PBKDF2 + AES-256-GCM) for packaged config, HTML, media, and BGM; optional custom encryption password stronger than package/certificate-derived keys.
-- **Runtime hardening** when encryption is on — anti-debug, anti-Frida, DEX-tamper checks; threat response of log-only, silent exit, or randomized crash.
-- **WebView/content isolation** for storage, WebRTC, Canvas, Audio, WebGL, fonts, headers, and IP surfaces.
-- **Activation-code gating** — local verification, or your own HTTPS endpoint signed with EC P-256. See the [remote activation docs](.github/docs/remote-activation.md).
-
-</details>
-
-<details>
-<summary><b>📦 Local server runtimes (fork + exec on-device)</b></summary>
-
-- **Node.js** (18.20.x) runs in a dedicated `:nodejs` OS process via a native `node_launcher` wrapper loading `libnode.so`; supports custom native `.node` extensions.
-- **PHP 8.4** built from `pmmp/PHP-Binaries` without `pmmpthread` so the built-in web server and native uploads work, downloaded on first use from the [runtime repository](https://github.com/shiaho777/web-to-app-runtimes/releases), with Composer 2.10.x and custom native extensions (`zend_extension`, `.so`).
-- **Python 3.14** — Flask, Django, FastAPI via uvicorn, Tornado, the built-in HTTP server; pip dependencies resolved into `.pypackages`, custom native extensions supported; binary names are versioned so future bumps do not hard-code paths.
-- **Go 1.26** — official Linux arm64 toolchain (`.tar.gz` from `dl.google.com`, USTC mirror for CN), on-device `go build` / `go mod` / `go run`, `vendor/` offline builds, static serving, and the native `go_exec_loader` wrapper; DNS and CA trust go through the same local JVM bridge used by PHP.
-- **WordPress 7.x** over local PHP + SQLite (`sqlite-database-integration`), with theme and plugin import.
-- **Local Build Environment** screen manages toolchains and dependencies for Node, PHP, and Python.
-- **Port Manager** coordinates runtime ports across generated apps via broadcast receivers.
-- A **local DNS bridge proxy** (HTTP CONNECT in the Android JVM) gives runtimes working DNS resolution and outbound HTTP where the musl/packed binary can't reach the system resolver.
-
-</details>
-
-<details>
-<summary><b>🧩 Extensions & automation</b></summary>
-
-- **Built-in modules** — video download (YouTube / Bilibili / Douyin / Xiaohongshu extractors), video enhancer with YouTube cleanup (ad skip, max quality, background play, SponsorBlock), web analyzer, find-in-page, dark mode, privacy tools, content enhancer, element blocker, URL Switcher, and YouTube launcher. Names and descriptions follow the host language.
-- **Floating plugin handle** — one enabled plugin opens directly. Several fan out from the handle.
-- **Userscripts** — Greasemonkey/Tampermonkey-style `.user.js` with a `GM_*` bridge (storage, requests, styles, menu commands) and promise-based `GM.*` APIs gated by script grants. View Code opens the built-in editor, including a script stored as a file.
-- **MV3 Chrome extension runtime** for manifest content scripts in isolated or main worlds, with `chrome.*` polyfills for runtime, storage, tabs, scripting, and declarative network-request parsing.
-- **In-app Chrome Web Store search** — browse and install browser extensions by keyword (or paste a store URL / extension ID), with offline fallback to manual import.
-- **Export codes** (`WTA1:` gzip + Base64) and QR sharing via ZXing.
-- **Agent** — a tool-calling assistant with up to 60 built-in tools covering the entire app surface: create/edit/build/export apps, manage ports and browser engines, install/clear runtimes, ad-block hosts rules, common-config templates (including JSON export and import), usage stats, app cloning, batch import, Play policy checks, and module development. Plan mode waits for user approval; automatic retry/backoff on 429/5xx.
-
-</details>
-
-<details>
-<summary><b>📱 App experience</b></summary>
-
-- **Splash screens** — image or video, with skip behavior, trim ranges, and fixed orientation.
-- **Background music** — playlists with synced LRC lyrics, lyric animations, custom font/color/stroke/shadow, online music search, a draggable floating player, and a notification player.
-- **Toolbar, status bar (light & dark), navigation, floating-window mode, and long-press menu styles.** The browser toolbar is a master toggle (off by default) with per-item buttons for title/URL/back/forward/refresh plus a native **find-in-page** bottom bar and a **console** panel for on-device debugging. Status bar color can follow theme, a custom color, full transparency, or **PAGE_TOP** (sample the page’s top pixels so the chrome matches the content).
-- **Download location mode** — system Downloads, app-private directory, a custom SAF folder, or the system save dialog on every download.
-- **Announcement templates** for launch, interval, and no-network moments.
-- **Host app language** — switch the entire builder UI among 10 languages (中文 / English / العربية / Português / Español / Français / Deutsch / Русский / 日本語 / 한국어); Arabic is full RTL.
-- **Translation overlay** — 20 target languages via Google, MyMemory, LibreTranslate, or Lingva engines, with automatic failover across them (in-page translate for the *content* of generated apps, separate from host UI language).
-- **Print bridge** — intercept `window.print()` and blob/data-URL PDFs to the Android print framework / PDF export (with an onPageStarted re-inject fallback so late navigations stay hooked).
-- **Media Session bridge** — surface web media on the system media notification and lock-screen controls, with Bluetooth and Android Auto support.
-- **Notifications** — Web Notification polyfill, scheduled and persistent notifications with progress, URL-polling foreground service, deep links, boot auto-start, scheduled launch, and background-run service.
-- **Per-app usage stats** with Vico charts and URL health monitoring.
-
-</details>
-
-<details>
-<summary><b>🔧 APK / AAB export & signing</b></summary>
-
-- **Custom package name**, `versionName`, `versionCode`, icon, label, architecture target, and export format. A transparent icon gets a white adaptive plate by default, or a solid color you pick, or a transparent plate. An opaque icon keeps its edge color.
-- **SDK levels** — raise minSdk above 23, and pin targetSdk to 28, 31, 33, 34, 35, or 36. Server-runtime types stay at 28. Play AAB export still rewrites targetSdk to 36.
-- **Build-time permission injection** — one row per permission a third-party app can declare from API 23 through Android 17. Unused permissions are pruned from the template manifest.
-- **Foreground service types** — a generated APK declares a type only when that service ships. Media playback is omitted when media session is off. `DATA_SYNC` stays on the host.
-- **One-tap AAB export** — auto-builds the APK on demand, converts it to a Play-ready signed AAB with `targetSdk` rewritten to the Play-required level (currently 36) and protobuf metadata generated locally; cancellable mid-build. Available for every app type except the server-runtime ones and encrypted builds — see [which apps can be published](https://shiaho777.github.io/web-to-app/guide/more-features/google-play).
-- **Keystore management** — create, import, export, delete, and certificate-fingerprint viewing; PKCS12/PFX/JKS/BKS import including Android Studio upload-key cases where store and key passwords differ.
-- **Signature schemes** — V1, V2, V3 independently controlled, with auto-fallback for legacy certificates; custom V1 signer filename for `META-INF/<name>.SF` / `.RSA`.
-- **Performance options** — image compression, WebP conversion, code minification, lazy loading, DNS prefetch, and preload hints.
-- **Full project and app-data backup/restore.**
-
-</details>
-
-<details>
-<summary><b>🗂 File manager & project tooling</b></summary>
-
-- **File manager** — a single screen to view, share, install, open, and clear build outputs (APK builds, AAB exports, app clones, build logs) and a user-files directory, with a read-only build-log viewer.
-- **Export source** — a Gradle project you can open in Android Studio: manifest, WebView activity, config, and local files. The zip also doubles as a single-app backup: pick it from **Data Backup → Import Data** after reinstalling to restore that project, including its server-runtime sources. The keystore, `node_modules`, `.git`, and the full shell runtime stay out.
-- **Website scraper** for offline packs — HTML, CSS, JS, images, fonts, `url()`, `srcset`, `@import`, path rewriting, same-domain limits, depth limits, and size limits; parallel streaming worker pool with main-thread progress callbacks.
-- **Multi-Web layouts** — bottom tabs, top tabs that follow a sideways swipe, cards (1–4 columns and a height slider), feeds, drawers (1–3 columns), site order, the tab opened on launch, per-site icons/theme colors/extraction selectors/refresh intervals, and shared JS/CSS.
-- **Gallery apps** — categorized media, grid/list/timeline views, shuffle/single-loop, sorting, thumbnail bar, overlays, auto-next, and playback memory.
-- **App Modifier** — shortcut disguise or real binary clone with manifest/resource patching and re-signing.
-
-</details>
-
-<details>
-<summary><b>🔬 Specialized tools & research features</b></summary>
-
-- **Device disguise** is included for technical demonstration and must only be used with informed user consent.
-
-</details>
-
----
-
-## Agent
-
-WebToApp ships a built-in AI agent (open from **⋮ → Agent**) that can operate the entire app through natural-language conversation. Instead of tapping through menus, you describe what you want and the Agent executes it via a tool-calling loop backed by any LLM you configure in [AI Settings](#tech-stack) — Chat Completions, Anthropic Messages, or OpenAI Responses endpoints, plus Google Gemini and Ollama / LM Studio / VLLM locals.
-
-**How it works:**
-
-1. You send a message (or attach an image for visual context).
-2. The LLM reasons and emits `tool_calls`.
-3. The Agent executes each tool on-device — read-only tools run immediately; write tools pop a permission dialog first.
-4. Results flow back to the LLM, which continues until the task is done or it asks you a clarifying question.
-
-**Up to 60 built-in tools, grouped by domain (55 base + 2 plan mode + 3 imagery; the imagery tools load only with an image-capable model):**
-
-| Domain | Examples |
+| Goal | Where to start |
 | --- | --- |
-| Files | Read, Write, Edit, Delete, List, Glob, Grep project files |
-| Apps | List, Get, Create, Update app configurations |
-| Config templates | List, save, apply, delete, export, and import a common-config JSON file |
-| App lifecycle | Build APK/AAB, Export, Share, Create shortcut, Duplicate, Delete, Move to category |
-| Ports & engines | Scan/kill ports, check/select/delete browser engines (WebView, GeckoView) |
-| Runtimes | Status, install, and cache-clear for Node.js, PHP, Python, Go, WordPress, Linux env |
-| Ad-block | Rule counts, import/remove/enable/disable hosts subscriptions |
-| Stats & health | Usage statistics, URL health checks |
-| App modifier | List installed apps, clone/rebrand, batch import, export templates |
-| Build env & compliance | Initialize Linux build env, install components, Google Play policy checks |
-| Modules | List, create, update extension modules |
-| Interaction | Ask user questions (multi-select), plan mode (propose → approve → execute), todo tracking |
+| Open a favorite site from the home screen | Create a [Web](https://shiaho777.github.io/web-to-app/guide/app-types/web) project, choose a name and icon, then build a standalone APK |
+| Keep docs, tickets and a dashboard together | Create a [Multi-Site](https://shiaho777.github.io/web-to-app/guide/app-types/multi-web) project and set the most useful site as the starting tab |
+| Read a manual without a connection | Use [Offline Pack](https://shiaho777.github.io/web-to-app/guide/app-types/offline-pack) for a URL or [HTML](https://shiaho777.github.io/web-to-app/guide/app-types/html) if you have the files |
+| Run a Flask service on your phone | Enable Advanced features, import a [Python](https://shiaho777.github.io/web-to-app/guide/app-types/python) project and check its entry point and dependencies |
 
----
+> [!TIP]
+> A standalone APK runs without WebToApp. Offline access depends on where the content comes from. Disconnect and try following links, searching and opening images before relying on it offline.
 
-## Plugin market
+[Getting started](https://shiaho777.github.io/web-to-app/guide/getting-started) · [Manage saved projects](https://shiaho777.github.io/web-to-app/guide/main-screen/my-apps) · [Compare all project types](https://shiaho777.github.io/web-to-app/guide/app-types/)
 
-WebToApp has a GitHub-backed plugin market for community HTML/CSS/JS plugins. The catalog is just files in this repository, so contributions use a normal pull-request flow.
+## Projects
 
-```
-modules/
-├── registry.json        # app-facing catalog
-├── submissions.json     # CI-generated PR / contributor metadata
-├── README.md            # contributor guide
-└── <plugin-folder>/     # each plugin (plugin.json + main.js + …)
-```
+Open **My Apps → Create App** and choose by source. The search box recognizes filenames such as `index.html`, `photo.jpg` and `main.py`. For server projects, first enable **⋮ → About → Advanced features** in the top bar.
 
-The app fetches both `registry.json` and `submissions.json` and only shows plugins present in both, keeping the in-app catalog aligned with actually-merged PRs. The submissions file also records every contributor per plugin, so the catalog shows stacked avatars and a contributors leaderboard. Catalog files and plugin icons route through a global mirror first, with `raw.githubusercontent.com` and jsDelivr as automatic fallbacks, so the store loads fast everywhere (including mainland China).
+### From a URL
 
-- Users open **Plugins** and tap the storefront icon.
-- Contributors add a folder under `modules/`, update `registry.json`, and open a PR.
-- The default client cache is one hour, so merged plugins propagate without an app update.
-
-The high-level architecture lives here; the canonical submission rules, field schemas, reviewer checklist, and CI validation details live in [`modules/README.md`](modules/README.md).
-
-The community market carries only JS/CSS extension modules. **Browser extensions (MV3)** are no longer a community catalog — instead the **Browser Extensions** tab searches the Chrome Web Store live: type a keyword, browse results, and install on demand through the existing CRX pipeline. Live search requires a network that can reach Google.
-
-## Documentation
-
-The official documentation site is published at **[shiaho777.github.io/web-to-app](https://shiaho777.github.io/web-to-app/)**, in English and 简体中文:
-
-| Section | URL | Covers |
+| Type | How to set it up | What to test |
 | --- | --- | --- |
-| Guide | [/guide/introduction](https://shiaho777.github.io/web-to-app/guide/introduction) | Getting started, main screen, app types, per-app actions and common config, FAQ |
-| Developer | [/developer/](https://shiaho777.github.io/web-to-app/developer/) | Architecture, export pipeline, shell sync, config drift, i18n, change recipes |
-| Extensions | [/extensions/](https://shiaho777.github.io/web-to-app/extensions/) | JS/CSS modules, userscripts, Chrome MV3, API reference, publishing |
-| 简体中文 | [/zh/](https://shiaho777.github.io/web-to-app/zh/) | Full Chinese mirror of every page above |
-| Privacy | [/privacy](https://shiaho777.github.io/web-to-app/privacy) | Privacy policy for the builder app. Apps you build need their own |
+| [Web](https://shiaho777.github.io/web-to-app/guide/app-types/web) | Enter the full URL and choose embedded browsing, Custom Tabs or TWA | Sign-in, external links and Back |
+| [Multi-Site](https://shiaho777.github.io/web-to-app/guide/app-types/multi-web) | Add URLs, local content or saved projects. Set a name and icon for each site | The starting site, tab order and per-site settings |
+| [Offline Pack](https://shiaho777.github.io/web-to-app/guide/app-types/offline-pack) | Set limits for depth, file count and total size. Include CDN assets as needed | Open the offline preview and check for missing scripts, fonts and images |
 
-## Repository layout
+For a few sites, try top or bottom tabs. For longer lists, arrange cards or use a drawer. To bring content from several pages into one feed, set the extraction selector and refresh interval for each site.
+
+### From files or projects
+
+| Type | Input | What you get |
+| --- | --- | --- |
+| [HTML](https://shiaho777.github.io/web-to-app/guide/app-types/html) | A single HTML file, folder or ZIP | A packaged page with its assets, useful for manuals, lessons and small tools |
+| [Frontend](https://shiaho777.github.io/web-to-app/guide/app-types/frontend) | Production output from React, Vue, Vite or another framework | Locally served pages. Compatible Godot projects can also use [native export](https://shiaho777.github.io/web-to-app/developer/recipes#export-a-native-godot-android-apk) |
+| [Media Gallery](https://shiaho777.github.io/web-to-app/guide/app-types/gallery) | Images, videos or a video folder on the device | A [single-file player](https://shiaho777.github.io/web-to-app/guide/app-types/media), photo album or course library |
+| [Home screen widget](https://shiaho777.github.io/web-to-app/guide/app-types/widget) | A website region, HTML or photos | A home screen card managed by WebToApp, with no extra APK to install |
+
+**Example · Package a Vite project**
+
+1. Check that `dist/` contains `index.html` and the files it references. If you only have source files, run your project's build command first, such as `npm run build`.
+2. Choose **Frontend → Select Project Folder** and select the whole `dist/` directory. You can also import a ZIP that keeps the same folder structure.
+3. Tap **Import Project**. Preview the home page and follow a link to another page. If text loads without styles, check that you included `assets/` and that paths match the filenames, including case.
+4. When a GitHub import reports a missing output directory, the screen switches to **Build Project**. If the button is unavailable, check the [Local Build Environment](https://shiaho777.github.io/web-to-app/guide/more-features/linux-environment).
+
+```text
+dist/
+├── index.html
+└── assets/
+    ├── index.js
+    └── index.css
+```
+
+**Updating an HTML project?** Open **Edit Core Config → Update project** and import the complete new folder or ZIP. Review the entry file and changes first. Files missing from the new version will be removed. To continue from an earlier version, create a branch in version history. History stays on this device. Exports and backups include the current files only.
+
+### Run a server on the phone
+
+If your backend is already hosted and the phone only needs its URL, choose Web. If the device needs to handle requests itself, choose a runtime below. Install the components when prompted. WebToApp starts the server on the device and opens its local port in the app.
+
+| Runtime | Projects | Check first |
+| --- | --- | --- |
+| [Node.js](https://shiaho777.github.io/web-to-app/guide/app-types/nodejs) | Express, Fastify, Koa and native `.node` add-ons | Entry point, start command, dependencies and listening port |
+| [PHP](https://shiaho777.github.io/web-to-app/guide/app-types/php) | PHP sites, Laravel and file upload forms | Document root, entry file, Composer dependencies and extensions |
+| [WordPress](https://shiaho777.github.io/web-to-app/guide/app-types/wordpress) | Local blogs, theme and plugin demos using PHP and SQLite | Site source, administrator account, themes and plugins |
+| [Python](https://shiaho777.github.io/web-to-app/guide/app-types/python) | Flask, Django, FastAPI and Tornado | Startup module, port and dependency list |
+| [Go](https://shiaho777.github.io/web-to-app/guide/app-types/go) | Gin, Echo, Fiber and offline builds using `vendor/` | Go module, target architecture and static assets |
+
+- **Components and dependencies.** Use [Runtime Manager](https://shiaho777.github.io/web-to-app/guide/more-features/runtime-management) to install or remove runtimes and the [Local Build Environment](https://shiaho777.github.io/web-to-app/guide/more-features/linux-environment) to set up tools and dependencies.
+- **Ports and networking.** [Port Manager](https://shiaho777.github.io/web-to-app/guide/more-features/port-manager) lists active ports. On a conflict, you can use a different port, stop the conflicting service or receive a notification. A local DNS bridge connects runtimes to Android's resolver when needed.
+- **Persistent data.** Node.js, PHP, Python and Go projects can read the private data directory from `WTA_DATA_DIR`. Store databases, uploads and user settings there to keep them across in-place updates. Clearing app data or uninstalling removes those files.
+
+[Runtime versions and export requirements](https://shiaho777.github.io/web-to-app/guide/config/runtimes) · [Sample dependencies](sample-bundles/) · [↑ Back to top](#webtoapp)
+
+## Settings
+
+For a Web project, tap **⋮ → Edit** on the card. For other projects, use [Edit Core Config](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-core-config) to replace files, media or startup options. Use [Edit Common Config](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/) for appearance, networking, permissions and export settings.
+
+In **Search settings**, try **Webpage Text Size**, **Proxy Password** or **Camera**. Selecting a result reveals the control and leaves the switches unchanged. To compare configurations, [duplicate the project](https://shiaho777.github.io/web-to-app/guide/main-screen/my-apps) first. The copy gets a new package name.
+
+<table>
+  <tr>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/05-editor-basic.jpg"><img src=".github/assets/screenshots/05-editor-basic.jpg" width="210" alt="Name and URL"></a><br><sub><b>Name and URL</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/07-editor-fullscreen.jpg"><img src=".github/assets/screenshots/07-editor-fullscreen.jpg" width="210" alt="Fullscreen"></a><br><sub><b>Fullscreen</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/08-editor-floating.jpg"><img src=".github/assets/screenshots/08-editor-floating.jpg" width="210" alt="Floating view"></a><br><sub><b>Floating view</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/09-editor-toggles.jpg"><img src=".github/assets/screenshots/09-editor-toggles.jpg" width="210" alt="App startup"></a><br><sub><b>App startup</b></sub></td>
+  </tr>
+</table>
+
+### Icons, startup and display
+
+| What to change | Where to look |
+| --- | --- |
+| [App icon](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/app-icon) | Pick a detected icon from the website, manifest or local entry file. Upload an image or choose a symbol, color and shape in the icon library and check the round preview |
+| [Splash screen](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/splash) and [announcements](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/announcement) | Adjust image or video duration and skipping. Show messages at startup, at intervals or when offline |
+| [Fullscreen Mode](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/fullscreen) and [Browser Toolbar](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/browser-toolbar) | Fullscreen controls the system bars. Turn off the toolbar separately to hide the address. Use the toolbar for find-in-page and the console |
+| [Orientation](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/orientation) and [Keep Screen On](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/keep-screen-on) | Choose portrait or landscape for dashboards, slides and videos and keep the display awake as needed |
+| [Floating window](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/floating-window) and [long-press menu](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/long-press-menu) | Keep a tool above other apps and choose the actions available for links, text and images |
+| [Background music](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/bgm) and gallery | Set up playlists, timed lyrics and a floating player. Configure thumbnails, sorting, looping and playback position in the gallery |
+
+**Text size or page zoom?** If only the text is too small, adjust **Webpage Text Size** from 50% to 200% in [Advanced Settings](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/advanced-settings). To scale buttons, charts and text together, set the initial page zoom between 25% and 500%.
+
+**Using a TV remote?** Enable Android TV compatibility for a web project. The same APK provides a landscape TV entry. Move the cursor with the directional pad and press Select to click. In a Multi-Site app with tabs or a drawer, hold and release Select to switch sites.
+
+### Browser, sign-in and navigation
+
+| Goal | Suggested settings |
+| --- | --- |
+| Use scripts, plugins or ad blocking | Choose embedded browsing. System WebView is the default. Editions with GeckoView let you install and select it in [Browser Kernel](https://shiaho777.github.io/web-to-app/guide/more-features/browser-kernel) |
+| Reuse a browser session | Choose [Custom Tabs](https://shiaho777.github.io/web-to-app/guide/app-types/web) and use the same browser and profile |
+| Hide browser controls on a site you own | Select [TWA](https://shiaho777.github.io/web-to-app/guide/app-types/web). Configure `assetlinks.json` for the package and signing certificate. Preview uses Custom Tabs, so verify the installed app too |
+| Open dashboard links in a browser | Choose to open only external links in the browser. For pop-up sign-in, check that the child window can return its result to the original page |
+| Show something useful while the site loads | Import [public native launch content](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/apk-export#public-native-launch-content) for a Web or Multi-Site app so users can follow links during startup |
+
+The [builder interface](https://shiaho777.github.io/web-to-app/guide/main-screen/language) supports 中文, English, العربية, Português, Español, Français, Deutsch, Русский, 日本語 and 한국어. Arabic uses a right-to-left layout. Configure [webpage translation](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/translate) separately for the content of a generated app.
+
+### Networking, permissions and files
+
+- **Connections.** Set [Custom DNS](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/custom-dns), DoH, HTTP, HTTPS, SOCKS5 or PAC proxies per project. You can also configure host overrides, backup URLs and offline caching. See [network settings](https://shiaho777.github.io/web-to-app/guide/config/network) for browser differences and ECH.
+- **Filtering.** Manage subscriptions in [Hosts Blocking](https://shiaho777.github.io/web-to-app/guide/more-features/hosts-adblock), then choose [ad blocking rules](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/ad-blocking) for each project. Standalone APKs carry the rules compiled at build time. Rebuild after updating subscriptions.
+- **Privacy and isolation.** Configure storage isolation, browser fingerprint settings and resource encryption per project. Review [privacy options](https://shiaho777.github.io/web-to-app/guide/config/privacy) and check the permissions under [APK Export Config](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/apk-export).
+- **Downloads and printing.** Use the system Downloads folder, private storage, a selected directory or a prompt for each download. A page can use `window.print()` to open Android printing or save a PDF.
+- **Directory sharing.** [File provider](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/apk-export#file-provider) lets a file manager access selected app directories. Sharing starts read-only and you can revoke access. For a page that needs a user-selected directory, see the [Native Bridge](https://shiaho777.github.io/web-to-app/extensions/native-bridge).
+- **Notifications and background tasks.** Enable Smart Notifications and configure reminders, deep links and [auto-start](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/auto-start). Media sessions can put playback controls in notifications and on the lock screen.
+
+### Activation and access
+
+[Activation codes](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/activation) support local or remote checks. Local codes can limit the time or number of launches. To enforce redemption limits across devices, connect your own HTTPS service, enable device binding and choose an offline policy.
+
+Test device binding with the exported APK. Preview and standalone builds use different signing keys, so the service may receive different device identifiers.
+
+[Remote activation protocol](.github/docs/remote-activation.md) · [Example service](examples/remote-activation-worker/) · [↑ Back to top](#webtoapp)
+
+## Extensions and AI
+
+<table>
+  <tr>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/06-editor-activation.jpg"><img src=".github/assets/screenshots/06-editor-activation.jpg" width="210" alt="Activation"></a><br><sub><b>Activation</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/10-editor-more.jpg"><img src=".github/assets/screenshots/10-editor-more.jpg" width="210" alt="Content filters"></a><br><sub><b>Content filters</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/11-editor-advanced.jpg"><img src=".github/assets/screenshots/11-editor-advanced.jpg" width="210" alt="Advanced"></a><br><sub><b>Advanced</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/15-plugins.jpg"><img src=".github/assets/screenshots/15-plugins.jpg" width="210" alt="Plugins"></a><br><sub><b>Plugins</b></sub></td>
+  </tr>
+</table>
+
+### Plugin market
+
+Open **⋮ → [Manage Plugins](https://shiaho777.github.io/web-to-app/guide/more-features/extension-modules)** in the top bar to browse community modules or import [userscripts](https://shiaho777.github.io/web-to-app/extensions/userscript). The [Browser Extensions](https://shiaho777.github.io/web-to-app/extensions/chrome-mv3) tab lists compatible Chrome extensions. Enable the plugins you want on the project's [Plugins](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/extension-modules) card.
+
+| Extension | Format and API | When to use it |
+| --- | --- | --- |
+| [JS modules](https://shiaho777.github.io/web-to-app/extensions/js-module) and [CSS modules](https://shiaho777.github.io/web-to-app/extensions/css-module) | JavaScript, CSS, settings and panels | Add buttons, change page styles or create configurable tools |
+| [Userscripts](https://shiaho777.github.io/web-to-app/extensions/userscript) | `.user.js` and `GM_*` APIs | Run a script on matching URLs |
+| [Chrome MV3](https://shiaho777.github.io/web-to-app/extensions/chrome-mv3) | `.crx`, `.zip` or a store link | Reuse compatible extensions. Check API support before installing |
+
+The community market reads [modules/registry.json](modules/registry.json) and [modules/submissions.json](modules/submissions.json). Contributors submit a module folder and a registry entry. The workflow generates submission records after merge. Browser extensions use Chrome Web Store search, with local import available when the store is unreachable.
+
+[Extension APIs](https://shiaho777.github.io/web-to-app/extensions/api-reference) · [Publish to the market](https://shiaho777.github.io/web-to-app/extensions/publish) · [Submission rules](modules/README.md)
+
+<table>
+  <tr>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/12-agent.jpg"><img src=".github/assets/screenshots/12-agent.jpg" width="210" alt="Agent"></a><br><sub><b>Agent</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/13-agent-chat.jpg"><img src=".github/assets/screenshots/13-agent-chat.jpg" width="210" alt="Agent chat"></a><br><sub><b>Agent chat</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/14-build-environment.jpg"><img src=".github/assets/screenshots/14-build-environment.jpg" width="210" alt="Build tools"></a><br><sub><b>Build tools</b></sub></td>
+    <td align="center" width="25%"><a href=".github/assets/screenshots/16-about.jpg"><img src=".github/assets/screenshots/16-about.jpg" width="210" alt="About"></a><br><sub><b>About</b></sub></td>
+  </tr>
+</table>
+
+### Agent
+
+Configure a model under **⋮ → [AI Settings](https://shiaho777.github.io/web-to-app/guide/more-features/ai-settings)** in the top bar. Then open **⋮ → [Agent](https://shiaho777.github.io/web-to-app/guide/more-features/agent)** and try a request like this.
+
+> Create a Web app named Project Docs for `https://shiaho777.github.io/web-to-app/`. Enable fullscreen and let me preview it first.
+
+Agent can inspect projects, change settings, build APKs and manage runtimes. Check the target project when it asks for permission to make changes.
+
+| Task | Example request |
+| --- | --- |
+| Review settings | “List the apps with custom DNS. Leave them unchanged.” |
+| Reuse a template | “Save this project's common settings as Internal Tools and list the projects I could apply it to.” |
+| Troubleshoot a server | “Check the Python runtime and active ports. Why won't my service start?” |
+| Prepare a release | “Check whether I can export an AAB and list any problems I need to fix.” |
+
+Connect services such as Gemini, OpenAI and Anthropic or use Ollama, LM Studio or vLLM. For a custom endpoint, choose its API format and test the connection first.
+
+Plan mode proposes steps for approval before execution. To use the tools from a computer, enable [local MCP](https://shiaho777.github.io/web-to-app/guide/more-features/agent) in About. Write operations still require confirmation on the phone.
+
+## Export
+
+### Choose your output
+
+| Goal | What to use |
+| --- | --- |
+| Run on a computer | Choose **Build app → [Desktop](https://shiaho777.github.io/web-to-app/guide/app-actions/export-desktop)** and export for Windows x64, macOS ARM64 or Linux x64. The phone downloads templates, engines and runtimes as needed |
+| Send someone an app they can install | Choose **Standalone APK** in [Build APK](https://shiaho777.github.io/web-to-app/guide/app-actions/build-apk), test it, then [share the APK](https://shiaho777.github.io/web-to-app/guide/app-actions/share-apk) |
+| Keep changing settings on your own phone | Choose [Launcher APK](https://shiaho777.github.io/web-to-app/guide/app-actions/build-apk#launcher-apk). Keep WebToApp and the saved project on your phone. Reopen the launcher after edits |
+| Prepare a Google Play upload | Open [⋮ → Google Play](https://shiaho777.github.io/web-to-app/guide/more-features/google-play) in the top bar to export an AAB. Server projects and signature-bound resource encryption block export |
+| Use Android Studio or move one project | [Export source](https://shiaho777.github.io/web-to-app/guide/app-actions/export-apk) creates a ZIP with a starter project and project data. It excludes the full runtime and signing keys |
+| Move to another phone and keep shipping updates | Use [Data Backup](https://shiaho777.github.io/web-to-app/guide/more-features/data-backup) and keep your signing keys. Updates need the original package name and signature |
+
+Changed the icon or fullscreen settings but still see the old app? Standalone APKs use the settings saved at build time. Rebuild and install the update. Find earlier APKs in **⋮ → [File Manager](https://shiaho777.github.io/web-to-app/guide/more-features/file-manager)** in the top bar.
+
+### Package names, signing and updates
+
+1. **Confirm the app identity.** New projects receive a package name. To install two copies side by side, duplicate the project and use different package names. For an update, keep the original package name and signing key.
+2. **Keep the signing key.** Create or import a PKCS12, PFX, JKS or BKS keystore. Select V1, V2 and V3 signing as needed. Back up the key before switching devices. The source ZIP excludes it.
+3. **Check the version.** Review the version name and code, CPU architectures and minimum Android version. Make sure the version code is high enough to update the installed app.
+4. **Test the installed build.** Review the checks, install the APK and try sign-in, notifications, camera access, downloads and external links. Grant folder access separately in the installed app.
+
+> [!IMPORTANT]
+> For Google Play, check **Build APK → App features → Resource Encryption → Key Source**. Signature-bound encryption may prevent the app from reading its resources after store signing. Choose **Embedded key (store-safe)** or turn encryption off. The five server project types require APK distribution.
+
+### Build history and troubleshooting
+
+| Symptom | Where to start |
+| --- | --- |
+| Preview changed but the installed app looks the same | Check the build time and package name, install the latest APK and check the app's own permissions |
+| Android won't install an update | Compare package names, signing certificates and version codes. Preserve the original app's data and keys |
+| Build failed | Open the failed entry in build history for the stage and original report. The previous successful APK is still available |
+| Blank page or missing assets | Check URL, proxy and DNS for live sites. Check the entry file, relative paths and loading mode for local projects |
+| The APK grew unexpectedly | Open the size breakdown and check the browser engine, CPU architectures, runtime and media files |
+
+[More answers](https://shiaho777.github.io/web-to-app/guide/faq) · [File Manager](https://shiaho777.github.io/web-to-app/guide/more-features/file-manager) · [Google Play export](https://shiaho777.github.io/web-to-app/guide/more-features/google-play)
+
+### Project management and migration
+
+- In My Apps, filter by type, category or enabled features. Select projects across categories to move, back up or delete them. [Usage Stats](https://shiaho777.github.io/web-to-app/guide/more-features/usage-stats) shows time spent, response times and site health checks.
+- Reuse browser settings with [Config Templates](https://shiaho777.github.io/web-to-app/guide/app-actions/edit-common-config/config-templates). Applying one replaces all common settings. The project retains its entry file, runtime dependencies and APK export settings.
+- Use [Data Backup](https://shiaho777.github.io/web-to-app/guide/more-features/data-backup) to move a workspace. Review duplicates and select the projects to restore. Save a copy off the phone before switching editions or uninstalling.
+- [Export source](https://shiaho777.github.io/web-to-app/guide/app-actions/export-apk) creates a starter Android Studio project. The complete ZIP also restores one project. Before sharing, review the plain-text configuration for credentials and check `TRUNCATED.txt` for omitted files.
+- For shortcuts or repackaging an app you maintain, check the scope and signing limitations in [App Modifier](https://shiaho777.github.io/web-to-app/guide/more-features/app-modifier).
+
+## New in 3.2.0
+
+- **Desktop exports on Android.** Build for Windows x64, Apple silicon Macs and Linux x64. Use a system engine or Gecko and include server runtimes on demand.
+- **Project editing.** Review HTML updates and branch from local history. Detect website and local project icons automatically. Use a local Lottie JSON animation on Android splash screens.
+- **Shared settings and appearance.** Browser choices and Smart Notifications carry across editing and building. The redesigned library, editor, tools and build screens support dynamic and custom colors.
+- **Upgrades and fixes.** Password-protected backups can preserve signing keys. Fixes cover Gecko startup on Android 9, external HTML assets, Python encoding files and incorrect offline reports.
+
+Rebuild and reinstall standalone APKs or export desktop apps again to pick up runtime changes. Back up your projects and signing keys before switching devices.
+
+[All releases](https://github.com/shiaho777/web-to-app/releases) · [Privacy policy](https://shiaho777.github.io/web-to-app/privacy) · [↑ Back to top](#webtoapp)
+
+## Developer guide
+
+[Build from source](#build-from-source) · [Compatibility](#build-variants-and-compatibility) · [Repository layout](#repository-layout) · [Contributing](#contributing)
+
+### From a saved project to an APK
+
+The editor uses Kotlin and Jetpack Compose. Koin supplies dependencies and Room stores projects. Preview reads the project record directly. Standalone APKs read configuration and assets from the package at launch.
+
+```text
+WebApp → ApkConfigMapper → ApkConfigJsonFactory → assets/app_config.json
+app/   → syncShellRuntimeSources → shell/ → webview_shell.apk
+```
+
+Gradle builds the runtime template first. During on-device export, `ApkBuilder` writes configuration and assets into a copy of the template, updates the manifest and resource table, adds the required native libraries, then aligns and signs the APK.
+
+| Build mode | When it applies |
+| --- | --- |
+| `FULL` | Rebuild from the original template. Encrypted builds always use this mode |
+| `CONTENT_OVERLAY` | Update the affected files when only project content changed |
+| `REUSE_UNSIGNED` | Sign the previous unsigned APK again |
+
+Edit shared runtime sources in `app/`. For a new setting, trace the model, export configuration, JSON field and runtime reader. Gallery and media also have separate players to verify in preview and in the installed APK.
+
+[Architecture](https://shiaho777.github.io/web-to-app/developer/architecture) · [Export pipeline](https://shiaho777.github.io/web-to-app/developer/export-pipeline) · [Shell sync](https://shiaho777.github.io/web-to-app/developer/shell-sync) · [Config checks](https://shiaho777.github.io/web-to-app/developer/config-drift) · [Editor guide](https://shiaho777.github.io/web-to-app/developer/editor-ui)
+
+### Build from source
+
+To compile WebToApp itself, install JDK 17, the Android SDK, the NDK and CMake. See the [contributor guide](.github/CONTRIBUTING.md#local-setup) for versions.
+
+```bash
+git clone https://github.com/shiaho777/web-to-app.git
+cd web-to-app
+./gradlew -PallowDebugSignedRelease=true :app:assembleStandardDebug
+```
+
+Find the debug APK at `app/build/outputs/apk/standard/debug/app-standard-debug.apk`. Keep test-signed builds local.
+
+### Build variants and compatibility
+
+| Target | Package or SDK settings |
+| --- | --- |
+| GitHub edition, `standard` | `com.webtoapp`, minimum API 24, target API 36 |
+| Google Play edition, `gplay` | `shiaho.webtoapp`, minimum API 24, target API 36 |
+| Regular standalone APK | Defaults to minimum API 23 and target API 35 |
+| Server project APK | Targets API 28 to run the bundled server on the device |
+| Exported AAB | Targets API 36 |
+
+Configure release signing locally as described in [app/build.gradle.kts](app/build.gradle.kts). [F-Droid builds](https://shiaho777.github.io/web-to-app/developer/fdroid) remain unsigned.
+
+```bash
+./gradlew :app:assembleStandardRelease
+./gradlew :app:bundleGplayRelease
+./gradlew :app:assembleStandardRelease -Pfdroid=true
+```
+
+### Repository layout
 
 | Directory | What you’ll find |
 | --- | --- |
@@ -343,87 +387,55 @@ The official documentation site is published at **[shiaho777.github.io/web-to-ap
 | [`metadata/`](metadata/) | [F-Droid build recipe](metadata/com.webtoapp.yml) |
 | [`.github/`](.github/) | [Contributing](.github/CONTRIBUTING.md), [security policy](.github/SECURITY.md) and [workflows](.github/workflows/) |
 
-## Architecture
-
-Gradle selects shared runtime sources from `app/` to build the `shell/` template. On the phone, `ApkBuilder` embeds project settings and assets, patches the manifest and resource table, then signs the APK. The [cloning library](app/clone-host/) belongs to the builder. Its DEX asset task is disabled.
-
-The cross-platform Flutter rewrite remains in development.
-
-| Output | Android compatibility |
-| --- | --- |
-| WebToApp builder | Requires API 24 and targets API 36 |
-| Standard APK export | Defaults to minimum API 23 and target API 35, configurable per project |
-| Node.js, PHP, Python, Go and WordPress APKs | Target API 28 to run bundled binaries. These projects support APK distribution only. |
-| Google Play AAB | Export sets the target to API 36. See the [Google Play guide](https://shiaho777.github.io/web-to-app/guide/more-features/google-play) for eligibility. |
-
-## Tech stack
-
-- **Interface and storage** use Kotlin, Jetpack Compose, Material 3, Koin, Room and DataStore. See [Editor cards and settings search](docs/developer/editor-ui.md).
-- **Browsing and runtimes** use System WebView, optional GeckoView, OkHttp, JNI and native C++.
-- **Packaging and verification** use Gson, apksig, Bouncy Castle, Protobuf and Robolectric.
-
-See [app/build.gradle.kts](app/build.gradle.kts) and [shell/build.gradle.kts](shell/build.gradle.kts) for dependencies and versions.
-
-## Build from source
-
-Use JDK 17 and the included Gradle wrapper. See [local setup](.github/CONTRIBUTING.md#local-setup) for Android SDK, NDK and CMake requirements.
-
-Windows builds use Git for Windows for the musl build's shell, tar, and patch commands. Add Git's `cmd` directory to `PATH`. The Android NDK supplies Clang and GNU Make.
-
-For a local build without release credentials, use the test signing option below. Keep debug-signed builds local.
-
-```bash
-git clone https://github.com/shiaho777/web-to-app.git
-cd web-to-app
-./gradlew -PallowDebugSignedRelease=true :app:assembleStandardDebug
-```
-
-Two distribution flavors exist, sharing all code and build rules:
-
-| Flavor | `applicationId` | Use |
-| --- | --- | --- |
-| `standard` | `com.webtoapp` | GitHub / sideloaded releases |
-| `gplay` | `shiaho.webtoapp` | Google Play (`com.webtoapp` is already registered there by another party) |
-
-```bash
-./gradlew assembleStandardRelease
-./gradlew bundleGplayRelease
-./gradlew :app:assembleStandardRelease -Pfdroid=true
-```
-
-For signed GitHub/Play releases, configure signing through `local.properties` and `app/build.gradle.kts`. The F-Droid flavor leaves the APK unsigned. See [F-Droid](https://shiaho777.github.io/web-to-app/developer/fdroid).
-
 ## Contributing
 
-| Lane | What you do | Guide |
-| --- | --- | --- |
-| `modules/` | Publish a community module to the in-app market | [modules/README.md](modules/README.md) |
-| Issues | Report a bug or request a feature | [GitHub Issues](https://github.com/shiaho777/web-to-app/issues) |
-| Code | Fix a bug or build a feature in the Android client | [CONTRIBUTING.md](.github/CONTRIBUTING.md) |
-| `AGENTS.md` | Authoritative guide for AI coding agents and deep contributors (architecture, shell sync, export pipeline, config drift, packaging constraints) | [AGENTS.md](AGENTS.md) |
+- **Report a problem.** Include the Android and WebToApp versions, project type, steps to reproduce and what happened in preview and after installation in your [issue](https://github.com/shiaho777/web-to-app/issues). For sensitive reports, follow the [security policy](.github/SECURITY.md).
+- **Work on the Android app.** Start with the [source guide](app/README.md) and [architecture](https://shiaho777.github.io/web-to-app/developer/architecture). The editor uses Kotlin and Compose. Room stores projects. Gradle copies shared runtime code from [app/](app/) into [shell/](shell/) to build the template. When changing settings, check the [export pipeline](https://shiaho777.github.io/web-to-app/developer/export-pipeline) and [field mappings](https://shiaho777.github.io/web-to-app/developer/config-drift).
+- **Submit a plugin.** Read the [extension guide](https://shiaho777.github.io/web-to-app/extensions/) and [market submission rules](modules/README.md).
+- **Improve the docs.** Edit the English and Chinese pages in [docs/](docs/) and check the build with `npm --prefix docs run build`.
+
+[Contributor guide](.github/CONTRIBUTING.md) · [Repository conventions](AGENTS.md) · [Build and test scripts](scripts/README.md) · [Examples](examples/)
 
 ## Contact
 
-Developed by **shiaho**.
+<p align="center">
+  <a href="https://github.com/shiaho777/web-to-app"><img src=".github/assets/readme/github.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<b>GitHub</b></a> &nbsp; &nbsp;
+  <a href="https://t.me/webtoapp777"><img src=".github/assets/readme/telegram.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<b>Telegram</b></a> &nbsp; &nbsp;
+  <a href="https://x.com/shiaho777"><img src=".github/assets/readme/x.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<b>@shiaho777</b></a> &nbsp; &nbsp;
+  <a href="https://b23.tv/8mGDo2N"><img src=".github/assets/readme/bilibili.svg" width="28" height="28" align="absmiddle" alt="">&nbsp;<b>Bilibili</b></a>
+</p>
 
-| Platform | Link |
-| --- | --- |
-| GitHub | [github.com/shiaho777/web-to-app](https://github.com/shiaho777/web-to-app) |
-| Telegram | [t.me/webtoapp777](https://t.me/webtoapp777) |
-| X (Twitter) | [@shiaho777](https://x.com/shiaho777) |
-| Bilibili | [b23.tv/8mGDo2N](https://b23.tv/8mGDo2N) |
-| QQ Group | 1041130206 |
+<p align="center">Developed by <b>shiaho</b> &nbsp; · &nbsp; QQ group <b>1041130206</b></p>
+
+## Contributors
+
+Thank you to the maintainers and contributors whose work makes WebToApp possible.
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 580px)" srcset="https://contrib.rocks/image?repo=shiaho777/web-to-app&amp;max=1000&amp;columns=7">
+    <img src="https://contrib.rocks/image?repo=shiaho777/web-to-app&amp;max=1000&amp;columns=13" width="660" alt="WebToApp contributors">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/shiaho777/web-to-app/commits/main/">View all commits →</a>
+</p>
+
+## Open source acknowledgements
+
+We also thank the teams behind the open source projects that WebToApp uses.
+
+- [AndroidX and Jetpack Compose](https://developer.android.com/jetpack) and [Material Components](https://github.com/material-components/material-components-android) power the editor and app interface.
+- [Chromium](https://www.chromium.org/), [GeckoView](https://mozilla.github.io/geckoview/) and [OkHttp](https://square.github.io/okhttp/) support web browsing and networking.
+- [Node.js Mobile](https://github.com/nodejs-mobile/nodejs-mobile), [PHP](https://www.php.net/), [Python](https://www.python.org/), [Go](https://go.dev/), [WordPress](https://wordpress.org/), [Godot](https://godotengine.org/) and [esbuild](https://esbuild.github.io/) make it possible to build and run different kinds of projects on Android.
+- [React](https://react.dev/) and [Vue](https://vuejs.org/) power the frontend examples.
+- [Simple Icons](https://simpleicons.org/) supplies the brand marks for GitHub and the community links.
+
+See the [third-party license catalog](app/src/main/assets/legal/third_party_licenses.json) or open **About → Privacy and licenses → Third-party licenses** in the builder. Components vary by build and export options. Each third-party component retains its own license.
 
 ## License
 
 [The Unlicense](LICENSE).
 
-Advanced features such as device disguise are intended for technical demonstration and must only be used with informed user consent.
-
----
-
-<div align="center">
-
-**Open source · Built for Android power users · Star to support the project**
-
-</div>
+[↑ Back to top](#webtoapp)

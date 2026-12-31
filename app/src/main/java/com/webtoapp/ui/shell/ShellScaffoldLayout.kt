@@ -1,16 +1,15 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.data.model.refreshIntervalSeconds
+import com.webtoapp.data.model.BackButtonPosition
+import com.webtoapp.data.model.backButtonPosition
+import com.webtoapp.data.model.backAtRoot
 import android.webkit.WebView
-import com.webtoapp.ui.components.PremiumButton
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,14 +20,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.webtoapp.core.bgm.bgmControlEnabled
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.core.shell.ShellConfig
+import com.webtoapp.ui.design.WtaButton
 import com.webtoapp.ui.design.WtaLoadingIndicator
-import com.webtoapp.ui.shared.PageEdgeChrome
-import com.webtoapp.ui.shared.effectiveBottomContentPadding
+import com.webtoapp.ui.shared.StatusBarAppearance
+import com.webtoapp.ui.shared.VisibleTabs
+import com.webtoapp.ui.shared.browserContentPadding
 import com.webtoapp.ui.shared.pageEdgeBands
-import com.webtoapp.ui.shared.parseBandColor
 import com.webtoapp.ui.shared.webViewScaffoldInsets
 import com.webtoapp.core.webview.WebViewCallbacks
 import com.webtoapp.data.model.WebViewConfig
@@ -60,7 +59,7 @@ fun BoxScope.ShellScaffoldLayout(
     webViewCallbacks: WebViewCallbacks,
     webViewManager: Lazy<com.webtoapp.core.webview.WebViewManager>,
     deepLinkUrl: String?,
-    bgmState: BgmPlayerState,
+    bgmState: BgmPlayerState?,
 
     swipeRefreshEnabled: Boolean,
     isRefreshing: Boolean,
@@ -83,22 +82,22 @@ fun BoxScope.ShellScaffoldLayout(
     onToggleFindBar: () -> Unit,
 
     statusBarHeightDp: Int,
-    pageTopColor: String? = null,
-    pageBottomColor: String? = null,
-    onTopTabColor: (String?) -> Unit = {}
+    appearance: StatusBarAppearance,
+    onVisibleTabsChanged: (VisibleTabs) -> Unit = {}
 ) {
     val context = LocalContext.current
 
     val autoRefreshController = rememberAutoRefreshController(
         enabled = webViewConfig.autoRefreshEnabled && isActivationChecked &&
             (isActivated || !config.activationEnabled) && (browserSurface != null || webViewRef != null),
-        intervalSec = webViewConfig.autoRefreshIntervalSec,
+        intervalSec = webViewConfig.refreshIntervalSeconds,
         sessionKey = webViewRecreationKey,
         onReload = { browserSurface?.reload() ?: webViewRef?.reload() }
     )
     val autoRefreshRemaining = autoRefreshController?.remainingSeconds?.collectAsStateWithLifecycle()?.value ?: 0
 
     val toolbarCfg = config.webViewConfig
+    val backAvailable = canGoBack || webViewConfig.backAtRoot
     val toolbarEnabled = toolbarCfg.browserToolbarEnabled
     val chromeHost = remember { BrowserChromeHost() }
 
@@ -113,7 +112,12 @@ fun BoxScope.ShellScaffoldLayout(
         toolbarShowFind = toolbarCfg.toolbarShowFind
     )
 
-    CompositionLocalProvider(LocalBrowserChromeHost provides if (showToolbar) chromeHost else null) {
+    val sitePluginEntry = remember(config.packageName) { mutableStateOf(false) }
+    val showPluginEntry = if (appType == "MULTI_WEB") sitePluginEntry.value else config.pluginsEnabled
+    CompositionLocalProvider(
+        LocalBrowserChromeHost provides if (showToolbar) chromeHost else null,
+        LocalMultiWebPluginEntry provides sitePluginEntry
+    ) {
     Scaffold(
 
         contentWindowInsets = webViewScaffoldInsets(hideToolbar, webViewConfig.keyboardAdjustMode),
@@ -129,7 +133,7 @@ fun BoxScope.ShellScaffoldLayout(
                     showForward = toolbarVisibility.showForward,
                     showRefresh = toolbarVisibility.showRefresh || chromeHost.refreshAction != null,
                     onRefresh = { chromeHost.refreshAction?.invoke() ?: browserSurface?.reload() ?: webViewRef?.reload() },
-                    canGoBack = canGoBack,
+                    canGoBack = backAvailable,
                     canGoForward = canGoForward,
                     webViewRef = webViewRef,
                     browserSurface = browserSurface,
@@ -140,7 +144,12 @@ fun BoxScope.ShellScaffoldLayout(
                     showFindButton = toolbarVisibility.showFind,
                     showFindBar = showFindBar,
                     onToggleFindBar = onToggleFindBar,
-                    showPluginButton = config.pluginsEnabled,
+                    showPluginButton = showPluginEntry,
+                    onManageLogins = if ((toolbarCfg.webViewLoginsEnabled || toolbarCfg.geckoLoginsEnabled) && isActivationChecked &&
+                        (isActivated || !config.activationEnabled)
+                    ) {
+                        { com.webtoapp.core.engine.GeckoLoginDialogs.manage(context, com.webtoapp.core.engine.LoginOwner.shell) }
+                    } else null,
                     leadingAction = chromeHost.leadingAction
                 )
             }
@@ -166,43 +175,21 @@ fun BoxScope.ShellScaffoldLayout(
 
         val actualStatusBarPadding = if (statusBarHeightDp >= 0) statusBarHeightDp.dp else systemStatusBarHeightDp
 
-        val padTop = config.webViewConfig.fullscreenPadTop.dp
-        val padStart = config.webViewConfig.fullscreenPadStart.dp
-        val padEnd = config.webViewConfig.fullscreenPadEnd.dp
-        val padBottom = effectiveBottomContentPadding(
-            config.webViewConfig.fullscreenPadBottom.dp,
-            webViewConfig.keyboardAdjustMode
-        )
-
         val shellDark = androidx.compose.foundation.isSystemInDarkTheme()
         val shellBgType = if (shellDark) config.webViewConfig.statusBarBackgroundTypeDark else config.webViewConfig.statusBarBackgroundType
         val shellMode = if (shellDark) config.webViewConfig.statusBarColorModeDark else config.webViewConfig.statusBarColorMode
         val shellOverlaysContent = shellBgType == "IMAGE" ||
             shellMode == com.webtoapp.data.model.StatusBarColorMode.TRANSPARENT.name
 
-        val contentPadding = when {
-            !hideToolbar || showToolbar -> padding
-            config.webViewConfig.showStatusBarInFullscreen -> {
-                PaddingValues(
-                    top = (if (shellOverlaysContent) 0.dp else actualStatusBarPadding) + padTop,
-                    start = padStart,
-                    end = padEnd,
-                    bottom = padBottom
-                )
-            }
-            else -> PaddingValues(top = padTop, start = padStart, end = padEnd, bottom = padBottom)
-        }
+        val contentPadding = browserContentPadding(
+            padding, webViewConfig, hideToolbar, showToolbar, actualStatusBarPadding, shellOverlaysContent
+        )
         val contentModifier = Modifier.fillMaxSize().padding(contentPadding).then(
             if (appType == "MULTI_WEB") Modifier.consumeWindowInsets(contentPadding) else Modifier
         )
 
-        val customBand = if (shellDark) config.webViewConfig.statusBarColorDark else config.webViewConfig.statusBarColor
-        val topBand = parseBandColor(PageEdgeChrome.topBandHex(shellMode, pageTopColor, customBand, shellDark))
-        val bottomBand = parseBandColor(
-            PageEdgeChrome.bottomBandHex(shellMode, pageBottomColor, pageTopColor, customBand, shellDark)
-        )
-        val bottomBandPx = with(density) { padBottom.toPx() }
-        val bands = Modifier.pageEdgeBands(topBand, bottomBand, bottomBandPx)
+        val bottomBandPx = with(density) { contentPadding.calculateBottomPadding().toPx() }
+        val bands = Modifier.pageEdgeBands(appearance, bottomBandPx)
         val bandedModifier = if (hideToolbar && !showToolbar) bands.then(contentModifier) else contentModifier
 
         Box(modifier = bandedModifier) {
@@ -233,12 +220,16 @@ fun BoxScope.ShellScaffoldLayout(
                 onWebViewRefUpdated = onWebViewRefUpdated,
                 onShowActivationDialog = onShowActivationDialog,
                 onActivityFinish = onActivityFinish,
-                onTopTabColor = onTopTabColor
+                onVisibleTabsChanged = onVisibleTabsChanged
             )
 
-            ShellLyricsOverlay(config = config, bgmState = bgmState)
+            if (isActivationChecked && (isActivated || !config.activationEnabled)) com.webtoapp.ui.shared.VirtualControllerLayer(
+                webViewConfig.virtualController, browserSurface, currentUrl, isLoading,
+                (androidx.compose.ui.platform.LocalContext.current as? ShellActivity)?.customView, "shell"
+            )
+            BgmOverlays(bgmState)
 
-            if (webViewConfig.showFloatingBackButton && !showToolbar && canGoBack) {
+            if (webViewConfig.backButtonPosition == BackButtonPosition.FLOATING && backAvailable) {
                 var fabAlpha by remember { mutableFloatStateOf(0.9f) }
                 var fadeKey by remember { mutableIntStateOf(0) }
 
@@ -257,11 +248,7 @@ fun BoxScope.ShellScaffoldLayout(
                     onClick = {
                         fadeKey++
                         (context as? AppCompatActivity)?.let { activity ->
-                            if (browserSurface != null) {
-                                ShellWebViewNavigation.goBackOrFinish(activity, browserSurface)
-                            } else {
-                                ShellWebViewNavigation.goBackOrFinish(activity, webViewRef)
-                            }
+                            activity.onBackPressedDispatcher.onBackPressed()
                         }
                     },
                     modifier = Modifier
@@ -281,23 +268,10 @@ fun BoxScope.ShellScaffoldLayout(
                 }
             }
 
-            if (config.bgmEnabled &&
-                bgmControlEnabled(config.bgmShowFloatingPlayer) &&
-                config.bgmPlaylist.isNotEmpty()
-            ) {
-                BgmFloatingPlayer(
-                    title = bgmState.title,
-                    playing = bgmState.isPlaying,
-                    onToggle = { bgmState.toggle() },
-                    onPrevious = { bgmState.previous() },
-                    onNext = { bgmState.next() },
-                    onClose = { bgmState.pause() }
-                )
-            }
-
             if (autoRefreshRemaining > 0 && webViewConfig.autoRefreshShowCountdown) {
                 com.webtoapp.ui.components.AutoRefreshCountdownChip(
                     remainingSeconds = autoRefreshRemaining,
+                    intervalSeconds = webViewConfig.refreshIntervalSeconds,
                     onClick = { autoRefreshController?.pauseBriefly() },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -316,10 +290,11 @@ fun BoxScope.ShellScaffoldLayout(
                 showConsole = showConsole,
                 showFindBar = showFindBar,
                 console = {
+                    var expanded by remember { mutableStateOf(false) }
                     ConsolePanel(
                         consoleMessages = consoleMessages,
-                        isExpanded = false,
-                        onExpandToggle = onToggleConsole,
+                        isExpanded = expanded,
+                        onExpandToggle = { expanded = !expanded },
                         onClear = onClearConsole,
                         onRunScript = onRunScript,
                         onClose = onToggleConsole
@@ -333,7 +308,7 @@ fun BoxScope.ShellScaffoldLayout(
                 }
             )
 
-            if (config.pluginsEnabled && (!config.androidTvMode || config.embeddedPlugins.any { it.hasPanel })) {
+            if (showPluginEntry && (appType == "MULTI_WEB" || !config.androidTvMode || config.embeddedPlugins.any { it.hasPanel })) {
                 val pluginContext = LocalContext.current
                 val pluginsUnsupported = remember(config.engineType, webViewConfig.dnsConfig.echEffective) {
                     com.webtoapp.core.engine.EngineViewFactory.resolveEngineType(
@@ -344,10 +319,10 @@ fun BoxScope.ShellScaffoldLayout(
                 }
                 com.webtoapp.ui.plugin.PluginSurfaceHost(
                     entryStyle = com.webtoapp.core.plugin.PluginEntryStyle.parse(config.pluginEntryStyle),
+                    keyboardAdjustMode = webViewConfig.keyboardAdjustMode,
                     toolbarVisible = showToolbar,
-                    floatingHandleModifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(bottom = 24.dp),
+                    hidePluginFloatingButton = toolbarCfg.hidePluginFloatingButton,
+                    floatingHandleModifier = if (appType == "MULTI_WEB") Modifier else Modifier.consumeWindowInsets(contentPadding),
                     pluginsUnsupported = pluginsUnsupported
                 )
             }
@@ -379,6 +354,7 @@ private fun ShellTopAppBar(
     showFindBar: Boolean = false,
     onToggleFindBar: () -> Unit = {},
     showPluginButton: Boolean = false,
+    onManageLogins: (() -> Unit)? = null,
     leadingAction: BrowserChromeAction? = null
 ) {
     val context = LocalContext.current
@@ -394,11 +370,7 @@ private fun ShellTopAppBar(
         canGoForward = canGoForward,
         onBack = {
             (context as? AppCompatActivity)?.let { activity ->
-                if (browserSurface != null) {
-                    ShellWebViewNavigation.goBackOrFinish(activity, browserSurface)
-                } else {
-                    ShellWebViewNavigation.goBackOrFinish(activity, webViewRef)
-                }
+                activity.onBackPressedDispatcher.onBackPressed()
             }
         },
         onForward = { browserSurface?.goForward() ?: webViewRef?.goForward() },
@@ -411,6 +383,7 @@ private fun ShellTopAppBar(
         findExpanded = showFindBar,
         onToggleFind = onToggleFindBar,
         showPluginButton = showPluginButton,
+        onManageLogins = onManageLogins,
         leadingAction = leadingAction,
         containerColor = androidx.compose.ui.graphics.Color.Transparent
     )
@@ -436,7 +409,7 @@ private fun ShellContentArea(
     onWebViewRefUpdated: (WebView) -> Unit,
     onShowActivationDialog: () -> Unit,
     onActivityFinish: () -> Unit,
-    onTopTabColor: (String?) -> Unit = {}
+    onVisibleTabsChanged: (VisibleTabs) -> Unit = {}
 ) {
 
     if (!isActivationChecked) {
@@ -463,7 +436,7 @@ private fun ShellContentArea(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(Strings.pleaseActivateApp)
                 Spacer(modifier = Modifier.height(16.dp))
-                PremiumButton(onClick = onShowActivationDialog) {
+                WtaButton(onClick = onShowActivationDialog) {
                     Text(Strings.enterActivationCode)
                 }
             }
@@ -485,7 +458,7 @@ private fun ShellContentArea(
         onBrowserSurfaceCreated = onBrowserSurfaceCreated,
             onWebViewRefUpdated = onWebViewRefUpdated,
             onActivityFinish = onActivityFinish,
-            onTopTabColor = onTopTabColor
+            onVisibleTabsChanged = onVisibleTabsChanged
         )
     }
 }

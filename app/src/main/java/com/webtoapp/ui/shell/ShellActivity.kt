@@ -1,12 +1,12 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.data.model.asDownloadLocation
 import com.webtoapp.core.engine.BrowserSurface
 import com.webtoapp.core.engine.EngineType
 
 import com.webtoapp.core.logging.AppLogger
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -54,12 +54,14 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
         surface = { browserSurface },
         dispatchHidden = { dispatchVisibilityEvent(visible = false) }
     )
-    private var customView: View? = null
+    internal var customView by mutableStateOf<View?>(null)
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
+    private val notificationNavigation = ShellNotificationNavigation()
+    private val readyBrowsers = java.util.WeakHashMap<View, String>()
     private var deepLinkUrl = mutableStateOf<String?>(null)
 
-    val permissionDelegate = ShellPermissionDelegate(this) { shellConfig?.webViewConfig?.openDownloadedApks == true }
+    val permissionDelegate = ShellPermissionDelegate(this) { shellConfig?.webViewConfig }
     private val directoryPickerHost = com.webtoapp.core.webview.DirectoryPickerHost(this)
     private val startupPermissions = ShellStartupPermissions(this)
 
@@ -87,8 +89,6 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
     private var statusBarDarkIconsDark: Boolean? = null
     private var statusBarBackgroundTypeDark: String = "COLOR"
     private var statusBarAppearance: StatusBarAppearance? = null
-    private var statusBarAutoColor: String? = null
-    private var pageBottomAutoColor: String? = null
     private var keyboardAdjustMode: KeyboardAdjustMode = KeyboardAdjustMode.RESIZE
     private var displayCutoutMode: DisplayCutoutMode = DisplayCutoutMode.SHORT_EDGES
 
@@ -144,15 +144,15 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
     private fun applyPageEdgeNavigation(isDark: Boolean) {
         val mode = if (isDark) statusBarColorModeDark else statusBarColorMode
         val custom = if (isDark) statusBarCustomColorDark else statusBarCustomColor
-        com.webtoapp.ui.shared.PageEdgeChrome.applyNavigationBar(
-            activity = this,
+        val navigation = statusBarAppearance?.navigation ?: com.webtoapp.ui.shared.PageEdgeChrome.resolveNavigationBar(
             mode = mode,
-            sampleBottom = pageBottomAutoColor,
-            sampleTop = statusBarAutoColor,
+            sampleBottom = null,
             custom = custom,
             darkIcons = if (isDark) statusBarDarkIconsDark else statusBarDarkIcons,
-            isDark = isDark
+            themeColor = android.graphics.Color.parseColor(com.webtoapp.ui.shared.PageEdgeChrome.themeHex(isDark)),
+            classicWindow = WindowHelper.isClassicKeyboardResize(keyboardAdjustMode)
         )
+        navigation.applyTo(this)
     }
 
     private fun isSystemInDarkMode(): Boolean =
@@ -368,11 +368,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             try { body.close() } catch (e: Exception) { }
             return
         }
-        val mode = try {
-            com.webtoapp.data.model.DownloadLocationMode.valueOf(config.webViewConfig.downloadLocationMode)
-        } catch (e: Exception) {
-            com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD
-        }
+        val mode = config.webViewConfig.downloadLocationMode.asDownloadLocation()
         val filename = com.webtoapp.util.DownloadHelper.parseFileName(url, contentDisposition, mimeType)
         com.webtoapp.core.webview.DownloadBridge(
             this,
@@ -440,6 +436,20 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
     }
 
 
+    internal fun notificationDestination(startUrl: String): String? =
+        shellConfig?.let { notificationNavigation.destination(it, startUrl) }
+
+    internal fun openPendingNotification(surface: BrowserSurface, startUrl: String?): Boolean {
+        val config = shellConfig ?: return false
+        val base = if (config.appType == "WEB") config.targetUrl else startUrl ?: config.targetUrl
+        readyBrowsers[surface.view] = base
+        if (isFinishing || isDestroyed || surface.view !== browserSurface?.view) return false
+        val destination = notificationNavigation.take(config, base) ?: return false
+        pageResume?.startUrl(destination, allowResume = false)
+        surface.loadUrl(destination)
+        return true
+    }
+
     private fun loadInBrowser(url: String) {
         com.webtoapp.core.webview.WebViewManager.runWhenFreshSessionReady {
             browserSurface?.loadUrl(url) ?: webView?.loadUrl(url)
@@ -487,6 +497,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
         com.webtoapp.core.webview.DirectoryPickerRegistry.install(directoryPickerHost)
 
         if (!isTaskRoot &&
+            com.webtoapp.core.notification.NotificationClick.fromIntent(intent) == null &&
             intent?.action == Intent.ACTION_MAIN &&
             intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true
         ) {
@@ -523,6 +534,9 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
 
         com.webtoapp.core.shell.ShellLogger.i("ShellActivity", "配置加载成功: ${config.appName}")
         shellConfig = config
+        notificationNavigation.restore(savedInstanceState, intent, config)
+        if (notificationNavigation.hasPending) webViewStateBundle = null
+        com.webtoapp.core.webview.SystemAutofill.configureWindow(window, config.webViewConfig.systemAutofillEnabled)
         clearBrowsingDataOnLaunch = config.webViewConfig.clearBrowsingDataOnLaunch
         if (clearBrowsingDataOnLaunch) {
             resetFreshBrowsingSession()
@@ -536,7 +550,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
         } else {
             resumeStore.clearReadingPage(SHELL_RESUME_SESSION_KEY)
         }
-        notificationPolyfillEnabled = config.webViewConfig.enableNotificationPolyfill
+        notificationPolyfillEnabled = config.webViewConfig.enableNotificationPolyfill && config.notificationConfig?.background != false
         backgroundMedia.enabled = config.webViewConfig.backgroundMediaPlayback
         com.webtoapp.core.engine.GeckoViewEngine.applyEnterpriseRootsEnabled(
             config.networkTrustConfig.trustUserCa
@@ -678,9 +692,12 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
         setContent {
             ShellTheme(
                 themeTypeName = config.themeType,
-                darkModeSetting = config.darkMode
+                darkModeSetting = config.darkMode,
+                runtimeColors = config.runtimeColors
             ) {
 
+                permissionDelegate.locationPrompt.Render()
+                permissionDelegate.sharePrompt.Render()
                 ShellScreen(
                 config = config,
                 deepLinkUrl = deepLinkUrl.value,
@@ -751,14 +768,12 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
                             }
                         }
 
-                        translateBridge = TranslateBridge(wv, lifecycleScope)
-                        wv.addJavascriptInterface(translateBridge!!, TranslateBridge.JS_INTERFACE_NAME)
-
-                        val downloadLocationMode = try {
-                            com.webtoapp.data.model.DownloadLocationMode.valueOf(config.webViewConfig.downloadLocationMode)
-                        } catch (e: Exception) {
-                            com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD
+                        if (config.translateEnabled) {
+                            translateBridge = TranslateBridge(wv, lifecycleScope)
+                            wv.addJavascriptInterface(translateBridge!!, TranslateBridge.JS_INTERFACE_NAME)
                         }
+
+                        val downloadLocationMode = config.webViewConfig.downloadLocationMode.asDownloadLocation()
                         if (config.webViewConfig.downloadEnabled) {
                             val downloadBridge = com.webtoapp.core.webview.DownloadBridge(
                                 this@ShellActivity,
@@ -823,34 +838,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
                         if (config.webViewConfig.enableNativeBridge || config.webViewConfig.enableNotificationPolyfill) {
                             val capabilities = if (!config.webViewConfig.enableNativeBridge) {
                                 com.webtoapp.data.model.notificationPolyfillOnlyCapabilities()
-                            } else com.webtoapp.data.model.NativeBridgeCapabilities(
-                                clipboard = config.webViewConfig.nativeBridgeClipboard,
-                                vibration = config.webViewConfig.nativeBridgeVibration,
-                                geolocation = config.webViewConfig.nativeBridgeGeolocation,
-                                brightness = config.webViewConfig.nativeBridgeBrightness,
-                                notification = config.webViewConfig.nativeBridgeNotification,
-                                notificationScheduled = config.webViewConfig.nativeBridgeNotificationScheduled,
-                                notificationPersistent = config.webViewConfig.nativeBridgeNotificationPersistent,
-                                download = config.webViewConfig.nativeBridgeDownload,
-                                privateNetwork = config.webViewConfig.nativeBridgePrivateNetwork,
-                                screenWake = config.webViewConfig.nativeBridgeScreenWake,
-                                openExternal = config.webViewConfig.nativeBridgeOpenExternal,
-                                deviceInfo = config.webViewConfig.nativeBridgeDeviceInfo,
-                                securityInfo = config.webViewConfig.nativeBridgeSecurityInfo,
-                                networkInfo = config.webViewConfig.nativeBridgeNetworkInfo,
-                                toast = config.webViewConfig.nativeBridgeToast,
-                                logging = config.webViewConfig.nativeBridgeLogging,
-                                findInPage = config.webViewConfig.nativeBridgeFindInPage,
-                                orientation = config.webViewConfig.nativeBridgeOrientation,
-                                fullscreen = config.webViewConfig.nativeBridgeFullscreen,
-                                print = config.webViewConfig.nativeBridgePrint,
-                                screenCapture = config.webViewConfig.nativeBridgeScreenCapture,
-                                pip = config.webViewConfig.nativeBridgePip,
-                                rating = config.webViewConfig.nativeBridgeRating,
-                                googleSignIn = config.webViewConfig.nativeBridgeGoogleSignIn,
-                                googleSignInClientId = config.webViewConfig.nativeBridgeGoogleSignInClientId,
-                                directory = config.webViewConfig.nativeBridgeDirectory,
-                            ).withNotificationPolyfill(config.webViewConfig.enableNotificationPolyfill)
+                            } else config.bridgeCapabilities().withNotificationPolyfill(config.webViewConfig.enableNotificationPolyfill)
                             val nativeBridge = com.webtoapp.core.webview.NativeBridge(
                                 context = this@ShellActivity,
                                 scope = lifecycleScope,
@@ -859,7 +847,9 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
                                 corsBypass = config.webViewConfig.enableCorsBypass,
                                 downloadLocationMode = downloadLocationMode,
                                 customDownloadDirUri = config.webViewConfig.customDownloadDirUri,
+                                mediaAlbumName = config.webViewConfig.mediaAlbumName,
                                 appOriginUrl = config.targetUrl,
+                                localMediaKinds = if (config.webViewConfig.enableNativeBridge) config.localMediaKinds.orEmpty() else emptyList(),
                                 directoryGrantKey = config.packageName
                             )
                             this@ShellActivity.nativeBridge = nativeBridge
@@ -884,16 +874,6 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
                     } catch (e: Exception) {
                         com.webtoapp.core.shell.ShellLogger.e("ShellActivity", "WebView 初始化失败", e)
                     }
-                },
-                onStatusBarAutoColorChanged = { color ->
-                    if (statusBarAutoColor == color) return@ShellScreen
-                    statusBarAutoColor = color
-                    refreshStatusBarAppearance()
-                },
-                onPageBottomColorChanged = { color ->
-                    if (pageBottomAutoColor == color) return@ShellScreen
-                    pageBottomAutoColor = color
-                    refreshStatusBarAppearance()
                 },
                 onStatusBarAppearanceChanged = { appearance ->
                     if (statusBarAppearance != appearance) {
@@ -963,6 +943,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
 
     private fun launchFloatingWindowAndFinish(config: com.webtoapp.core.shell.ShellConfig) {
         val floatingWindowConfig = config.webViewConfig.floatingWindowConfig
+        val notificationUrl = if (config.appType == "WEB") notificationNavigation.take(config, config.targetUrl) else null
         val fwConfig = com.webtoapp.data.model.FloatingWindowConfig(
             enabled = true,
             windowSizePercent = floatingWindowConfig.windowSizePercent,
@@ -992,7 +973,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             minimizedIconEdgeDocking = floatingWindowConfig.minimizedIconEdgeDocking,
             showTitleBar = floatingWindowConfig.showTitleBar,
             autoHideTitleBar = floatingWindowConfig.autoHideTitleBar,
-            startMinimized = floatingWindowConfig.startMinimized,
+            startMinimized = floatingWindowConfig.startMinimized && notificationUrl == null,
             rememberPosition = floatingWindowConfig.rememberPosition,
             edgeSnapping = floatingWindowConfig.edgeSnapping,
             showResizeHandle = floatingWindowConfig.showResizeHandle,
@@ -1002,10 +983,14 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             putExtra(FloatingWindowService.EXTRA_ACTION, FloatingWindowService.ACTION_SHOW)
             putExtra(FloatingWindowService.EXTRA_CONFIG, com.webtoapp.util.GsonProvider.gson.toJson(fwConfig))
             putExtra(FloatingWindowService.EXTRA_URL, config.targetUrl)
+            notificationUrl?.let { putExtra(FloatingWindowService.EXTRA_NOTIFICATION_URL, it) }
             putExtra(FloatingWindowService.EXTRA_APP_NAME, config.appName)
             putExtra(FloatingWindowService.EXTRA_TRANSLATE_ENABLED, config.translateEnabled)
             putExtra(FloatingWindowService.EXTRA_TRANSLATE_TARGET_LANGUAGE, config.translateTargetLanguage)
             putExtra(FloatingWindowService.EXTRA_TRANSLATE_SHOW_BUTTON, config.translateShowButton)
+            putExtra(FloatingWindowService.EXTRA_TRANSLATE_AUTO_ON_LOAD, config.translateAutoOnLoad)
+            putExtra(FloatingWindowService.EXTRA_TRANSLATE_ENGINE, config.translatePreferredEngine)
+            putExtra(FloatingWindowService.EXTRA_APP_TYPE, config.appType)
         }
         try {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -1029,6 +1014,10 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             backgroundMedia.onFocusGained()
+            shellConfig?.takeIf { it.notificationEnabled }?.let {
+                com.webtoapp.core.notification.SmartPushReceiver.resume(this, it)
+                com.webtoapp.core.notification.SmartNotifications.resumeStream(this, it)
+            }
         } else {
             backgroundMedia.onFocusLost(!isFinishing && !isChangingConfigurations)
         }
@@ -1048,16 +1037,28 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             com.webtoapp.core.webview.WebViewRestoreGuard.ACTIVITY_STATE_KEY,
             if (currentView != null) captureWebViewState(currentView) else webViewStateBundle
         )
+        if (shellConfig != null || notificationNavigation.hasPending) notificationNavigation.save(outState)
         permissionDelegate.onSaveInstanceState(outState)
         com.webtoapp.core.shell.ShellLogger.logLifecycle("ShellActivity", "onSaveInstanceState - WebView state saved")
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
 
         if (com.webtoapp.core.share.SharedContentInbox.isHistoryRelaunchIntent(intent)) return
 
-        val launcherRelaunch = intent?.action == Intent.ACTION_MAIN &&
+        if (notificationNavigation.receive(intent, shellConfig)) {
+            webViewStateBundle = null
+            if (clearBrowsingDataOnLaunch) resetFreshBrowsingSession()
+            com.webtoapp.core.webview.WebViewManager.runWhenFreshSessionReady {
+                val surface = browserSurface ?: return@runWhenFreshSessionReady
+                val startUrl = readyBrowsers[surface.view] ?: return@runWhenFreshSessionReady
+                openPendingNotification(surface, startUrl)
+            }
+            return
+        }
+
+        val launcherRelaunch = intent.action == Intent.ACTION_MAIN &&
             intent.hasCategory(Intent.CATEGORY_LAUNCHER)
         if (clearBrowsingDataOnLaunch && launcherRelaunch) {
             resetFreshBrowsingSession()
@@ -1066,35 +1067,17 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
             return
         }
 
-        val notificationClickUrl = intent?.getStringExtra("notification_click_url")
-        if (!notificationClickUrl.isNullOrBlank()) {
-            if (clearBrowsingDataOnLaunch) {
-                resetFreshBrowsingSession()
-            }
-            val baseUrl = WebToAppApplication.shellMode.getConfig()?.targetUrl ?: ""
-            val fullUrl = if (notificationClickUrl.startsWith("http://") || notificationClickUrl.startsWith("https://")) notificationClickUrl
-                          else baseUrl.trimEnd('/') + "/" + notificationClickUrl.trimStart('/')
-
-            if (!fullUrl.startsWith("http://") && !fullUrl.startsWith("https://")) {
-                com.webtoapp.core.shell.ShellLogger.w("ShellActivity", "Notification click URL rejected (unsafe scheme): $fullUrl")
-                return
-            }
-            val safeUrl = normalizeShellTargetUrlForSecurity(fullUrl)
-            loadInBrowser(safeUrl)
-            com.webtoapp.core.shell.ShellLogger.i("ShellActivity", "Notification click URL: $safeUrl")
-            return
-        }
-
-        val url = intent?.data?.toString()
+        val url = intent.data?.toString()
         if (isOpenWithCandidate(intent)) {
             acceptOpenWithIntent(intent)
-        } else if (!url.isNullOrBlank() && intent?.action == Intent.ACTION_VIEW) {
+        } else if (!url.isNullOrBlank() && intent.action == Intent.ACTION_VIEW) {
             if (clearBrowsingDataOnLaunch) {
                 resetFreshBrowsingSession()
             }
             val config = WebToAppApplication.shellMode.getConfig()
             val validatedUrl = if (config != null) resolveShellDeepLinkUrl(url, config) else normalizeShellTargetUrlForSecurity(url)
             if (!validatedUrl.startsWith("http://") && !validatedUrl.startsWith("https://")) return
+            notificationNavigation.clear()
             deepLinkUrl.value = validatedUrl
 
             loadInBrowser(validatedUrl)
@@ -1123,9 +1106,7 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
                     "收到分享内容: ${accepted.map { "${it.name}(${it.mimeType}, ${it.size}B)" }}"
                 )
 
-                if (accepted.any { !it.isText }) {
-                    maybeShowShareReceivedToast()
-                }
+                if (accepted.isNotEmpty()) maybeShowShareReceivedToast()
 
                 deliverPendingShares()
             } catch (e: Exception) {
@@ -1317,39 +1298,18 @@ class ShellActivity : AppCompatActivity(), com.webtoapp.core.webview.ScreenCaptu
     }
 
     private fun showPasswordDialog() {
-        val editText = android.widget.EditText(this).apply {
-            hint = Strings.enterEncryptionPassword
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-        }
-
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(Strings.passwordVerification)
-            .setMessage(Strings.appEncryptedMessage)
-            .setView(editText)
-            .setPositiveButton(Strings.btnConfirm) { _, _ ->
-                val password = editText.text.toString()
-                if (password.isNotBlank()) {
+        setContent {
+            com.webtoapp.ui.theme.WebToAppThemeSimple {
+                PasswordPrompt(onExit = { finish() }) { password ->
                     WebToAppApplication.shellMode.setCustomPassword(password)
-
-                    val config = WebToAppApplication.shellMode.getConfig()
-                    if (config == null) {
+                    if (WebToAppApplication.shellMode.getConfig() == null) {
                         Toast.makeText(this, Strings.wrongPasswordCannotDecrypt, Toast.LENGTH_LONG).show()
                         finish()
                     } else {
                         recreate()
                     }
-                } else {
-                    Toast.makeText(this, Strings.passwordCannotBeEmpty, Toast.LENGTH_SHORT).show()
-                    finish()
                 }
             }
-            .setNegativeButton(Strings.btnExit) { _, _ ->
-                finish()
-            }
-            .setCancelable(false)
-            .create()
-
-        dialog.show()
+        }
     }
 }

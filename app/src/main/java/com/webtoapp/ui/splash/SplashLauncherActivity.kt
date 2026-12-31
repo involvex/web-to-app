@@ -1,7 +1,10 @@
 package com.webtoapp.ui.splash
 
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.Icons
+import com.webtoapp.ui.design.WtaFullEmptyState
+import com.webtoapp.ui.shared.SplashCornerChip
 import android.content.Intent
-import com.webtoapp.ui.components.PremiumButton
 import com.webtoapp.core.logging.AppLogger
 import android.content.pm.ActivityInfo
 import android.os.Bundle
@@ -31,12 +34,11 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.webtoapp.core.appmodifier.AppModifyPayload
 import com.webtoapp.data.model.Announcement
-import com.webtoapp.data.model.SplashConfig
 import com.webtoapp.data.model.SplashOrientation
 import com.webtoapp.data.model.SplashType
-import com.webtoapp.ui.components.announcement.toUiTemplate
+import com.webtoapp.ui.design.WtaButton
 import com.webtoapp.ui.design.WtaLoadingIndicator
-import com.webtoapp.ui.theme.WebToAppTheme
+import com.webtoapp.ui.appearance.HostAppearanceTheme
 import com.webtoapp.util.normalizeExternalIntentUrl
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,10 +54,6 @@ class SplashLauncherActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // This activity is exported because pinned shortcuts are replayed by the
-        // launcher app — so the payload is caller-controlled input. Verify the
-        // host-issued HMAC before trusting targetPackage / verifyUrl / dialog text
-        // / mediaPath; a forged payload must never reach activation or splash IO.
         val payloadJson = intent.getStringExtra(EXTRA_PAYLOAD_JSON)
         if (!com.webtoapp.core.appmodifier.PayloadIntegrity.verify(
                 this, payloadJson, intent.getStringExtra(EXTRA_PAYLOAD_SIGNATURE)
@@ -83,7 +81,7 @@ class SplashLauncherActivity : AppCompatActivity() {
         }
 
         setContent {
-            WebToAppTheme { _ ->
+            HostAppearanceTheme { _ ->
                 SplashLauncherScreen(
                     payload = payload,
                     hasValidSplash = hasValidSplash,
@@ -142,9 +140,6 @@ fun SplashLauncherScreen(
 
     LaunchedEffect(Unit) {
         if (activationEnabled) {
-            // Same gate as shell/preview: remote re-verifies the remembered code
-            // (always under "every launch", else only when the cached result can't
-            // carry this launch); local codes re-check the remembered card.
             val ok = if (remoteConfig.enabled) {
                 activation.resolveRemoteStartup(
                     activationAppId,
@@ -186,9 +181,7 @@ fun SplashLauncherScreen(
     ) }
 
     suspend fun continueAfterActivationGate() {
-        // Respect showOnce/version pinning like the in-app announcement paths; without
-        // this gate the dialog re-appeared on every clone launch.
-        val announceNow = announcementEnabled && announcement.title.isNotEmpty() &&
+        val announceNow = announcementEnabled &&
             com.webtoapp.WebToAppApplication.announcement.shouldShowAnnouncement(activationAppId, announcement)
         if (announceNow) {
             showAnnouncementDialog = true
@@ -213,15 +206,16 @@ fun SplashLauncherScreen(
         }
     }
 
-    fun onAnnouncementDismiss() {
+    fun onAnnouncementDismiss(never: Boolean) {
         showAnnouncementDialog = false
         scope.launch {
+            if (never) com.webtoapp.WebToAppApplication.announcement.markNeverShow(activationAppId)
             com.webtoapp.WebToAppApplication.announcement.markAnnouncementShown(activationAppId, announcement.version)
-        }
-        if (hasValidSplash && splashPath != null) {
-            showSplash = true
-        } else {
-            onLaunchTarget()
+            if (hasValidSplash && splashPath != null) {
+                showSplash = true
+            } else {
+                onLaunchTarget()
+            }
         }
     }
 
@@ -246,34 +240,30 @@ fun SplashLauncherScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
 
         if (!isActivated) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = com.webtoapp.core.i18n.Strings.appNeedsActivation,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                PremiumButton(onClick = { showActivationDialog = true }) {
-                    Text(com.webtoapp.core.i18n.Strings.enterActivationCode)
+            WtaFullEmptyState(
+                title = com.webtoapp.core.i18n.Strings.appNeedsActivation,
+                icon = Icons.Outlined.Lock,
+                action = {
+                    WtaButton(onClick = { showActivationDialog = true }) {
+                        Text(com.webtoapp.core.i18n.Strings.enterActivationCode)
+                    }
                 }
-            }
+            )
         }
 
         AnimatedVisibility(
             visible = showSplash && splashPath != null,
-            enter = fadeIn(animationSpec = tween(200)),
-            exit = fadeOut(animationSpec = tween(200))
+            enter = com.webtoapp.ui.design.WtaFadeIn,
+            exit = com.webtoapp.ui.design.WtaFadeOut
         ) {
             SplashContent(
                 splashType = splashType,
+                lottie = splashConfig.lottie,
                 splashPath = splashPath!!,
                 countdown = countdown,
                 clickToSkip = clickToSkip,
@@ -292,7 +282,7 @@ fun SplashLauncherScreen(
         if (!showActivationDialog && !showAnnouncementDialog && !showSplash &&
             remainingDaysNotice == null && isActivated
         ) {
-            WtaLoadingIndicator(color = Color.White)
+            WtaLoadingIndicator()
         }
     }
 
@@ -353,7 +343,7 @@ fun SplashLauncherScreen(
     if (showAnnouncementDialog) {
         AnnouncementDialog(
             announcement = announcement,
-            onDismiss = { onAnnouncementDismiss() },
+            onDismiss = { onAnnouncementDismiss(it) },
             onLinkClick = { url ->
                 val safeUrl = normalizeExternalUrlForIntent(url)
                 if (safeUrl.isNotEmpty()) {
@@ -377,13 +367,12 @@ private fun normalizeExternalUrlForIntent(rawUrl: String): String {
 @Composable
 fun AnnouncementDialog(
     announcement: Announcement,
-    onDismiss: () -> Unit,
+    onDismiss: (Boolean) -> Unit,
     onLinkClick: (String) -> Unit
 ) {
     com.webtoapp.ui.components.announcement.AnnouncementDialog(
         config = com.webtoapp.ui.components.announcement.AnnouncementConfig(
             announcement = announcement,
-            template = announcement.template.toUiTemplate(),
             customIconBitmap = announcement.customIconPath?.let { p ->
                 try { com.webtoapp.util.BoundedBitmaps.decodeBoundedBitmapFile(p) } catch (e: Exception) { null }
             }
@@ -396,6 +385,7 @@ fun AnnouncementDialog(
 @Composable
 fun SplashContent(
     splashType: SplashType,
+    lottie: com.webtoapp.data.model.LottieSplashOptions = com.webtoapp.data.model.LottieSplashOptions(),
     splashPath: String,
     countdown: Int,
     clickToSkip: Boolean,
@@ -415,7 +405,7 @@ fun SplashContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.background)
             .then(
                 if (clickToSkip) {
                     Modifier.clickable(
@@ -429,6 +419,10 @@ fun SplashContent(
         contentAlignment = Alignment.Center
     ) {
         when (splashType) {
+            SplashType.LOTTIE -> {
+                com.webtoapp.ui.shared.LottieSplashOverlay(lottie, splashPath, showCountdown, onSkip.takeIf { clickToSkip }, onSkip)
+                return
+            }
             SplashType.IMAGE -> {
                 Image(
                     painter = rememberAsyncImagePainter(
@@ -449,8 +443,6 @@ fun SplashContent(
                 LaunchedEffect(isPlayerReady) {
                     if (!isPlayerReady) return@LaunchedEffect
                     while (true) {
-                        // Re-read the live player each iteration: a back press during the
-                        // splash releases it and nulls the state mid-poll (issue #612).
                         val mp = mediaPlayer ?: return@LaunchedEffect
                         try {
                             if (!mp.isPlaying) {
@@ -466,7 +458,6 @@ fun SplashContent(
                                 break
                             }
                         } catch (e: IllegalStateException) {
-                            // Player released between iterations; the splash is going away.
                             return@LaunchedEffect
                         }
                         delay(100)
@@ -487,10 +478,6 @@ fun SplashContent(
                                             setVolume(volume, volume)
                                             isLooping = false
                                             setOnPreparedListener { mp ->
-                                                // prepareAsync may still be in flight when a
-                                                // back press releases the player; skip stale
-                                                // callbacks instead of touching a released
-                                                // instance (issue #612).
                                                 if (mediaPlayer !== mp) return@setOnPreparedListener
                                                 try {
                                                     seekTo(videoStartMs.toInt())
@@ -512,9 +499,6 @@ fun SplashContent(
                                 }
                                 override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, ht: Int) {}
                                 override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
-                                    // Detach callbacks before releasing so in-flight
-                                    // prepare/completion notifications cannot touch a
-                                    // released player.
                                     mediaPlayer?.setOnPreparedListener(null)
                                     mediaPlayer?.setOnCompletionListener(null)
                                     mediaPlayer?.release()
@@ -542,41 +526,11 @@ fun SplashContent(
         } else {
             countdown
         }
-        val showNumber = showCountdown && displayTime > 0
-        if (com.webtoapp.ui.shared.splashCornerChipVisible(showCountdown, displayTime, clickToSkip)) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(16.dp),
-                shape = MaterialTheme.shapes.small,
-                color = Color.Black.copy(alpha = 0.6f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (showNumber) {
-                        Text(
-                            text = "${displayTime}s",
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    if (clickToSkip) {
-                        if (showNumber) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("|", color = Color.White.copy(alpha = 0.5f))
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            text = com.webtoapp.core.i18n.Strings.skip,
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-        }
+        SplashCornerChip(
+            showCountdown = showCountdown,
+            seconds = displayTime,
+            onSkip = onSkip.takeIf { clickToSkip },
+            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(16.dp)
+        )
     }
 }

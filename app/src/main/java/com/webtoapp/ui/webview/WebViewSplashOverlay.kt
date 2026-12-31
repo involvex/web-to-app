@@ -1,7 +1,7 @@
 package com.webtoapp.ui.webview
 
+import com.webtoapp.ui.design.WtaTextField
 import androidx.compose.foundation.Image
-import com.webtoapp.ui.components.PremiumButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -24,6 +23,7 @@ import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.data.model.SplashConfig
 import com.webtoapp.data.model.SplashType
 import com.webtoapp.ui.design.WtaAlertDialog
+import com.webtoapp.ui.design.WtaButton
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -47,7 +47,7 @@ fun SplashOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(
                 if (onSkip != null) {
                     Modifier.clickable(
@@ -61,12 +61,16 @@ fun SplashOverlay(
         contentAlignment = Alignment.Center
     ) {
         when (splashConfig.type) {
+            SplashType.LOTTIE -> {
+                com.webtoapp.ui.shared.LottieSplashOverlay(splashConfig.lottie, mediaPath, splashConfig.showCountdown, onSkip, onComplete)
+                return
+            }
             SplashType.IMAGE -> {
 
                 Image(
                     painter = rememberAsyncImagePainter(
                         ImageRequest.Builder(context)
-                            .data(File(mediaPath))
+                            .data(if (mediaPath.startsWith("content:") || mediaPath.startsWith("file:")) android.net.Uri.parse(mediaPath) else File(mediaPath))
                             .crossfade(true)
                             .build()
                     ),
@@ -83,8 +87,6 @@ fun SplashOverlay(
                 LaunchedEffect(isPlayerReady) {
                     if (!isPlayerReady) return@LaunchedEffect
                     while (true) {
-                        // Re-read the live player each iteration: a back press during the
-                        // splash releases it and nulls the state mid-poll.
                         val mp = mediaPlayer ?: return@LaunchedEffect
                         try {
                             if (!mp.isPlaying) {
@@ -101,7 +103,6 @@ fun SplashOverlay(
                                 break
                             }
                         } catch (e: IllegalStateException) {
-                            // Player released between iterations; the splash is going away.
                             return@LaunchedEffect
                         }
                         delay(100)
@@ -115,17 +116,17 @@ fun SplashOverlay(
                                 override fun surfaceCreated(holder: android.view.SurfaceHolder) {
                                     try {
                                         mediaPlayer = android.media.MediaPlayer().apply {
-                                            setDataSource(mediaPath)
+                                            if (mediaPath.startsWith("content:") || mediaPath.startsWith("file:")) {
+                                                setDataSource(ctx, android.net.Uri.parse(mediaPath))
+                                            } else {
+                                                setDataSource(mediaPath)
+                                            }
                                             setSurface(holder.surface)
 
                                             val volume = if (splashConfig.enableAudio) 1f else 0f
                                             setVolume(volume, volume)
                                             isLooping = false
                                             setOnPreparedListener { mp ->
-                                                // prepareAsync may still be in flight when a
-                                                // back press releases the player; skip stale
-                                                // callbacks instead of touching a released
-                                                // instance (issue #612).
                                                 if (mediaPlayer !== mp) return@setOnPreparedListener
                                                 try {
                                                     seekTo(videoStartMs.toInt())
@@ -147,9 +148,6 @@ fun SplashOverlay(
                                 }
                                 override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, ht: Int) {}
                                 override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
-                                    // Detach callbacks before releasing so in-flight
-                                    // prepare/completion notifications cannot touch a
-                                    // released player.
                                     mediaPlayer?.setOnPreparedListener(null)
                                     mediaPlayer?.setOnCompletionListener(null)
                                     mediaPlayer?.release()
@@ -177,51 +175,10 @@ fun SplashOverlay(
         } else {
             countdown
         }
-        val showNumber = splashConfig.showCountdown && displayTime > 0
-        val showSkip = onSkip != null
-        if (com.webtoapp.ui.shared.splashCornerChipVisible(
-                splashConfig.showCountdown,
-                displayTime,
-                showSkip,
-            )
-        ) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(16.dp),
-                shape = MaterialTheme.shapes.small,
-                color = Color.Black.copy(alpha = 0.6f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (showNumber) {
-                        Text(
-                            text = "${displayTime}s",
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    if (showSkip) {
-                        if (showNumber) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "|",
-                                color = Color.White.copy(alpha = 0.5f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                        }
-                        Text(
-                            text = Strings.skip,
-                            color = Color.White,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-        }
+        com.webtoapp.ui.shared.SplashCornerChip(
+            splashConfig.showCountdown, displayTime, onSkip,
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp)
+        )
     }
 }
 
@@ -242,7 +199,7 @@ fun ActivationDialog(
             ) {
                 Text(Strings.enterCodeToContinue)
                 Spacer(modifier = Modifier.height(16.dp))
-                OutlinedTextField(
+                WtaTextField(
                     value = code,
                     onValueChange = {
                         code = it
@@ -256,7 +213,7 @@ fun ActivationDialog(
             }
         },
         confirmButton = {
-            PremiumButton(
+            WtaButton(
                 onClick = {
                     if (code.isBlank()) {
                         error = Strings.enterActivationCode

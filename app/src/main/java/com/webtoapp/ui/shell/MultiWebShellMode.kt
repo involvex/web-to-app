@@ -1,10 +1,18 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.ui.design.WtaSearchField
+import com.webtoapp.core.webview.PageKeyEvents
+import com.webtoapp.data.model.preserveBackState
+import com.webtoapp.data.model.effectiveBackBehavior
+import com.webtoapp.core.engine.BrowserSurface
+import android.os.Bundle
+import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -12,6 +20,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,83 +31,133 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import android.webkit.WebView
-import android.os.Bundle
+import com.webtoapp.core.adblock.AdBlocker
+import com.webtoapp.core.engine.LoginOwner
+import com.webtoapp.core.engine.siteScope
 import com.webtoapp.core.i18n.Strings
-import com.webtoapp.data.model.drawerSiteBarVisible
 import com.webtoapp.core.logging.AppLogger
-import com.webtoapp.core.webview.multiWebSiteMatchesQuery
 import com.webtoapp.core.shell.EmbeddedShellPlugin
-import com.webtoapp.core.shell.forAndroidTv
 import com.webtoapp.core.shell.MultiWebShellConfig
 import com.webtoapp.core.shell.MultiWebSiteShellConfig
 import com.webtoapp.core.shell.ShellConfig
-import com.webtoapp.core.webview.WebViewCallbacks
+import com.webtoapp.core.shell.SiteAdBlock
+import com.webtoapp.core.shell.forAndroidTv
+import com.webtoapp.core.shell.installBundledRules
+import com.webtoapp.core.shell.ownAdBlock
 import com.webtoapp.core.webview.FileChooserLifetime
+import com.webtoapp.core.webview.WebViewCallbacks
+import com.webtoapp.core.webview.WebViewManager
 import com.webtoapp.core.webview.WebViewRestoreGuard
 import com.webtoapp.core.webview.WtaWebView
+import com.webtoapp.core.webview.multiWebSiteMatchesQuery
+import com.webtoapp.data.model.MultiWebAppearance
 import com.webtoapp.data.model.WebViewConfig
+import com.webtoapp.data.model.drawerSiteBarVisible
 import com.webtoapp.ui.design.WtaExpandIn
 import com.webtoapp.ui.design.WtaFadeIn
 import com.webtoapp.ui.design.WtaFadeOut
 import com.webtoapp.ui.design.WtaLoadingIndicator
 import com.webtoapp.ui.design.WtaMotion
-import com.webtoapp.ui.design.WtaRadius
 import com.webtoapp.ui.design.WtaShrinkOut
 import com.webtoapp.ui.design.performHaptic
-import com.webtoapp.ui.shared.TopTabChrome
+import com.webtoapp.ui.shared.TabBarAppearance
+import com.webtoapp.ui.shared.VisibleTabs
+import com.webtoapp.ui.shared.visibleTabs
 import com.webtoapp.ui.shared.TopTabColors
 import com.webtoapp.ui.shared.parseBandColor
+import com.webtoapp.ui.shared.stableHeaderForeground
 import com.webtoapp.ui.theme.LocalAnimationSettings
+import com.webtoapp.util.SvgIconMapper
+import java.net.URL
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URL
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+internal fun siteVector(iconId: String, appType: String): ImageVector {
+    val raw = iconId.trim()
+    val key = raw.removeSuffix("\uFE0F")
+    val icon = when (key) {
+        "landscape", "mountain", "travel" -> Icons.Outlined.Landscape
+        "museum", "architecture" -> Icons.Outlined.AccountBalance
+        "park" -> Icons.Outlined.Park
+        else -> when (key.firstOrNull()?.let { key.codePointAt(0) }) {
+            0x1F3D4, 0x26F0 -> Icons.Outlined.Landscape
+            0x1F3DB -> Icons.Outlined.AccountBalance
+            0x1F333, 0x1F332 -> Icons.Outlined.Park
+            else -> SvgIconMapper.getIcon(raw).takeUnless { it == Icons.Outlined.HelpOutline }
+                ?: SvgIconMapper.getIcon(key)
+        }
+    }
+    if (icon != Icons.Outlined.HelpOutline) return icon
+    return when (appType) {
+        "GALLERY", "IMAGE" -> Icons.Outlined.Image
+        "VIDEO" -> Icons.Outlined.PlayCircle
+        "HTML", "FRONTEND" -> Icons.Outlined.Web
+        else -> Icons.Outlined.Language
+    }
+}
 
 @Composable
 internal fun SiteIconContent(
     site: MultiWebSiteShellConfig,
-    iconSize: androidx.compose.ui.unit.Dp,
-    emojiSize: androidx.compose.ui.unit.TextUnit,
-    tint: Color
+    iconSize: Dp,
+    tint: Color,
+    drawerDiameter: Dp? = null
 ) {
     val remoteFavicon = site.faviconUrl.takeIf {
         it.startsWith("http://") || it.startsWith("https://")
     }
-    val customIcon = site.artwork?.icon
-    var failed by remember(customIcon, remoteFavicon) { mutableStateOf(false) }
-    when {
-        customIcon != null && !failed -> MultiWebImage(customIcon, Modifier.size(iconSize).clip(CircleShape)) { failed = true }
-        site.iconEmoji.isNotBlank() -> Text(site.iconEmoji, fontSize = emojiSize)
-        remoteFavicon != null && !failed -> coil.compose.AsyncImage(model = remoteFavicon, contentDescription = null,
-            modifier = Modifier.size(iconSize).clip(CircleShape), onError = { failed = true })
-        else -> Icon(Icons.Outlined.Language, null, tint = tint, modifier = Modifier.size(iconSize))
+    val customIcon = site.artwork?.icon?.takeIf { it.hasStoredAsset() || it.pickedUri != null }
+    var localFailed by remember(customIcon) { mutableStateOf(false) }
+    var remoteFailed by remember(remoteFavicon) { mutableStateOf(false) }
+    val image = Modifier.size(drawerDiameter ?: iconSize).clip(if (drawerDiameter != null) CircleShape else RoundedCornerShape(24))
+    Box(Modifier.size(drawerDiameter ?: iconSize), contentAlignment = Alignment.Center) {
+        when {
+            customIcon != null && !localFailed -> MultiWebImage(
+                customIcon, image
+            ) { localFailed = true }
+            remoteFavicon != null && !remoteFailed -> coil.compose.AsyncImage(
+                model = remoteFavicon,
+                contentDescription = null,
+                modifier = image,
+                contentScale = if (drawerDiameter != null) ContentScale.Crop else ContentScale.Fit,
+                onError = { remoteFailed = true }
+            )
+            else -> Icon(
+                remember(site.iconEmoji, site.appType) { siteVector(site.iconEmoji, site.appType) },
+                contentDescription = null, tint = tint, modifier = Modifier.size(iconSize)
+            )
+        }
     }
 }
 
@@ -113,20 +174,15 @@ fun MultiWebShellMode(
     onRefresh: () -> Unit = {},
     onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit = {},
     previewAppId: Long? = null,
-    onTopTabColor: (String?) -> Unit = {}
+    previewCreatedAt: Long = 0,
+    onVisibleTabsChanged: (VisibleTabs) -> Unit = {}
 ) {
     val multiWebConfig = config.multiWebConfig
-    val sites = multiWebConfig.sites.filter { it.enabled }
+    val enabledSites = remember(multiWebConfig.sites) { multiWebConfig.sites.filter { it.enabled } }
 
-    if (sites.isEmpty()) {
+    if (enabledSites.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    Icons.Outlined.Language, null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     Strings.multiWebNoSites,
                     style = MaterialTheme.typography.titleMedium,
@@ -142,17 +198,29 @@ fun MultiWebShellMode(
         multiWebConfig.projectId.takeIf { previewAppId != null && it.isNotBlank() && it !in listOf(".", "..") && java.io.File(it).name == it }
             ?.let { java.io.File(context.filesDir, "html_projects/$it") }
     }
-    CompositionLocalProvider(LocalMultiWebStyle provides multiWebConfig, LocalMultiWebProject provides root) {
-        when (multiWebConfig.displayMode.uppercase()) {
-            "TABS" -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, TabBarPlacement.BOTTOM, onTopTabColor)
-            "TOP_TABS" -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, TabBarPlacement.TOP, onTopTabColor)
-            "CARDS" -> CardsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
-            "FEED" -> FeedMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
-            "DRAWER" -> DrawerMode(
-                config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated,
-                swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, previewAppId
-            )
-            else -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
+    val (store, resumeKey) = rememberResumeStore(config)
+    val actionKey = previewAppId?.let { "preview/$it" } ?: resumeKey
+    val actions = remember(enabledSites, actionKey) { MultiWebSiteActions(enabledSites, store, actionKey) }
+    CompositionLocalProvider(
+        LocalMultiWebProject provides root,
+        LocalLoginScope provides null,
+        LocalLoginOwner provides if (previewAppId == null) LoginOwner.shell
+            else LoginOwner.project(previewAppId, previewCreatedAt),
+        LocalMultiWebPreview provides (previewAppId != null)
+    ) {
+        SiteActionProvider(actions, multiWebConfig) {
+            val sites = actions.sites
+            when (multiWebConfig.displayMode.uppercase()) {
+                "TABS" -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, TabBarPlacement.BOTTOM, onVisibleTabsChanged)
+                "TOP_TABS" -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, TabBarPlacement.TOP, onVisibleTabsChanged)
+                "CARDS" -> CardsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
+                "FEED" -> FeedMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
+                "DRAWER" -> DrawerMode(
+                    config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated,
+                    swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated, previewAppId
+                )
+                else -> TabsMode(config, multiWebConfig, sites, webViewConfig, webViewCallbacks, webViewManager, onWebViewCreated, swipeRefreshEnabled, isRefreshing, onRefresh, onBrowserSurfaceCreated)
+            }
         }
     }
 }
@@ -183,6 +251,120 @@ internal fun mergeSitePlugins(
     )
 }
 
+internal fun resolveSiteWebViewConfig(
+    parent: com.webtoapp.core.shell.WebViewShellConfig,
+    site: com.webtoapp.core.shell.WebViewShellConfig?,
+    sitesUseOwnConfig: Boolean,
+    androidTvMode: Boolean
+): com.webtoapp.core.shell.WebViewShellConfig {
+    val base = if (sitesUseOwnConfig && site != null) {
+        site.copy(
+            systemAutofillEnabled = parent.systemAutofillEnabled,
+            webViewLoginsEnabled = parent.webViewLoginsEnabled,
+            geckoLoginsEnabled = parent.geckoLoginsEnabled
+        )
+    } else parent
+    val scripts = site?.injectScripts.orEmpty()
+    val merged = if (scripts.isEmpty()) base else base.copy(
+        injectScripts = scripts + parent.injectScripts.filter { candidate -> scripts.none { it.name == candidate.name } }
+    )
+    return if (androidTvMode) merged.forAndroidTv() else merged
+}
+
+internal val LocalMultiWebPluginEntry = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
+internal fun ShellConfig.pluginsForSite(site: MultiWebSiteShellConfig?): MergedSitePlugins {
+    val child = site?.siteShellConfig
+    return mergeSitePlugins(
+        sitesUseOwnConfig = multiWebConfig.sitesUseOwnConfig,
+        parentEnabled = pluginsEnabled,
+        parentIds = pluginIds,
+        parentPlugins = embeddedPlugins,
+        siteEnabled = child?.pluginsEnabled == true,
+        siteIds = child?.pluginIds.orEmpty(),
+        sitePlugins = child?.embeddedPlugins.orEmpty(),
+    )
+}
+
+private val LocalMultiWebPreview = staticCompositionLocalOf { false }
+
+@Composable
+private fun rememberSiteManager(
+    parent: WebViewManager,
+    config: ShellConfig,
+    site: MultiWebSiteShellConfig?,
+    plugins: MergedSitePlugins,
+    selected: Boolean
+): WebViewManager {
+    val policy = site?.ownAdBlock(config.multiWebConfig.sitesUseOwnConfig)
+    val manager = when {
+        policy != null -> {
+            val blocker = rememberSiteBlocker(config, site, policy)
+            remember(parent, site.id, blocker) { parent.createSiteManager(blocker) }
+        }
+        plugins.pluginsEnabled -> remember(parent, site?.id) { parent.createSiteManager() }
+        else -> parent
+    }
+    if (selected && plugins.pluginsEnabled) {
+        val entry = LocalMultiWebPluginEntry.current
+        val visible = !config.androidTvMode || plugins.embeddedPlugins.any { it.hasPanel }
+        DisposableEffect(manager, entry, visible) {
+            manager.setPluginHostActive(true)
+            entry?.value = visible
+            onDispose {
+                manager.setPluginHostActive(false)
+                entry?.value = false
+            }
+        }
+    }
+    return manager
+}
+
+@Composable
+private fun rememberSiteBlocker(
+    config: ShellConfig,
+    site: MultiWebSiteShellConfig,
+    policy: SiteAdBlock
+): AdBlocker? {
+    val context = LocalContext.current
+    val preview = LocalMultiWebPreview.current
+    val blocker = remember(site.id, policy, preview) {
+        if (policy.enabled) AdBlocker().also { it.holdRuleInstall() } else null
+    }
+    if (blocker != null) {
+        LaunchedEffect(blocker) {
+            try {
+                if (preview) {
+                    blocker.prepareRuntimeFilters(context, true, policy.rules, policy.subscriptions)
+                } else {
+                    val asset = policy.asset(config.adBlockEnabled, config.adBlockSubscriptions)
+                    blocker.installBundledRules(context, policy.rules, asset)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e("MultiWeb", "Failed to install site ad-block rules", e)
+            } finally {
+                blocker.releaseRuleInstall()
+            }
+        }
+    }
+    return blocker
+}
+
+private val LocalLoginOwner = staticCompositionLocalOf<LoginOwner?> { null }
+
+@Composable
+private fun WithSiteLogins(siteId: String, selected: Boolean, content: @Composable () -> Unit) {
+    val owner = LocalLoginOwner.current
+    val sites = LocalMultiWebStyle.current.sites
+    val currentSelection = rememberUpdatedState(selected)
+    val scope = remember(owner, sites, siteId) {
+        owner?.siteScope(siteId, sites.map { it.id }) { currentSelection.value }
+    }
+    CompositionLocalProvider(LocalLoginScope provides scope, content = content)
+}
+
 @Composable
 private fun SiteContent(
     site: MultiWebSiteShellConfig,
@@ -195,30 +377,18 @@ private fun SiteContent(
     swipeRefreshEnabled: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
+    selected: Boolean = true,
     onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit = {}
 ) {
+    val merged = config.pluginsForSite(site)
+    val siteManager = rememberSiteManager(webViewManager, config, site, merged, selected)
     val siteCfg = site.siteShellConfig
-    val parentScripts = config.webViewConfig.injectScripts
-    val siteScripts = siteCfg?.webViewConfig?.injectScripts.orEmpty()
-    val mergedScripts = siteScripts +
-        parentScripts.filter { parent -> siteScripts.none { it.name == parent.name } }
-    val sitesUseOwn = config.multiWebConfig?.sitesUseOwnConfig == true
-    val merged = mergeSitePlugins(
-        sitesUseOwnConfig = sitesUseOwn,
-        parentEnabled = config.pluginsEnabled,
-        parentIds = config.pluginIds,
-        parentPlugins = config.embeddedPlugins,
-        siteEnabled = siteCfg?.pluginsEnabled == true,
-        siteIds = siteCfg?.pluginIds.orEmpty(),
-        sitePlugins = siteCfg?.embeddedPlugins.orEmpty(),
-    )
-    val baseWvConfig = if (sitesUseOwn) {
-        siteCfg?.webViewConfig
-    } else {
-        config.webViewConfig
+    val sitesUseOwn = config.multiWebConfig.sitesUseOwnConfig
+    val siteWebView = remember(config.webViewConfig, siteCfg?.webViewConfig, sitesUseOwn, config.androidTvMode) {
+        resolveSiteWebViewConfig(config.webViewConfig, siteCfg?.webViewConfig, sitesUseOwn, config.androidTvMode)
     }
-    val siteWebView = baseWvConfig ?: config.webViewConfig
     val effectiveConfig = siteCfg?.copy(
+        siteId = site.id,
         nativeLaunchScenesEnabled = config.nativeLaunchScenesEnabled,
         androidTvMode = config.androidTvMode,
         engineType = siteCfg.engineType.takeIf { !config.androidTvMode && it.isNotBlank() && it != "SYSTEM_WEBVIEW" }
@@ -228,9 +398,7 @@ private fun SiteContent(
         embeddedPlugins = merged.embeddedPlugins,
         pluginEntryStyle = config.pluginEntryStyle,
         pluginPanelStyle = config.pluginPanelStyle,
-        webViewConfig = (if (config.androidTvMode) siteWebView.forAndroidTv() else siteWebView).copy(
-            injectScripts = mergedScripts
-        )
+        webViewConfig = siteWebView
     ) ?: ShellConfig(
         appName = site.name,
         appType = "WEB",
@@ -245,11 +413,12 @@ private fun SiteContent(
         embeddedPlugins = merged.embeddedPlugins,
         pluginEntryStyle = config.pluginEntryStyle,
         pluginPanelStyle = config.pluginPanelStyle,
-        webViewConfig = config.webViewConfig.copy(
-            injectScripts = mergedScripts
-        )
+        webViewConfig = siteWebView
     )
-    val siteWvCfg = remember(site.id) { buildWebViewConfig(effectiveConfig) }
+    val runtimeColors = com.webtoapp.ui.theme.LocalRuntimeColors.current
+    val siteWvCfg = remember(siteWebView, effectiveConfig.appType, effectiveConfig.htmlUsesFileScheme, runtimeColors) {
+        buildWebViewConfig(effectiveConfig, runtimeColors ?: config.runtimeColors)
+    }
 
     var recreationTick by remember(site.id) { mutableIntStateOf(0) }
     var liveWebView by remember(site.id) { mutableStateOf<WebView?>(null) }
@@ -273,7 +442,7 @@ private fun SiteContent(
     }
     val currentSiteCallbacks by rememberUpdatedState(siteCallbacks)
 
-    DisposableEffect(lifecycleOwner, site.id, registry) {
+    DisposableEffect(lifecycleOwner, site.id, registry, siteManager) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 if (recreateOnResume) {
@@ -287,7 +456,7 @@ private fun SiteContent(
                     stillCurrent = { liveWebView === wv }
                 ) {
                     currentSiteCallbacks.onRenderProcessGone(wv, false)
-                    webViewManager.destroyRetiredWebView(wv)
+                    siteManager.destroyRetiredWebView(wv)
                 }
             }
         }
@@ -299,41 +468,43 @@ private fun SiteContent(
         }
     }
 
-    ShellContentRouter(
-        appType = site.appType,
-        config = effectiveConfig,
-        webViewRecreationKey = site.id.hashCode() + recreationTick,
-        webViewConfig = siteWvCfg,
-        webViewCallbacks = siteCallbacks,
-        webViewManager = lazyOf(webViewManager),
-        deepLinkUrl = site.url.takeIf { site.appType == "WEB" && it.isNotBlank() },
-        swipeRefreshEnabled = swipeRefreshEnabled,
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        onWebViewCreated = { wv ->
-            (wv as? WtaWebView)?.siteId = site.id
-            liveWebView = wv
-            registry.webViews[site.id] = wv
-            registry.setEvictionAllowed(
-                site.id,
-                site.appType == "WEB" && !siteWvCfg.backgroundMediaPlayback &&
-                    !siteWvCfg.enableNotificationPolyfill
-            )
-            onWebViewCreated(wv)
-        },
-        onWebViewRefUpdated = { },
-        onActivityFinish = { },
-        onBrowserSurfaceCreated = { surface ->
-            registry.surfaces[site.id] = surface
-            onBrowserSurfaceCreated(surface)
-        },
-        takeSuspendedPage = { registry.takeSuspendedPage(site.id) },
-        webProfileName = if (config.multiWebConfig?.independentSessions == true) {
-            com.webtoapp.core.webview.SiteWebProfiles.profileNameFor(site.id)
-        } else {
-            null
-        }
-    )
+    WithSiteLogins(site.id, selected) {
+        ShellContentRouter(
+            appType = site.appType,
+            config = effectiveConfig,
+            webViewRecreationKey = site.id.hashCode() + recreationTick,
+            webViewConfig = siteWvCfg,
+            webViewCallbacks = siteCallbacks,
+            webViewManager = lazyOf(siteManager),
+            deepLinkUrl = site.url.takeIf { site.appType == "WEB" && it.isNotBlank() },
+            swipeRefreshEnabled = if (sitesUseOwn) siteWvCfg.swipeRefreshEnabled else swipeRefreshEnabled,
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            onWebViewCreated = { wv ->
+                (wv as? WtaWebView)?.siteId = site.id
+                liveWebView = wv
+                registry.webViews[site.id] = wv
+                registry.setEvictionAllowed(
+                    site.id,
+                    site.appType == "WEB" && !siteWvCfg.backgroundMediaPlayback &&
+                        !siteWvCfg.enableNotificationPolyfill
+                )
+                onWebViewCreated(wv)
+            },
+            onWebViewRefUpdated = { },
+            onActivityFinish = { },
+            onBrowserSurfaceCreated = { surface ->
+                registry.surfaces[site.id] = surface
+                onBrowserSurfaceCreated(surface)
+            },
+            takeSuspendedPage = { registry.takeSuspendedPage(site.id) },
+            webProfileName = if (config.multiWebConfig?.independentSessions == true) {
+                com.webtoapp.core.webview.SiteWebProfiles.profileNameFor(site.id)
+            } else {
+                null
+            }
+        )
+    }
 }
 
 internal data class SuspendedTabPage(val url: String, val history: Bundle?)
@@ -454,7 +625,7 @@ private fun TabsMode(
     onRefresh: () -> Unit,
     onBrowserSurfaceCreated: (com.webtoapp.core.engine.BrowserSurface) -> Unit = {},
     placement: TabBarPlacement = TabBarPlacement.BOTTOM,
-    onTopTabColor: (String?) -> Unit = {}
+    onVisibleTabsChanged: (VisibleTabs) -> Unit = {}
 ) {
     val (resumeStore, resumeKey) = rememberResumeStore(config)
     var selectedTab by rememberSaveable {
@@ -473,8 +644,15 @@ private fun TabsMode(
     }
     val tabsListState = rememberLazyListState()
     val registry = remember { SiteRuntimeRegistry() }
-    val adaptive = placement == TabBarPlacement.TOP
-    val paging = adaptive && sites.size > 1
+    val top = placement == TabBarPlacement.TOP
+    val style = multiWebConfig.appearance ?: MultiWebAppearance()
+    val swipe = style.canSwipe(top) && sites.size > 1
+    val animation = style.animation(top)
+    val paging = (swipe || animation != "NONE") && sites.size > 1
+    val loop = style.loopTabs && sites.size > 1
+    val pageSwipe = swipe && style.swipeArea != "BAR"
+    var hidden by remember(selectedTab) { mutableStateOf(false) }
+    val resets = remember { mutableStateMapOf<String, Int>() }
     val pager = remember { TopTabPagerController(selectedTab.toFloat()) }
     val pageAnim = remember { Animatable(selectedTab.toFloat()) }
     val scope = rememberCoroutineScope()
@@ -482,10 +660,10 @@ private fun TabsMode(
     val hapticView = LocalView.current
     val hapticsEnabled = LocalAnimationSettings.current.hapticsEnabled
     val maxPage = (sites.size - 1).coerceAtLeast(0)
-    val visibleRange by remember(paging, maxPage) {
+    val visibleRange by remember(paging, maxPage, loop, animation) {
         derivedStateOf {
-            if (!paging) selectedTab..selectedTab
-            else TopTabPager.visibleRange(pager.position, maxPage)
+            if (!paging || animation == "NONE") setOf(selectedTab)
+            else visiblePages(pager.position, maxPage, loop)
         }
     }
     val visibleSites = remember(sites, visibleRange) {
@@ -493,13 +671,13 @@ private fun TabsMode(
     }
     val selectedSiteId = sites.getOrNull(selectedTab)?.id
     val liveSites = rememberLiveSites(registry, selectedSiteId, visibleSites)
-    val highlight by remember(paging, maxPage) {
+    val highlight by remember(paging, maxPage, loop, animation) {
         derivedStateOf {
-            if (!paging) selectedTab
-            else pager.position.roundToInt().coerceIn(0, maxPage)
+            if (!paging || animation == "NONE") selectedTab
+            else sitePageIndex(pager.position.roundToInt(), sites.size, loop)
         }
     }
-    val tabColors = remember { TopTabColors() }
+    val tabColors = remember(top) { TopTabColors() }
     val tabColorTracker = remember {
         object {
             var current: com.webtoapp.core.webview.StatusBarPageColorTracker? = null
@@ -518,11 +696,10 @@ private fun TabsMode(
             }
         }
     }
-    val followPageColor = multiWebConfig.appearance?.followPageColor != false
-    val sampleSite = if (adaptive && followPageColor) sites.getOrNull(highlight) else null
+    val sampleSite = if (sites.size > 1 && style.samplesTabHeader(top)) sites.getOrNull(highlight) else null
     val sampleSiteId = sampleSite?.id
     val sampleView = sampleSiteId?.let { registry.webViews[it] }
-    DisposableEffect(sampleSiteId, sampleView) {
+    DisposableEffect(sampleSiteId, sampleView, tabColors) {
         if (sampleSiteId == null || sampleView == null) {
             tabColorTracker.current = null
             onDispose { }
@@ -530,7 +707,12 @@ private fun TabsMode(
             val tracker = com.webtoapp.core.webview.StatusBarPageColorTracker(
                 webView = sampleView,
                 shouldSample = { true },
-                onColors = { colors -> tabColors.recordSample(sampleSiteId, colors.top) }
+                shouldSampleRenderedTop = { top },
+                shouldSampleRenderedBottom = { !top },
+                onColors = { colors ->
+                    if (top) tabColors.recordSample(sampleSiteId, colors.top, colors.topForeground)
+                    else tabColors.recordSample(sampleSiteId, colors.bottom)
+                }
             )
             tabColorTracker.current = tracker
             tracker.attach()
@@ -541,37 +723,47 @@ private fun TabsMode(
             }
         }
     }
-    val siteColor = tabColors.siteColor(sampleSiteId, sampleSite?.themeColor)
-    val barHex = if (adaptive && sites.size > 1) {
-        if (followPageColor) tabColors.backgroundHex(siteColor, androidx.compose.foundation.isSystemInDarkTheme())
-        else {
-            val surface = MaterialTheme.colorScheme.surface
-            val background = parseBandColor(multiWebConfig.appearance?.backgroundColor)?.compositeOver(surface) ?: surface
-            "#%06X".format(background.toArgb() and 0xFFFFFF)
+    val siteAppearance = tabColors.siteAppearance(sampleSiteId, sampleSite?.themeColor?.takeIf { top })
+    val bar = if (sites.size > 1) {
+        val page = if (style.backgroundMode(top) == "PAGE") {
+            tabColors.displayed(siteAppearance, androidx.compose.foundation.isSystemInDarkTheme())
+        } else siteAppearance
+        val surface = MaterialTheme.colorScheme.surface
+        val appearance = remember(style, top, surface, page) { style.resolveTabBar(top, surface, page) }
+        key(sampleSiteId) {
+            appearance.copy(darkContent = stableHeaderForeground(appearance.background, appearance.darkContent))
         }
-    } else {
-        null
-    }
+    } else null
+    val tabs = visibleTabs(bar, top, hidden)
+    val visibleBar = tabs.top ?: tabs.bottom
     SideEffect {
         pager.pageCount = sites.size
         pager.settledPage = selectedTab
         pager.pagingEnabled = paging
+        pager.loop = loop
+        pager.edgesOnly = style.swipeArea == "EDGE"
+        pager.preferSiteSwitch = style.preferSiteSwitch
         pager.layoutSign = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
         pager.onCommit = { page ->
             val next = page.coerceIn(0, maxPage)
             if (selectedTab != next) selectedTab = next
         }
         pager.requestSettle = { target, velocityPages, fromDrag ->
-            val page = target.coerceIn(0, maxPage)
+            val page = pager.realPage(target)
             pager.holding = false
             val ticket = pager.nextTicket()
-            pager.pendingTarget = page
+            pager.pendingTarget = target
             pager.settleJob?.cancel()
-            pager.settleJob = scope.launch {
+            pager.settleJob = if (animation == "NONE") {
+                pager.position = page.toFloat()
+                pager.pendingTarget = null
+                pager.onCommit(page)
+                null
+            } else scope.launch {
                 try {
                     pageAnim.snapTo(pager.position)
                     pageAnim.animateTo(
-                        page.toFloat(),
+                        target.toFloat(),
                         WtaMotion.settleSpring(),
                         initialVelocity = velocityPages.coerceIn(-12f, 12f)
                     ) {
@@ -591,26 +783,24 @@ private fun TabsMode(
                 }
             }
         }
-        if (adaptive) {
-            if (barHex != null) tabColors.rememberDisplayedColor(siteColor)
-            onTopTabColor(barHex)
+        if (visibleBar != null && style.backgroundMode(top) == "PAGE") {
+            tabColors.rememberDisplayedColor(siteAppearance)
         }
-        if (paging) {
-            SiteTabSwipe.handler = pager
-        } else if (SiteTabSwipe.handler === pager) {
-            SiteTabSwipe.handler = null
-        }
+        onVisibleTabsChanged(tabs)
     }
     DisposableEffect(pager) {
         onDispose {
-            if (SiteTabSwipe.handler === pager) SiteTabSwipe.handler = null
             pager.close()
-            if (adaptive) onTopTabColor(null)
+            onVisibleTabsChanged(VisibleTabs())
         }
     }
 
+    val activeSite = sites.getOrNull(selectedTab)
+    LaunchedEffect(activeSite?.id, activeSite?.name) {
+        activeSite?.let { webViewCallbacks.onTitleChanged(it.name.ifBlank { extractDomain(it.url) }) }
+    }
     LaunchedEffect(selectedTab, visibleSites, sites.size) {
-        val site = sites.getOrNull(selectedTab)
+        val site = activeSite
         if (site != null) {
             val alive = visibleSites + site.id
             registry.surfaces.forEach { (id, surface) ->
@@ -621,7 +811,6 @@ private fun TabsMode(
                 if (id in alive) runCatching { surface.onResume() }
             }
             registry.pushCurrent(site.id, onWebViewCreated, onBrowserSurfaceCreated)
-            webViewCallbacks.onTitleChanged(site.name.ifBlank { extractDomain(site.url) })
             webViewCallbacks.onUrlChanged(registry.webViews[site.id], registry.webViews[site.id]?.url ?: site.url)
         }
     }
@@ -634,44 +823,45 @@ private fun TabsMode(
 
     TvSitePicker(config.androidTvMode, sites, selectedSiteId) { site ->
         val index = sites.indexOf(site)
-        if (adaptive) pager.jumpTo(index) else selectedTab = index
+        pager.jumpTo(index)
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            if (barHex != null) {
-                TopTabBar(
-                    sites = sites,
-                    selectedTab = highlight,
-                    onSelect = { pager.jumpTo(it) },
-                    listState = tabsListState,
-                    showIcons = multiWebConfig.showSiteIcons,
-                    barHex = barHex
-                )
-            }
-        },
-        bottomBar = {
-            if (!adaptive && sites.size > 1) {
-                Surface(
-                    tonalElevation = 2.dp,
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime))
-                ) {
-                    MultiWebBottomTabs(sites, selectedTab, tabsListState,
-                        multiWebConfig.appearance == null || multiWebConfig.showSiteIcons) { selectedTab = it }
+    val strip: @Composable () -> Unit = {
+        if (visibleBar != null) {
+            MultiWebTabStrip(
+                sites, highlight, tabsListState,
+                multiWebConfig.showSiteIcons || (!top && multiWebConfig.appearance == null),
+                top, visibleBar,
+                onSwipe = if (swipe && style.swipeArea == "BAR") pager::step else null
+            ) { index ->
+                val id = sites[index].id
+                val surface = registry.surfaces[id]
+                if (index != selectedTab || pager.pendingTarget != null) pager.jumpTo(index)
+                else when (style.reselectAction) {
+                    "RELOAD" -> surface?.reload()
+                    "TOP" -> surface?.webView?.scrollTo(0, 0) ?: surface?.evaluateJavascript("window.scrollTo(0,0)")
+                    "HOME" -> resets[id] = (resets[id] ?: 0) + 1
                 }
             }
         }
+    }
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0),
+        topBar = { if (top) strip() },
+        bottomBar = { if (!top) strip() }
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .consumeWindowInsets(padding)
+                .then(if (style.hideTabsOnScroll && sites.size > 1) {
+                    Modifier.observeSiteDrag(vertical = true) { hidden = it < 0 }
+                } else Modifier)
+                .then(if (hidden) Modifier.windowInsetsPadding(
+                    if (top) WindowInsets.statusBars else WindowInsets.navigationBars.exclude(WindowInsets.ime)
+                ) else Modifier)
                 .then(
                     if (paging) {
                         Modifier
@@ -685,7 +875,7 @@ private fun TabsMode(
             sites.forEachIndexed { index, site ->
                 if (site.id in visibleSites || site.id in liveSites || site.id == selectedSiteId) {
                     val onScreen = index in visibleRange
-                    key(site.id) {
+                    key(site.id, resets[site.id]) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -693,10 +883,13 @@ private fun TabsMode(
                                 .then(
                                     when {
                                         !onScreen -> Modifier.alpha(0f)
-                                        paging -> Modifier.offset {
+                                        paging && animation == "FADE" -> Modifier.alpha(
+                                            (1f - abs(pageSlot(index, pager.position, maxPage, loop) - pager.position)).coerceIn(0f, 1f)
+                                        )
+                                        paging && animation == "SLIDE" -> Modifier.absoluteOffset {
                                             IntOffset(
                                                 TopTabPager.translationX(
-                                                    index,
+                                                    pageSlot(index, pager.position, maxPage, loop),
                                                     pager.position,
                                                     pager.widthPx,
                                                     pager.layoutSign
@@ -708,25 +901,28 @@ private fun TabsMode(
                                     }
                                 )
                         ) {
-                            SiteContent(
-                                site = site,
-                                config = config,
-                                webViewConfig = webViewConfig,
-                                webViewCallbacks = samplingCallbacks,
-                                webViewManager = webViewManager,
-                                registry = registry,
-                                onWebViewCreated = { wv ->
-                                    if (index == pager.settledPage) {
-                                        onWebViewCreated(wv)
+                            CompositionLocalProvider(SiteTabSwipe.handler provides if (pageSwipe) pager else null) {
+                                SiteContent(
+                                    site = site,
+                                    config = config,
+                                    selected = index == selectedTab,
+                                    webViewConfig = webViewConfig,
+                                    webViewCallbacks = samplingCallbacks,
+                                    webViewManager = webViewManager,
+                                    registry = registry,
+                                    onWebViewCreated = { wv ->
+                                        if (index == pager.settledPage) {
+                                            onWebViewCreated(wv)
+                                        }
+                                    },
+                                    swipeRefreshEnabled = swipeRefreshEnabled,
+                                    isRefreshing = isRefreshing,
+                                    onRefresh = onRefresh,
+                                    onBrowserSurfaceCreated = { surface ->
+                                        if (index == pager.settledPage) onBrowserSurfaceCreated(surface)
                                     }
-                                },
-                                swipeRefreshEnabled = swipeRefreshEnabled,
-                                isRefreshing = isRefreshing,
-                                onRefresh = onRefresh,
-                                onBrowserSurfaceCreated = { surface ->
-                                    if (index == pager.settledPage) onBrowserSurfaceCreated(surface)
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
@@ -736,157 +932,175 @@ private fun TabsMode(
 }
 
 @Composable
-internal fun MultiWebBottomTabs(
+internal fun Modifier.observeSiteDrag(
+    vertical: Boolean = false,
+    edge: Int = 0,
+    edgesOnly: Boolean = false,
+    onDrag: (Int) -> Unit
+): Modifier {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val left = WindowInsets.systemGestures.getLeft(density, direction)
+    val right = WindowInsets.systemGestures.getRight(density, direction)
+    val callback by rememberUpdatedState(onDrag)
+    return pointerInput(vertical, edge, edgesOnly, left, right) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val limit = 28.dp.toPx()
+            val side = siteDragEdge(down.position.x, size.width, density.density, left, right)
+            if (edgesOnly && side == 0 || edge != 0 && side != edge) return@awaitEachGesture
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                if (!change.pressed) break
+                val delta = change.position - down.position
+                val along = if (vertical) delta.y else delta.x
+                val across = if (vertical) delta.x else delta.y
+                if (abs(across) > limit && abs(across) > abs(along)) break
+                if (abs(along) > limit && abs(along) > abs(across) * 1.3f) {
+                    val sign = if (along > 0) 1 else -1
+                    if (edge == 0 || edge == sign) callback(sign)
+                    break
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MultiWebTabStrip(
     sites: List<MultiWebSiteShellConfig>,
     selectedTab: Int,
     tabsListState: androidx.compose.foundation.lazy.LazyListState,
     showIcons: Boolean,
+    top: Boolean,
+    bar: TabBarAppearance,
+    applyInsets: Boolean = true,
+    onSwipe: ((Int) -> Unit)? = null,
     onSelect: (Int) -> Unit
 ) {
-    MultiWebBackdrop {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val evenWidth =
-                (maxWidth - 16.dp - 4.dp * (sites.size - 1)) / sites.size
-            val tabModifier = if (evenWidth >= 72.dp) {
-                Modifier.width(evenWidth)
-            } else {
-                Modifier.widthIn(min = 72.dp)
-            }
-            LazyRow(
-                state = tabsListState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            ) {
-                itemsIndexed(sites) { index, site ->
-                    val isSelected = selectedTab == index
-                    val selectedColor = parseBandColor(site.artwork?.accent)?.compositeOver(MaterialTheme.colorScheme.surface)
-                        ?: MaterialTheme.colorScheme.secondaryContainer
-                    val foreground = if (isSelected) readableOn(selectedColor) else LocalContentColor.current
-                    val itemBg by animateColorAsState(
-                        targetValue = if (isSelected)
-                            selectedColor
-                        else Color.Transparent,
-                        animationSpec = WtaMotion.standardTween(),
-                        label = "tabItemBg"
-                    )
-                    Column(
-                        modifier = tabModifier
-                            .fillMaxHeight()
-                            .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(WtaRadius.Pill))
-                            .background(itemBg)
-                            .clickable { onSelect(index) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (showIcons) SiteIconContent(
-                            site = site,
-                            iconSize = if (isSelected) 20.dp else 18.dp,
-                            emojiSize = if (isSelected) 18.sp else 16.sp,
-                            tint = foreground
-                        )
-                        Text(
-                            site.name.ifBlank { extractDomain(site.url) },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = foreground
-                        )
-                    }
+    if (sites.isEmpty()) return
+    val style = LocalMultiWebStyle.current.appearance ?: MultiWebAppearance()
+    val edit = LocalSiteEditor.current
+    val content = style.contentMode(showIcons)
+    val indicator = style.indicator(top)
+    val background = parseBandColor(bar.background) ?: MaterialTheme.colorScheme.surface
+    val darkContent = bar.darkContent
+    val headerTone = darkContent?.let { headerTabTone(background, it) }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1 else -1
+    val strip: @Composable () -> Unit = {
+        val insets = if (!applyInsets) Modifier else Modifier.windowInsetsPadding(
+            if (top) WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            else WindowInsets.navigationBars.exclude(WindowInsets.ime)
+        )
+        Column(Modifier.fillMaxWidth().then(insets)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val even = (maxWidth - 24.dp - 4.dp * (sites.size - 1)) / sites.size
+                val minimum = if (content == "ICONS") 52.dp else if (top && content == "BOTH") 76.dp else 64.dp
+                val stretch = style.tabWidth == "EQUAL" || style.tabWidth == "AUTO" && !top && even >= minimum
+                val item = if (stretch) {
+                    Modifier.width(even.coerceAtLeast(minimum))
+                } else {
+                    Modifier.widthIn(min = minimum, max = maxWidth.coerceAtLeast(minimum))
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TopTabBar(
-    sites: List<MultiWebSiteShellConfig>,
-    selectedTab: Int,
-    onSelect: (Int) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    showIcons: Boolean,
-    barHex: String
-) {
-    val background = parseBandColor(barHex) ?: MaterialTheme.colorScheme.surface
-    val lightText = TopTabChrome.textIsLightOn(barHex)
-    val foreground = if (lightText) Color.White else Color(0xFF1C1B1F)
-    TopTabStrip(background, foreground, sites, selectedTab, onSelect, listState, showIcons)
-}
-
-@Composable
-internal fun TopTabStrip(
-    background: Color,
-    foreground: Color,
-    sites: List<MultiWebSiteShellConfig>,
-    selectedTab: Int,
-    onSelect: (Int) -> Unit,
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    showIcons: Boolean,
-    applyInsets: Boolean = true
-) {
-    Surface(color = background, modifier = Modifier.fillMaxWidth()) {
-        val strip: @Composable () -> Unit = {
-            Column(
-                modifier = if (applyInsets) Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                ) else Modifier
-            ) {
                 LazyRow(
-                    state = listState,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    state = tabsListState,
+                    modifier = Modifier.fillMaxWidth().selectableGroup()
+                        .then(if (onSwipe != null) Modifier.observeSiteDrag { onSwipe(it * direction) } else Modifier),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (top) 4.dp else 6.dp)
                 ) {
                     itemsIndexed(sites) { index, site ->
                         val selected = selectedTab == index
+                        val label = site.name.ifBlank { extractDomain(site.url) }
+                        val tone = headerTone ?: siteTone(site, background)
+                        val fill = selected && indicator == "FILL"
+                        val stacked = !top && content == "BOTH"
+                        val resting = headerTone?.resting ?: LocalContentColor.current.copy(alpha = 0.70f)
+                        val ink = key(darkContent) {
+                            animateColorAsState(
+                                if (selected) tone.ink else resting, WtaMotion.standardTween(), label = "siteInk"
+                            ).value
+                        }
+                        val panel = key(darkContent) {
+                            animateColorAsState(
+                                if (fill) tone.panel else Color.Transparent, WtaMotion.standardTween(), label = "sitePanel"
+                            ).value
+                        }
+                        val icon: @Composable () -> Unit = {
+                            if (content != "TEXT") SiteIconContent(site, if (top && content == "BOTH") 20.dp else 24.dp, ink)
+                        }
+                        val title: @Composable () -> Unit = {
+                            if (content != "ICONS") Text(
+                                label, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ink,
+                                style = if (top) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
                         Column(
-                            modifier = Modifier
-                                .widthIn(min = 72.dp)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelect(index) }
-                                .padding(horizontal = 12.dp),
+                            item.heightIn(min = if (stacked) 62.dp else 48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .combinedClickable(role = Role.Tab, onClick = { onSelect(index) },
+                                    onLongClickLabel = Strings.multiWebEditSite, onLongClick = { edit(site.id) })
+                                .semantics { this.selected = selected }
+                                .then(if (content == "ICONS") Modifier.semantics { contentDescription = label } else Modifier),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (showIcons) {
-                                    SiteIconContent(
-                                        site = site,
-                                        iconSize = 16.dp,
-                                        emojiSize = 16.sp,
-                                        tint = foreground.copy(alpha = if (selected) 1f else 0.62f)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                }
-                                Text(
-                                    site.name.ifBlank { extractDomain(site.url) },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontSize = 15.sp,
-                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                                    color = foreground.copy(alpha = if (selected) 1f else 0.62f)
-                                )
+                            if (stacked) {
+                                Box(Modifier.size(60.dp, 32.dp).clip(CircleShape).background(panel), contentAlignment = Alignment.Center) { icon() }
+                                Spacer(Modifier.height(3.dp))
+                                title()
+                            } else Row(
+                                modifier = Modifier.then(if (stretch) Modifier.fillMaxWidth() else Modifier)
+                                    .heightIn(min = 42.dp).clip(RoundedCornerShape(15.dp)).background(panel)
+                                    .padding(horizontal = if (style.tabWidth == "EQUAL") 6.dp else 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                icon()
+                                title()
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(4.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) parseBandColor(site.artwork?.accent) ?: foreground else Color.Transparent)
-                            )
+                            if (indicator != "FILL") {
+                                Box(Modifier.size(if (indicator == "DOT") 5.dp else 28.dp, 4.dp).clip(CircleShape)
+                                    .background(if (selected) ink else Color.Transparent))
+                            }
                         }
                     }
                 }
             }
         }
-        if (LocalMultiWebStyle.current.appearance?.followPageColor == false) MultiWebBackdrop(content = strip) else strip()
+    }
+    Surface(color = background, contentColor = headerTone?.ink ?: siteForeground(background)) {
+        if (style.backgroundMode(top) == "CUSTOM" && style.background != null) {
+            MultiWebBackdrop(content = strip)
+        } else {
+            strip()
+        }
+    }
+}
+
+private fun navigateDetailBack(
+    tv: Boolean,
+    config: WebViewConfig,
+    web: WebView?,
+    surface: BrowserSurface?,
+    close: () -> Unit
+) {
+    fun navigate() {
+        when {
+            web != null && web.canGoBack() -> {
+                if (config.preserveBackState) web.evaluateJavascript("history.back()", null)
+                else web.goBack()
+            }
+            web == null && surface != null && surface.canGoBack() -> surface.goBack()
+            else -> close()
+        }
+    }
+    withTvCursorBack(tv, web) {
+        if (config.effectiveBackBehavior == WebViewConfig.BACK_JS) {
+            PageKeyEvents.dispatchBack(web, surface) { prevented -> if (!prevented) navigate() }
+        } else navigate()
     }
 }
 
@@ -927,26 +1141,11 @@ private fun CardsMode(
         webViewCallbacks.onTitleChanged(config.appName)
     }
 
-    BackHandler(enabled = openSite != null) {
+    BackHandler(enabled = openSite != null && webViewConfig.effectiveBackBehavior != WebViewConfig.BACK_EXIT) {
         val site = openSite
         val wv = site?.let { registry.webViews[it.id] }
         val surface = site?.let { registry.surfaces[it.id] }
-        fun fallback() {
-            when {
-                wv != null && wv.canGoBack() -> wv.goBack()
-                wv == null && surface != null && surface.canGoBack() -> surface.goBack()
-                else -> closeSite()
-            }
-        }
-        withTvCursorBack(config.androidTvMode, wv) {
-            if (webViewConfig.backButtonBehavior == WebViewConfig.BACK_JS) {
-                com.webtoapp.core.webview.PageKeyEvents.dispatchBack(wv, surface) { prevented ->
-                    if (!prevented) fallback()
-                }
-            } else {
-                fallback()
-            }
-        }
+        navigateDetailBack(config.androidTvMode, webViewConfig, wv, surface, ::closeSite)
     }
 
     if (openSite != null) {
@@ -1055,23 +1254,19 @@ internal fun CardsHomeGrid(
     val gridColumns = resolvedGridColumns(columns, MULTI_WEB_DEFAULT_CARD_COLUMNS, MULTI_WEB_MAX_CARD_COLUMNS)
     val aspect = resolvedCardAspect(cardAspect)
     val metrics = siteCardMetrics(gridColumns, aspect)
-    val grouped = remember(sites) {
-        val categorized = sites.groupBy { it.category.ifBlank { "" } }
-        categorized.entries.sortedBy { if (it.key.isBlank()) "zzz" else it.key }
+    val actions = LocalSiteActions.current
+    val edit = LocalSiteEditor.current
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val visible = remember(sites, query) {
+        if (query.isBlank()) sites else sites.filter {
+            multiWebSiteMatchesQuery(it.name, it.url, extractDomain(it.url), query) ||
+                it.category.contains(query.trim(), ignoreCase = true)
+        }
     }
+    val grouped = remember(visible, actions.savedIds) { siteCardGroups(visible, actions.savedIds) }
 
-    val cardColors = remember {
-        listOf(
-            Color(0xFF6366F1) to Color(0xFF818CF8),
-            Color(0xFFEC4899) to Color(0xFFF472B6),
-            Color(0xFF14B8A6) to Color(0xFF2DD4BF),
-            Color(0xFFF59E0B) to Color(0xFFFBBF24),
-            Color(0xFF8B5CF6) to Color(0xFFA78BFA),
-            Color(0xFF06B6D4) to Color(0xFF22D3EE),
-            Color(0xFFEF4444) to Color(0xFFF87171),
-            Color(0xFF10B981) to Color(0xFF34D399),
-        )
-    }
+    val cardColors = with(MaterialTheme.colorScheme) { listOf(primary, secondary, tertiary) }
 
     val showHeader = LocalBrowserChromeHost.current == null
     val appearance = LocalMultiWebStyle.current.appearance
@@ -1080,36 +1275,54 @@ internal fun CardsHomeGrid(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))
         } else Modifier.fillMaxSize()
         BoxWithConstraints(viewport) {
-            val cardWidth = (maxWidth - 24.dp - 8.dp * (gridColumns - 1)) / gridColumns
+            val gap = (appearance?.cardSpacing ?: 8).coerceIn(0, 24).dp
+            val cardWidth = (maxWidth - 32.dp - gap * (gridColumns - 1)) / gridColumns
             val visibleHeight = (maxHeight - 88.dp).coerceAtLeast(48.dp)
-            val materialAspect = if (maxWidth > maxHeight) maxOf(aspect, cardWidth / visibleHeight) else aspect
+            val preferred = if (maxWidth > maxHeight) maxOf(aspect, cardWidth / visibleHeight) else aspect
+            val materialAspect = preferred.coerceAtMost((cardWidth / 48.dp).coerceAtLeast(0.1f))
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(gap)
             ) {
-                if (showHeader) {
+                if (showHeader || sites.size > 4 || searching) {
                     item {
-                        Column {
-                            Text(
-                                appName.ifBlank { Strings.multiWebSiteList },
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                Strings.multiWebSiteCount.replace("%d", sites.size.toString()),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LocalContentColor.current.copy(alpha = 0.8f)
-                            )
+                        Row(
+                            Modifier.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (searching) {
+                                WtaSearchField(
+                                    query, { query = it }, Modifier.weight(1f),
+                                    placeholder = Strings.multiWebSearchSites, autoFocus = true
+                                )
+                            } else {
+                                Text(
+                                    if (showHeader) appName.ifBlank { Strings.multiWebSiteList }
+                                    else Strings.multiWebSiteCount.replace("%d", sites.size.toString()),
+                                    modifier = Modifier.weight(1f),
+                                    style = if (showHeader) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            FilledTonalIconButton(onClick = {
+                                searching = !searching
+                                if (!searching) query = ""
+                            }) {
+                                if (searching) Icon(Icons.Outlined.Close, Strings.close)
+                                else Icon(Icons.Outlined.Search, Strings.multiWebSearchSites)
+                            }
                         }
                     }
                 }
+                if (visible.isEmpty()) item { Text(Strings.multiWebSearchEmpty) }
 
                 grouped.forEach { (category, categorySites) ->
-                    if (category.isNotBlank()) {
+                    if (category == null || category.isNotBlank() || grouped.size > 1) {
                         item {
                             Text(
-                                category,
+                                category?.ifBlank { Strings.uncategorized } ?: Strings.multiWebSavedSites,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = LocalContentColor.current,
@@ -1122,23 +1335,21 @@ internal fun CardsHomeGrid(
                     items(chunked) { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(gap)
                         ) {
                             pair.forEach { site ->
                                 val legacy = site.artwork?.legacyPaletteIndex ?: sites.indexOf(site).takeIf { appearance == null }
-                                val colorIndex = (legacy ?: 0).coerceAtLeast(0) % cardColors.size
-                                val (colorStart, colorEnd) = cardColors[colorIndex]
-                                if (legacy == null || site.artwork?.cover != null || !site.artwork?.accent.isNullOrBlank()) {
-                                    MaterialSiteCard(site, showIcons, materialAspect, metrics, { onSiteClicked(site) }, Modifier.weight(1f))
-                                } else SiteCard(
-                                    site = site,
-                                    colorStart = colorStart,
-                                    colorEnd = colorEnd,
-                                    showIcon = showIcons,
-                                    aspect = aspect,
-                                    metrics = metrics,
+                                val legacyColor = legacy?.takeIf {
+                                    appearance?.customizedCards() != true && site.artwork?.cover == null && site.artwork?.accent.isNullOrBlank()
+                                }?.let { cardColors[it.coerceAtLeast(0) % cardColors.size] }
+                                MaterialSiteCard(
+                                    site, showIcons, materialAspect, metrics,
                                     onClick = { onSiteClicked(site) },
-                                    modifier = Modifier.weight(1f)
+                                    onEdit = { edit(site.id) },
+                                    saved = site.id in actions.savedIds,
+                                    onSavedChange = { actions.setSaved(site.id, it) },
+                                    modifier = Modifier.weight(1f),
+                                    legacyColor = legacyColor
                                 )
                             }
                             repeat(gridColumns - pair.size) {
@@ -1153,80 +1364,10 @@ internal fun CardsHomeGrid(
     }
 }
 
-@Composable
-private fun SiteCard(
-    site: MultiWebSiteShellConfig,
-    colorStart: Color,
-    colorEnd: Color,
-    showIcon: Boolean,
-    aspect: Float,
-    metrics: SiteCardMetrics,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val corner = metrics.cornerDp.dp
-    Surface(
-        modifier = modifier
-            .aspectRatio(aspect)
-            .clip(RoundedCornerShape(corner))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(corner),
-        shadowElevation = 4.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(brush = Brush.linearGradient(colors = listOf(colorStart, colorEnd)))
-                .padding(metrics.paddingDp.dp)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (showIcon) {
-                    Box(
-                        modifier = Modifier
-                            .size(metrics.iconDp.dp)
-                            .clip(RoundedCornerShape((metrics.cornerDp - 6).coerceAtLeast(8).dp))
-                            .background(Color.White.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        SiteIconContent(
-                            site = site,
-                            iconSize = (metrics.iconDp * 24 / 44).dp,
-                            emojiSize = metrics.emojiSp.sp,
-                            tint = Color.White
-                        )
-                    }
-                }
-                Column {
-                    Text(
-                        site.name.ifBlank { extractDomain(site.url) },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (LocalMultiWebStyle.current.appearance?.showDomains != false) Text(
-                        extractDomain(site.url),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
 data class FeedItem(
     val title: String,
     val url: String,
     val siteName: String,
-    val siteEmoji: String,
-    val siteUrl: String,
     val siteId: String = ""
 )
 
@@ -1249,6 +1390,7 @@ private fun FeedMode(
     val sitesById = remember(sites) { sites.associateBy { it.id } }
     var feedItems by remember { mutableStateOf<List<FeedItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var openSiteId by rememberSaveable { mutableStateOf("") }
     var openUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var openTitle by rememberSaveable { mutableStateOf("") }
     var articleWebView by remember { mutableStateOf<WebView?>(null) }
@@ -1277,62 +1419,57 @@ private fun FeedMode(
         webViewCallbacks.onTitleChanged(config.appName)
     }
 
-    BackHandler(enabled = openUrl != null) {
+    BackHandler(enabled = openUrl != null && webViewConfig.effectiveBackBehavior != WebViewConfig.BACK_EXIT) {
         val wv = articleWebView
         val surface = articleSurface
-        fun fallback() {
-            when {
-                wv != null && wv.canGoBack() -> wv.goBack()
-                wv == null && surface != null && surface.canGoBack() -> surface.goBack()
-                else -> closeArticle()
-            }
-        }
-        withTvCursorBack(config.androidTvMode, wv) {
-            if (webViewConfig.backButtonBehavior == WebViewConfig.BACK_JS) {
-                com.webtoapp.core.webview.PageKeyEvents.dispatchBack(wv, surface) { prevented ->
-                    if (!prevented) fallback()
-                }
-            } else {
-                fallback()
-            }
-        }
+        navigateDetailBack(config.androidTvMode, webViewConfig, wv, surface, ::closeArticle)
     }
 
     if (openUrl != null) {
-        val urlCfg = remember(openUrl) {
+        val site = sitesById[openSiteId]
+        val plugins = config.pluginsForSite(site)
+        val urlCfg = remember(openSiteId, openUrl, openTitle, config, plugins) {
             (if (config.androidTvMode) config else ShellConfig(packageName = config.packageName, engineType = config.engineType)).copy(
                 appName = openTitle,
+                siteId = site?.id.orEmpty(),
                 appType = "WEB",
-                targetUrl = openUrl ?: ""
+                targetUrl = openUrl ?: "",
+                pluginsEnabled = plugins.pluginsEnabled,
+                pluginIds = plugins.pluginIds,
+                embeddedPlugins = plugins.embeddedPlugins,
+                pluginEntryStyle = config.pluginEntryStyle,
+                pluginPanelStyle = config.pluginPanelStyle
             )
         }
         LaunchedEffect(openUrl) {
             webViewCallbacks.onTitleChanged(openTitle)
         }
-        key(openUrl) {
+        key(openSiteId, openUrl) {
             MultiWebDetail(onClose = ::closeArticle) {
-                ShellContentRouter(
-                    appType = "WEB",
-                    config = urlCfg,
-                    webViewRecreationKey = (openUrl ?: "").hashCode(),
-                    webViewConfig = webViewConfig,
-                    webViewCallbacks = webViewCallbacks,
-                    webViewManager = lazyOf(webViewManager),
-                    deepLinkUrl = openUrl,
-                    swipeRefreshEnabled = swipeRefreshEnabled,
-                    isRefreshing = isRefreshing,
-                    onRefresh = onRefresh,
-                    onWebViewCreated = { wv ->
-                        articleWebView = wv
-                        onWebViewCreated(wv)
-                    },
-                    onWebViewRefUpdated = { },
-                    onActivityFinish = { },
-                    onBrowserSurfaceCreated = { surface ->
-                        articleSurface = surface
-                        onBrowserSurfaceCreated(surface)
-                    }
-                )
+                WithSiteLogins(site?.id.orEmpty(), true) {
+                    ShellContentRouter(
+                        appType = "WEB",
+                        config = urlCfg,
+                        webViewRecreationKey = (openUrl ?: "").hashCode(),
+                        webViewConfig = webViewConfig,
+                        webViewCallbacks = webViewCallbacks,
+                        webViewManager = lazyOf(rememberSiteManager(webViewManager, config, site, plugins, selected = true)),
+                        deepLinkUrl = openUrl,
+                        swipeRefreshEnabled = swipeRefreshEnabled,
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
+                        onWebViewCreated = { wv ->
+                            articleWebView = wv
+                            onWebViewCreated(wv)
+                        },
+                        onWebViewRefUpdated = { },
+                        onActivityFinish = { },
+                        onBrowserSurfaceCreated = { surface ->
+                            articleSurface = surface
+                            onBrowserSurfaceCreated(surface)
+                        }
+                    )
+                }
             }
         }
     } else {
@@ -1360,7 +1497,7 @@ private fun FeedMode(
                 if (chromeHost == null) {
                     TopAppBar(
                         title = { Text(Strings.multiWebModeFeed, fontWeight = FontWeight.Bold) },
-                        expandedHeight = 48.dp,
+                        expandedHeight = 64.dp,
                         actions = {
                             IconButton(onClick = reload) {
                                 Icon(Icons.Default.Refresh, contentDescription = Strings.refresh)
@@ -1383,28 +1520,33 @@ private fun FeedMode(
                 } else if (feedItems.isEmpty()) {
                     Box(modifier = feedModifier, contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Outlined.RssFeed, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                            Spacer(modifier = Modifier.height(16.dp))
                             Text(Strings.multiWebFeedEmpty, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(Strings.multiWebFeedEmptyHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                            FilledTonalButton(onClick = reload, modifier = Modifier.padding(top = 12.dp)) {
+                                Text(Strings.retry)
+                            }
                         }
                     }
                 } else {
                     LazyColumn(
                         modifier = feedModifier,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item {
                             Text(
                                 Strings.multiWebFeedStats.format(feedItems.size, sites.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelLarge,
+                                color = LocalContentColor.current.copy(alpha = 0.74f)
                             )
                         }
                         items(feedItems) { item ->
-                            FeedItemCard(item = item, site = sitesById[item.siteId], onClick = { openUrl = item.url; openTitle = item.title })
+                            FeedItemCard(item = item, site = sitesById[item.siteId], onClick = {
+                                openSiteId = item.siteId
+                                openUrl = item.url
+                                openTitle = item.title
+                            })
                         }
                     }
                 }
@@ -1415,32 +1557,32 @@ private fun FeedMode(
 
 @Composable
 internal fun FeedItemCard(item: FeedItem, site: MultiWebSiteShellConfig?, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val style = LocalMultiWebStyle.current
+    val tone = siteTone(site, colors.surfaceContainerLow)
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp
+        onClick = onClick, modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerLow
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val style = LocalMultiWebStyle.current
-                if (site != null && style.appearance != null && style.showSiteIcons) {
-                    SiteIconContent(site, 18.dp, 14.sp, MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(6.dp))
-                } else if (style.appearance == null && item.siteEmoji.isNotBlank()) {
-                    Text(item.siteEmoji, fontSize = 14.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (site != null && style.showSiteIcons) {
+                    SitePlate(36.dp, tone) { SiteIconContent(site, 20.dp, tone.ink) }
                 }
-                site?.artwork?.accent?.let(::parseBandColor)?.let { accent ->
-                    Spacer(Modifier.size(8.dp).clip(CircleShape).background(accent))
-                    Spacer(Modifier.width(6.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.siteName, style = MaterialTheme.typography.labelLarge, color = tone.ink,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    val domain = extractDomain(item.url)
+                    if (style.appearance?.showDomains != false && domain.isNotBlank() && domain != item.siteName) {
+                        Text(domain, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+                    }
                 }
-                Text(item.siteName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                if (canCopyWebLink(item.url)) CopyWebLinkButton(item.url)
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 22.sp)
-            Spacer(modifier = Modifier.height(4.dp))
-            if (LocalMultiWebStyle.current.appearance?.showDomains != false) Text(extractDomain(item.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+            Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1476,6 +1618,9 @@ private fun DrawerMode(
         resumeStore.persistSelectedSiteId(resumeKey, selectedSiteId)
     }
     val selectedSite = sites.find { it.id == selectedSiteId }
+    val style = multiWebConfig.appearance ?: MultiWebAppearance()
+    val direction = LocalLayoutDirection.current
+    val left = (direction == LayoutDirection.Ltr) != style.drawerEnd
     var drawerVisible by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -1485,34 +1630,22 @@ private fun DrawerMode(
         MULTI_WEB_DEFAULT_DRAWER_COLUMNS,
         MULTI_WEB_MAX_DRAWER_COLUMNS
     )
-    var savedIds by remember { mutableStateOf(resumeStore.savedSiteIds(resumeKey)) }
+    val actions = LocalSiteActions.current
+    val savedIds = actions.savedIds
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val knownSiteIds = remember(sites) { sites.map { it.id }.toSet() }
-    LaunchedEffect(knownSiteIds) {
-        val pruned = savedIds.filter { it in knownSiteIds }.toSet()
-        if (pruned != savedIds) {
-            savedIds = pruned
-            resumeStore.persistSavedSiteIds(resumeKey, pruned)
-        }
-    }
-    fun toggleSaved(siteId: String) {
-        val next = savedIds.toMutableSet()
-        if (!next.add(siteId)) next.remove(siteId)
-        savedIds = next
-        resumeStore.persistSavedSiteIds(resumeKey, next)
-    }
+    fun toggleSaved(siteId: String) = actions.setSaved(siteId, siteId !in savedIds)
     fun siteVisible(site: MultiWebSiteShellConfig): Boolean {
         val domain = extractDomain(site.url)
         return multiWebSiteMatchesQuery(
             name = site.name.ifBlank { domain },
             url = site.url,
             domain = domain,
-            query = searchQuery
+            query = if (style.drawerSearch) searchQuery else ""
         )
     }
     val visibleSites = sites.filter(::siteVisible)
-    val savedSites = visibleSites.filter { it.id in savedIds }
+    val (savedSites, otherSites) = visibleSites.partition { style.drawerFavorites && it.id in savedIds }
 
     LaunchedEffect(drawerVisible) {
         if (drawerVisible) scope.launch { drawerState.open() } else scope.launch { drawerState.close() }
@@ -1526,216 +1659,223 @@ private fun DrawerMode(
     val showOwnSiteBar = drawerSiteBarVisible(chromeHost != null)
     val floatingEntry = multiWebConfig.drawerEntry.equals("FLOATING", ignoreCase = true)
     val showFab = floatingEntry && chromeHost == null
+    val drawerWidth = if (style.drawerWidth == 0) {
+        drawerSheetWidthDp(drawerColumns, LocalConfiguration.current.screenWidthDp)
+    } else style.drawerWidth.coerceIn(200, 420)
     val drawerWindowInsets = DrawerDefaults.windowInsets.exclude(WindowInsets.ime).only(WindowInsetsSides.Horizontal)
     val toggleDrawer = { drawerVisible = !drawerVisible }
     PublishMultiWebToolbarAction(chromeHost, Icons.Filled.Menu, Strings.more, toggleDrawer)
 
     TvSitePicker(config.androidTvMode, sites, selectedSiteId) { site -> selectedSiteId = site.id }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet(
-                modifier = Modifier.width(drawerSheetWidthDp(drawerColumns).dp),
-                windowInsets = drawerWindowInsets
-            ) {
-                MultiWebBackdrop(Modifier.fillMaxSize()) {
-                    Column {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(start = 16.dp, top = 4.dp, end = 8.dp, bottom = 4.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        Strings.multiWebSiteList,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        Strings.multiWebSiteCount.replace("%d", visibleSites.size.toString()),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                IconButton(onClick = {
-                                    searchOpen = !searchOpen
-                                    if (!searchOpen) searchQuery = ""
-                                }) {
-                                    Icon(
-                                        if (searchOpen) Icons.Filled.Close else Icons.Outlined.Search,
-                                        contentDescription = Strings.multiWebSearchSites,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            AnimatedVisibility(
-                                visible = searchOpen,
-                                enter = WtaExpandIn,
-                                exit = WtaShrinkOut
-                            ) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
-                                    singleLine = true,
-                                    placeholder = { Text(Strings.multiWebSearchSites) },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                        focusedBorderColor = MaterialTheme.colorScheme.onSurface,
-                                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                                        cursorColor = MaterialTheme.colorScheme.onSurface,
-                                        focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                        unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                    )
-                                )
-                            }
-                        }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .navigationBarsPadding(),
-                            contentPadding = PaddingValues(vertical = 4.dp)
-                        ) {
-                            if (searchQuery.isNotBlank() && visibleSites.isEmpty()) {
-                                item(key = "search-empty") {
-                                    Text(
-                                        Strings.multiWebSearchEmpty,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
-                                    )
-                                }
-                            } else {
-                                if (savedSites.isNotEmpty()) {
-                                    item(key = "saved-label") {
-                                        Text(
-                                            Strings.multiWebSavedSites,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+    CompositionLocalProvider(LocalLayoutDirection provides if (left) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(
+                    modifier = Modifier.width(drawerWidth.dp),
+                    windowInsets = drawerWindowInsets
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        MultiWebBackdrop(Modifier.fillMaxSize()) {
+                            Column {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .statusBarsPadding()
+                                        .padding(start = 22.dp, top = 22.dp, end = 14.dp, bottom = 18.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                Strings.multiWebSiteList,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                Strings.multiWebSiteCount.replace("%d", visibleSites.size.toString()),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = LocalContentColor.current.copy(alpha = 0.70f)
+                                            )
+                                        }
+                                        if (style.drawerSearch) FilledTonalIconButton(onClick = {
+                                            searchOpen = !searchOpen
+                                            if (!searchOpen) searchQuery = ""
+                                        }) {
+                                            Icon(
+                                                if (searchOpen) Icons.Filled.Close else Icons.Outlined.Search,
+                                                contentDescription = Strings.multiWebSearchSites
+                                            )
+                                        }
+                                    }
+                                    AnimatedVisibility(
+                                        visible = style.drawerSearch && searchOpen,
+                                        enter = WtaExpandIn,
+                                        exit = WtaShrinkOut
+                                    ) {
+                                        WtaSearchField(
+                                            value = searchQuery,
+                                            onValueChange = { searchQuery = it },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
+                                            placeholder = Strings.multiWebSearchSites, autoFocus = true
                                         )
                                     }
-                                    drawerSiteBlocks(
-                                        sites = savedSites,
-                                        columns = drawerColumns,
-                                        keyPrefix = "saved",
-                                        selectedSiteId = selectedSiteId,
-                                        savedIds = savedIds,
-                                        onOpen = { selectedSiteId = it; drawerVisible = false },
-                                        onToggleSaved = ::toggleSaved
-                                    )
                                 }
-                                drawerSiteBlocks(
-                                    sites = visibleSites,
-                                    columns = drawerColumns,
-                                    keyPrefix = "all",
-                                    selectedSiteId = selectedSiteId,
-                                    savedIds = savedIds,
-                                    onOpen = { selectedSiteId = it; drawerVisible = false },
-                                    onToggleSaved = ::toggleSaved
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        gesturesEnabled = drawerState.isOpen
-    ) {
-        val currentSite = selectedSite ?: sites.firstOrNull()
-        val visibleSites = setOfNotNull(currentSite?.id)
-        val liveSites = rememberLiveSites(registry, currentSite?.id, visibleSites)
-
-        LaunchedEffect(currentSite?.id) {
-            currentSite?.let { site ->
-                registry.surfaces.forEach { (id, surface) ->
-                    if (id != site.id) runCatching { surface.onCovered() }
-                }
-                registry.surfaces[site.id]?.let { surface -> runCatching { surface.onResume() } }
-                registry.pushCurrent(site.id, onWebViewCreated, onBrowserSurfaceCreated)
-                webViewCallbacks.onTitleChanged(site.name.ifBlank { extractDomain(site.url) })
-                webViewCallbacks.onUrlChanged(registry.webViews[site.id], registry.webViews[site.id]?.url ?: site.url)
-            }
-        }
-
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0),
-            topBar = {
-                if (showOwnSiteBar && !floatingEntry) {
-                    BrowserChromeBar(
-                        title = currentSite?.name?.ifBlank { currentSite?.url?.let { extractDomain(it) } ?: "" } ?: "",
-                        showTitle = true,
-                        url = "",
-                        showUrl = false,
-                        leadingAction = BrowserChromeAction(
-                            contentDescription = Strings.more,
-                            onClick = toggleDrawer
-                        )
-                    )
-                }
-            }
-        ) { padding ->
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-            ) {
-                var anySite = false
-                sites.forEach { site ->
-                    if (site.id in visibleSites || site.id in liveSites) {
-                        anySite = true
-                        val isVisible = site.id == currentSite?.id
-                        key(site.id) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(if (isVisible) 1f else 0f)
-                                    .then(if (isVisible) Modifier else Modifier.alpha(0f))
-                            ) {
-                                SiteContent(
-                                    site = site,
-                                    config = config,
-                                    webViewConfig = webViewConfig,
-                                    webViewCallbacks = webViewCallbacks,
-                                    webViewManager = webViewManager,
-                                    registry = registry,
-                                    onWebViewCreated = { wv ->
-                                        if (isVisible) onWebViewCreated(wv)
-                                    },
-                                    swipeRefreshEnabled = swipeRefreshEnabled,
-                                    isRefreshing = isRefreshing,
-                                    onRefresh = onRefresh,
-                                    onBrowserSurfaceCreated = { surface ->
-                                        if (isVisible) onBrowserSurfaceCreated(surface)
+                                Spacer(Modifier.height(6.dp))
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .navigationBarsPadding(),
+                                    contentPadding = PaddingValues(vertical = 12.dp)
+                                ) {
+                                    if (searchQuery.isNotBlank() && visibleSites.isEmpty()) {
+                                        item(key = "search-empty") {
+                                            Text(
+                                                Strings.multiWebSearchEmpty,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = LocalContentColor.current,
+                                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+                                            )
+                                        }
+                                    } else {
+                                        if (savedSites.isNotEmpty()) {
+                                            item(key = "saved-label") {
+                                                Text(
+                                                    Strings.multiWebSavedSites,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = LocalContentColor.current,
+                                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                            drawerSiteBlocks(
+                                                sites = savedSites,
+                                                columns = drawerColumns,
+                                                keyPrefix = "saved",
+                                                selectedSiteId = selectedSiteId,
+                                                savedIds = savedIds,
+                                                onOpen = { selectedSiteId = it; drawerVisible = false },
+                                                onToggleSaved = ::toggleSaved
+                                            )
+                                        }
+                                        if (savedSites.isNotEmpty() && otherSites.isNotEmpty()) {
+                                            item(key = "all-label") {
+                                                Text(Strings.multiWebSiteList, style = MaterialTheme.typography.labelLarge,
+                                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
+                                            }
+                                        }
+                                        drawerSiteBlocks(
+                                            sites = otherSites,
+                                            columns = drawerColumns,
+                                            keyPrefix = "all",
+                                            selectedSiteId = selectedSiteId,
+                                            savedIds = savedIds,
+                                            onOpen = { selectedSiteId = it; drawerVisible = false },
+                                            onToggleSaved = ::toggleSaved
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }
                 }
-                if (!anySite) {
-                    Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Outlined.Language, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(Strings.multiWebNoSiteSelected, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            gesturesEnabled = drawerState.isOpen || style.drawerGesture == "FULL"
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                val currentSite = selectedSite ?: sites.firstOrNull()
+                val visibleSites = setOfNotNull(currentSite?.id)
+                val liveSites = rememberLiveSites(registry, currentSite?.id, visibleSites)
+
+                LaunchedEffect(currentSite?.id, currentSite?.name) {
+                    currentSite?.let { webViewCallbacks.onTitleChanged(it.name.ifBlank { extractDomain(it.url) }) }
+                }
+                LaunchedEffect(currentSite?.id) {
+                    currentSite?.let { site ->
+                        registry.surfaces.forEach { (id, surface) ->
+                            if (id != site.id) runCatching { surface.onCovered() }
+                        }
+                        registry.surfaces[site.id]?.let { surface -> runCatching { surface.onResume() } }
+                        registry.pushCurrent(site.id, onWebViewCreated, onBrowserSurfaceCreated)
+                        webViewCallbacks.onUrlChanged(registry.webViews[site.id], registry.webViews[site.id]?.url ?: site.url)
                     }
                 }
-                if (showFab) {
-                    MultiWebDrawerButton(
-                        modifier = Modifier.zIndex(2f),
-                        site = currentSite,
-                        anchor = multiWebConfig.drawerFabAnchor,
-                        store = resumeStore,
-                        appKey = previewAppId?.let { "preview/$it" } ?: "shell",
-                        onClick = { drawerVisible = true }
-                    )
+
+                Scaffold(
+                    modifier = if (style.drawerGesture == "EDGE" && !drawerVisible) {
+                        Modifier.observeSiteDrag(edge = if (left) 1 else -1) { drawerVisible = true }
+                    } else Modifier,
+                    containerColor = Color.Transparent,
+                    contentWindowInsets = WindowInsets(0),
+                    topBar = {
+                        if (showOwnSiteBar && !floatingEntry) {
+                            BrowserChromeBar(
+                                title = currentSite?.name?.ifBlank { currentSite?.url?.let { extractDomain(it) } ?: "" } ?: "",
+                                showTitle = true,
+                                url = "",
+                                showUrl = false,
+                                leadingAction = BrowserChromeAction(
+                                    contentDescription = Strings.more,
+                                    onClick = toggleDrawer
+                                )
+                            )
+                        }
+                    }
+                ) { padding ->
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                    ) {
+                        var anySite = false
+                        sites.forEach { site ->
+                            if (site.id in visibleSites || site.id in liveSites) {
+                                anySite = true
+                                val isVisible = site.id == currentSite?.id
+                                key(site.id) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .zIndex(if (isVisible) 1f else 0f)
+                                            .then(if (isVisible) Modifier else Modifier.alpha(0f))
+                                    ) {
+                                        SiteContent(
+                                            site = site,
+                                            config = config,
+                                            selected = isVisible,
+                                            webViewConfig = webViewConfig,
+                                            webViewCallbacks = webViewCallbacks,
+                                            webViewManager = webViewManager,
+                                            registry = registry,
+                                            onWebViewCreated = { wv ->
+                                                if (isVisible) onWebViewCreated(wv)
+                                            },
+                                            swipeRefreshEnabled = swipeRefreshEnabled,
+                                            isRefreshing = isRefreshing,
+                                            onRefresh = onRefresh,
+                                            onBrowserSurfaceCreated = { surface ->
+                                                if (isVisible) onBrowserSurfaceCreated(surface)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (!anySite) {
+                            Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(Strings.multiWebNoSiteSelected, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FilledTonalButton(onClick = { drawerVisible = true }, modifier = Modifier.padding(top = 12.dp)) {
+                                    Text(Strings.multiWebSiteList)
+                                }
+                            }
+                        }
+                        if (showFab) {
+                            MultiWebDrawerButton(
+                                modifier = Modifier.zIndex(2f),
+                                anchor = multiWebConfig.drawerFabAnchor,
+                                store = resumeStore,
+                                appKey = previewAppId?.let { "preview/$it" } ?: "shell",
+                                onClick = { drawerVisible = true }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1787,12 +1927,26 @@ private fun LazyListScope.drawerSiteBlocks(
 
 @Composable
 private fun DrawerSaveButton(saved: Boolean, onToggleSaved: () -> Unit) {
-    IconButton(onClick = onToggleSaved) {
+    if (LocalMultiWebStyle.current.appearance?.drawerFavorites == false) return
+    SiteSaveButton(saved) { onToggleSaved() }
+}
+
+@Composable
+internal fun SiteSaveButton(saved: Boolean, onSavedChange: (Boolean) -> Unit) {
+    IconToggleButton(checked = saved, onCheckedChange = onSavedChange) {
         Icon(
             if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
             contentDescription = if (saved) Strings.multiWebUnsaveSite else Strings.multiWebSaveSite,
-            tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            tint = LocalContentColor.current.copy(alpha = if (saved) 1f else 0.72f),
+            modifier = Modifier.size(22.dp)
         )
+    }
+}
+
+@Composable
+private fun DrawerSiteIcon(site: MultiWebSiteShellConfig, diameter: Dp, glyphSize: Dp, tone: SiteTone) {
+    Box(Modifier.size(diameter).clip(CircleShape).background(tone.panel)) {
+        SiteIconContent(site, glyphSize, tone.ink, drawerDiameter = diameter)
     }
 }
 
@@ -1804,47 +1958,35 @@ internal fun DrawerSiteItem(
     onClick: () -> Unit,
     onToggleSaved: () -> Unit
 ) {
-    val accent = parseBandColor(site.artwork?.accent)
-    val selectedColor = accent?.compositeOver(MaterialTheme.colorScheme.surface) ?: MaterialTheme.colorScheme.secondaryContainer
-    val foreground = if (isSelected) readableOn(selectedColor) else MaterialTheme.colorScheme.onSurface
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) selectedColor else MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "drawerItemBg"
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(backgroundColor).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val style = LocalMultiWebStyle.current
+    val surface = MaterialTheme.colorScheme.surface
+    val tone = siteTone(site, surface)
+    val panel by animateColorAsState(if (isSelected) tone.panel else Color.Transparent, WtaMotion.standardTween(), label = "siteRow")
+    val ink = if (isSelected) tone.ink else LocalContentColor.current
+    Surface(
+        selected = isSelected, onClick = onClick, color = panel, contentColor = ink,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+        shape = RoundedCornerShape(20.dp)
     ) {
-        val style = LocalMultiWebStyle.current
-        if (style.appearance == null || style.showSiteIcons) {
-            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                SiteIconContent(
-                    site = site,
-                    iconSize = 20.dp,
-                    emojiSize = 18.sp,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+        Row(Modifier.heightIn(min = 66.dp).padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (style.appearance == null || style.showSiteIcons) {
+                DrawerSiteIcon(site, 40.dp, 22.dp, if (isSelected) tone.copy(panel = surface) else tone)
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                val domain = extractDomain(site.url)
+                Text(site.name.ifBlank { domain }, style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (style.appearance?.showDomains != false && domain.isNotBlank() && domain != site.name) {
+                    Text(domain, style = MaterialTheme.typography.bodySmall,
+                        color = ink.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            SiteEditButton(site)
+            DrawerSaveButton(saved, onToggleSaved)
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                site.name.ifBlank { extractDomain(site.url) },
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                color = foreground,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            if (style.appearance?.showDomains != false) Text(
-                extractDomain(site.url),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isSelected) foreground.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-        }
-        if (isSelected) Icon(Icons.Default.Check, null, tint = foreground, modifier = Modifier.size(20.dp))
-        DrawerSaveButton(saved = saved, onToggleSaved = onToggleSaved)
     }
 }
 
@@ -1857,50 +1999,36 @@ internal fun DrawerSiteTile(
     onToggleSaved: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = parseBandColor(site.artwork?.accent)
-    val selectedColor = accent?.compositeOver(MaterialTheme.colorScheme.surface) ?: MaterialTheme.colorScheme.secondaryContainer
-    val foreground = if (isSelected) readableOn(selectedColor) else MaterialTheme.colorScheme.onSurface
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) selectedColor else MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "drawerTileBg"
-    )
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(backgroundColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val tone = siteTone(site, surface)
+    val panel by animateColorAsState(if (isSelected) tone.panel else surface, MaterialTheme.motionScheme.fastEffectsSpec(), label = "siteTile")
+    val edit = LocalSiteEditor.current
+    Surface(
+        modifier = modifier, shape = RoundedCornerShape(18.dp),
+        color = panel, contentColor = if (isSelected) tone.ink else MaterialTheme.colorScheme.onSurface
     ) {
-        val style = LocalMultiWebStyle.current
-        site.artwork?.cover?.let { cover ->
-            MultiWebImage(cover, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(MaterialTheme.shapes.small))
-            Spacer(Modifier.height(6.dp))
-        }
-        if (style.appearance == null || style.showSiteIcons) {
-            Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                SiteIconContent(
-                    site = site,
-                    iconSize = 18.dp,
-                    emojiSize = 16.sp,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+        BoxWithConstraints(Modifier.fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClickLabel = Strings.multiWebEditSite, onLongClick = { edit(site.id) })
+            .semantics { selected = isSelected }) {
+            val wide = maxWidth >= 108.dp
+            Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val style = LocalMultiWebStyle.current
+                site.artwork?.cover?.let { cover ->
+                    MultiWebImage(cover, Modifier.fillMaxWidth().aspectRatio(1.8f).clip(MaterialTheme.shapes.small))
+                }
+                if (style.appearance == null || style.showSiteIcons) {
+                    DrawerSiteIcon(site, 36.dp, 20.dp, if (isSelected) tone.copy(panel = surface) else tone)
+                }
+                Text(site.name.ifBlank { extractDomain(site.url) }, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row {
+                    if (wide || style.appearance?.drawerFavorites == false) SiteEditButton(site)
+                    DrawerSaveButton(saved, onToggleSaved)
+                }
             }
-            Spacer(modifier = Modifier.height(6.dp))
         }
-        Text(
-            site.name.ifBlank { extractDomain(site.url) },
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            color = foreground,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        DrawerSaveButton(saved = saved, onToggleSaved = onToggleSaved)
     }
 }
 
@@ -1943,7 +2071,7 @@ internal fun fetchFeedItems(
                     val href = extractHrefFromHtml(element)
                     if (text.isNotBlank() && text.length > 5) {
                         val fullUrl = pageUrl.resolve(href.orEmpty())?.toString() ?: return@forEach
-                        allItems.add(FeedItem(title = text, url = fullUrl, siteName = siteName, siteEmoji = site.iconEmoji, siteUrl = site.url, siteId = site.id))
+                        allItems.add(FeedItem(title = text, url = fullUrl, siteName = siteName, siteId = site.id))
                     }
                 }
             } else {
@@ -1953,7 +2081,7 @@ internal fun fetchFeedItems(
                     val text = extractTextFromHtml(match.groupValues[2]).trim()
                     if (text.length in 10..200 && !text.contains("<") && href.isNotBlank()) {
                         val fullUrl = pageUrl.resolve(href)?.toString() ?: return@forEach
-                        allItems.add(FeedItem(title = text, url = fullUrl, siteName = siteName, siteEmoji = site.iconEmoji, siteUrl = site.url, siteId = site.id))
+                        allItems.add(FeedItem(title = text, url = fullUrl, siteName = siteName, siteId = site.id))
                     }
                 }
             }

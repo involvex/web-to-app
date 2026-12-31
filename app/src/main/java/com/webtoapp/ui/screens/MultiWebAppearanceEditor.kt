@@ -1,5 +1,10 @@
 package com.webtoapp.ui.screens
 
+import com.webtoapp.ui.components.parseColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.background
+import kotlin.math.roundToInt
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +32,7 @@ import com.webtoapp.data.model.MultiWebPicture
 import com.webtoapp.data.model.MultiWebSite
 import com.webtoapp.ui.components.ColorPickerDialog
 import com.webtoapp.ui.design.*
-import com.webtoapp.ui.shared.parseBandColor
+import com.webtoapp.ui.shared.TabBarAppearance
 import com.webtoapp.ui.shell.*
 import java.io.File
 
@@ -59,11 +63,31 @@ internal fun MultiWebPictureField(
     WtaChoiceRow(title, if (picture == null) Strings.selectImage else Strings.changeImage,
         icon = Icons.Outlined.Image) { picker.launch("image/*") }
     if (picture != null) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = WtaSpacing.RowHorizontal)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MultiWebImage(picture, Modifier.weight(1f).height(if (square) 64.dp else 92.dp)
-                    .clip(MaterialTheme.shapes.medium).then(if (square) Modifier.wrapContentWidth().size(64.dp) else Modifier))
-                IconButton(onClick = { onChange(null) }) { Icon(Icons.Outlined.Delete, Strings.remove) }
+        val latest by rememberUpdatedState(picture)
+        val update by rememberUpdatedState(onChange)
+        Column(Modifier.fillMaxWidth().padding(horizontal = WtaSpacing.RowHorizontal),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    val bounds = if (square) Modifier.size(116.dp) else Modifier.fillMaxWidth().height(116.dp)
+                    MultiWebImage(picture, bounds.clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .pointerInput(picture.asset, picture.pickedUri) {
+                            detectDragGestures { change, amount ->
+                                change.consume()
+                                val old = latest
+                                update(old.copy(
+                                    focusX = (old.focusX - amount.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                    focusY = (old.focusY - amount.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                ))
+                            }
+                        })
+                }
+                Column {
+                    WtaIconButton({ onChange(picture.copy(focusX = .5f, focusY = .5f)) }, Icons.Outlined.CenterFocusStrong,
+                        Strings.btnReset, enabled = picture.focusX != .5f || picture.focusY != .5f)
+                    WtaIconButton({ onChange(null) }, Icons.Outlined.Delete, Strings.remove)
+                }
             }
             CropPosition(Strings.multiWebFocusX, picture.focusX) { onChange(picture.copy(focusX = it)) }
             CropPosition(Strings.multiWebFocusY, picture.focusY) { onChange(picture.copy(focusY = it)) }
@@ -73,8 +97,8 @@ internal fun MultiWebPictureField(
 
 @Composable
 private fun CropPosition(label: String, value: Float, onChange: (Float) -> Unit) {
-    Text(label, style = MaterialTheme.typography.labelMedium)
-    Slider(value, onChange, modifier = Modifier.semantics { contentDescription = label })
+    val percent = (value * 100).roundToInt().coerceIn(0, 100)
+    WtaFineSlider(label, percent, 0..100, display = "$percent%") { onChange(it / 100f) }
 }
 
 @Composable
@@ -83,8 +107,12 @@ internal fun MultiWebColorField(title: String, value: String, onChange: (String)
     Row(verticalAlignment = Alignment.CenterVertically) {
         WtaChoiceRow(title, value.ifBlank { Strings.defaultLabel }, Modifier.weight(1f),
             icon = Icons.Outlined.Palette) { picker = true }
-        if (value.isNotBlank()) IconButton(onClick = { onChange("") }) {
-            Icon(Icons.Outlined.Clear, Strings.remove)
+        if (value.isNotBlank()) {
+            FilledIconButton(onClick = { picker = true },
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = parseColor(value))) {
+                Icon(Icons.Outlined.Palette, Strings.selectColor, tint = com.webtoapp.ui.shared.controllerInk(parseColor(value)))
+            }
+            WtaIconButton({ onChange("") }, Icons.Outlined.RestartAlt, Strings.btnReset)
         }
     }
     if (picker) ColorPickerDialog(value.takeIf(String::isNotBlank), { onChange(it); picker = false }, { picker = false })
@@ -98,19 +126,20 @@ internal fun MultiWebBackgroundFields(style: MultiWebAppearance, onChange: (Mult
 
 @Composable
 internal fun MultiWebLayoutPreview(appName: String, config: MultiWebShellConfig) {
-    val sites = config.sites
+    val actions = remember(config.sites) { MultiWebSiteActions(config.sites) }
+    val sites = actions.sites
     var landscape by rememberSaveable { mutableStateOf(false) }
     var selectedId by remember(config.displayMode) { mutableStateOf<String?>(null) }
     val selected = sites.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
-    var savedIds by remember { mutableStateOf(emptySet<String>()) }
-    fun toggleSaved(id: String) { savedIds = if (id in savedIds) savedIds - id else savedIds + id }
+    val savedIds = actions.savedIds
+    fun toggleSaved(id: String) = actions.setSaved(id, id !in savedIds)
     var detail by remember(config.displayMode, sites) { mutableStateOf(false) }
     WtaSettingCard {
         WtaToggleRow(Strings.multiWebLandscapePreview, landscape, { landscape = it })
         Box(Modifier.fillMaxWidth().padding(WtaSpacing.RowHorizontal), contentAlignment = Alignment.Center) {
-            OutlinedCard(Modifier.widthIn(max = if (landscape) 512.dp else 240.dp).fillMaxWidth()
+            androidx.compose.material3.Card(Modifier.widthIn(max = if (landscape) 512.dp else 240.dp).fillMaxWidth()
                 .aspectRatio(if (landscape) 1.65f else 0.78f)) {
-                CompositionLocalProvider(LocalMultiWebStyle provides config) {
+                SiteActionProvider(actions, config) {
                     if (sites.isEmpty()) {
                         MultiWebBackdrop(Modifier.fillMaxSize()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(Strings.multiWebNoSites) }
@@ -132,16 +161,20 @@ internal fun MultiWebLayoutPreview(appName: String, config: MultiWebShellConfig)
                                 }
                                 config.displayMode == "CARDS" -> CardsHomeGrid(sites, appName, config.showSiteIcons,
                                     config.cardColumns, config.cardAspectRatio, applyInsets = false, onSiteClicked = open)
-                                config.displayMode == "DRAWER" -> MultiWebBackdrop {
-                                    LazyColumn {
-                                        val columns = config.drawerColumns.coerceIn(1, MULTI_WEB_MAX_DRAWER_COLUMNS)
-                                        items((sites.size + columns - 1) / columns) { row ->
-                                            Row {
-                                                repeat(columns) { col ->
-                                                    val entry = sites.getOrNull(row * columns + col)
-                                                    if (entry == null) Spacer(Modifier.weight(1f))
-                                                    else if (columns == 1) DrawerSiteItem(entry, entry == site, entry.id in savedIds, { open(entry) }, { toggleSaved(entry.id) })
-                                                    else DrawerSiteTile(entry, entry == site, entry.id in savedIds, { open(entry) }, { toggleSaved(entry.id) }, Modifier.weight(1f))
+                                config.displayMode == "DRAWER" -> Box(Modifier.fillMaxSize()) {
+                                    val style = config.appearance ?: MultiWebAppearance()
+                                    MultiWebBackdrop(Modifier.align(if (style.drawerEnd) Alignment.CenterEnd else Alignment.CenterStart)
+                                        .fillMaxHeight().fillMaxWidth(if (style.drawerWidth == 0) .82f else (style.drawerWidth / 420f).coerceIn(.45f, 1f))) {
+                                        LazyColumn {
+                                            val columns = config.drawerColumns.coerceIn(1, MULTI_WEB_MAX_DRAWER_COLUMNS)
+                                            items((sites.size + columns - 1) / columns) { row ->
+                                                Row {
+                                                    repeat(columns) { col ->
+                                                        val entry = sites.getOrNull(row * columns + col)
+                                                        if (entry == null) Spacer(Modifier.weight(1f))
+                                                        else if (columns == 1) DrawerSiteItem(entry, entry == site, entry.id in savedIds, { open(entry) }, { toggleSaved(entry.id) })
+                                                        else DrawerSiteTile(entry, entry == site, entry.id in savedIds, { open(entry) }, { toggleSaved(entry.id) }, Modifier.weight(1f))
+                                                    }
                                                 }
                                             }
                                         }
@@ -151,23 +184,37 @@ internal fun MultiWebLayoutPreview(appName: String, config: MultiWebShellConfig)
                                     LazyColumn(contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(sites.size) { index ->
                                             val entry = sites[index]
-                                            FeedItemCard(FeedItem(Strings.preview, entry.url, entry.name, entry.iconEmoji, entry.url, entry.id),
+                                            FeedItemCard(FeedItem(Strings.preview, entry.url, entry.name, entry.id),
                                                 entry) { open(entry) }
                                         }
                                     }
                                 }
-                                config.displayMode == "TOP_TABS" -> {
-                                    val surface = MaterialTheme.colorScheme.surface
-                                    val color = parseBandColor(if (config.appearance?.followPageColor == false)
-                                        config.appearance.backgroundColor else site.themeColor)?.compositeOver(surface) ?: surface
-                                    TopTabStrip(color, readableOn(color), sites, selected, { selectedId = sites[it].id },
-                                        rememberLazyListState(), config.showSiteIcons, applyInsets = false)
-                                    page()
-                                }
                                 else -> {
-                                    page()
-                                    MultiWebBottomTabs(sites, selected, rememberLazyListState(),
-                                        config.appearance == null || config.showSiteIcons) { selectedId = sites[it].id }
+                                    val top = config.displayMode == "TOP_TABS"
+                                    val style = config.appearance ?: MultiWebAppearance()
+                                    val surface = MaterialTheme.colorScheme.surface
+                                    val bar = remember(style, top, surface, site.themeColor) {
+                                        style.resolveTabBar(top, surface, if (top) TabBarAppearance(site.themeColor) else null)
+                                    }
+                                    val state = rememberLazyListState()
+                                    LaunchedEffect(selected) { state.animateScrollToItem(selected) }
+                                    val step: (Int) -> Unit = { delta ->
+                                        val next = selected + delta
+                                        if (next in sites.indices || style.loopTabs) selectedId = sites[next.mod(sites.size)].id
+                                    }
+                                    val strip: @Composable () -> Unit = {
+                                        MultiWebTabStrip(sites, selected, state, config.showSiteIcons, top,
+                                            bar, applyInsets = false,
+                                            onSwipe = if (style.canSwipe(top) && style.swipeArea == "BAR") step else null
+                                        ) { selectedId = sites[it].id }
+                                    }
+                                    if (top) strip()
+                                    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                                    val drag = if (style.canSwipe(top) && style.swipeArea != "BAR") {
+                                        Modifier.observeSiteDrag(edgesOnly = style.swipeArea == "EDGE") { step(if (rtl) it else -it) }
+                                    } else Modifier
+                                    Column(Modifier.weight(1f).then(drag)) { page() }
+                                    if (!top) strip()
                                 }
                             }
                         }

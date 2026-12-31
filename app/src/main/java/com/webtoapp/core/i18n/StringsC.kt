@@ -342,16 +342,16 @@ object StringsC {
         AppLanguage.KOREAN -> "노래방"
     }
     val lrcThemeNeon: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "霓虹"
-        AppLanguage.ENGLISH -> "Neon"
-        AppLanguage.ARABIC -> "نيون"
-        AppLanguage.PORTUGUESE -> "Neon"
-        AppLanguage.SPANISH -> "Neón"
-        AppLanguage.FRENCH -> "Néon"
-        AppLanguage.GERMAN -> "Neon"
-        AppLanguage.RUSSIAN -> "Неон"
-        AppLanguage.JAPANESE -> "ネオン"
-        AppLanguage.KOREAN -> "네온"
+        AppLanguage.CHINESE -> "素白"
+        AppLanguage.ENGLISH -> "White"
+        AppLanguage.ARABIC -> "أبيض"
+        AppLanguage.PORTUGUESE -> "Branco"
+        AppLanguage.SPANISH -> "Blanco"
+        AppLanguage.FRENCH -> "Blanc"
+        AppLanguage.GERMAN -> "Weiß"
+        AppLanguage.RUSSIAN -> "Белый"
+        AppLanguage.JAPANESE -> "白"
+        AppLanguage.KOREAN -> "흰색"
     }
     val lrcThemeMinimal: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "极简"
@@ -390,28 +390,28 @@ object StringsC {
         AppLanguage.KOREAN -> "다크"
     }
     val lrcThemeRomantic: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "浪漫"
-        AppLanguage.ENGLISH -> "Romantic"
-        AppLanguage.ARABIC -> "رومانسي"
-        AppLanguage.PORTUGUESE -> "Romântico"
-        AppLanguage.SPANISH -> "Romántico"
-        AppLanguage.FRENCH -> "Romantique"
-        AppLanguage.GERMAN -> "Romantisch"
-        AppLanguage.RUSSIAN -> "Романтичный"
-        AppLanguage.JAPANESE -> "ロマンティック"
-        AppLanguage.KOREAN -> "로맨틱"
+        AppLanguage.CHINESE -> "衬线"
+        AppLanguage.ENGLISH -> "Serif"
+        AppLanguage.ARABIC -> "مذيّل"
+        AppLanguage.PORTUGUESE -> "Serifado"
+        AppLanguage.SPANISH -> "Serifa"
+        AppLanguage.FRENCH -> "Sérif"
+        AppLanguage.GERMAN -> "Serifen"
+        AppLanguage.RUSSIAN -> "С засечками"
+        AppLanguage.JAPANESE -> "明朝"
+        AppLanguage.KOREAN -> "명조"
     }
     val lrcThemeEnergetic: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "活力"
-        AppLanguage.ENGLISH -> "Energetic"
-        AppLanguage.ARABIC -> "نشط"
-        AppLanguage.PORTUGUESE -> "Energético"
-        AppLanguage.SPANISH -> "Enérgico"
-        AppLanguage.FRENCH -> "Énergique"
-        AppLanguage.GERMAN -> "Energetisch"
-        AppLanguage.RUSSIAN -> "Энергичный"
-        AppLanguage.JAPANESE -> "エネルギッシュ"
-        AppLanguage.KOREAN -> "에너제틱"
+        AppLanguage.CHINESE -> "大字"
+        AppLanguage.ENGLISH -> "Large type"
+        AppLanguage.ARABIC -> "خط كبير"
+        AppLanguage.PORTUGUESE -> "Texto grande"
+        AppLanguage.SPANISH -> "Texto grande"
+        AppLanguage.FRENCH -> "Grand texte"
+        AppLanguage.GERMAN -> "Großschrift"
+        AppLanguage.RUSSIAN -> "Крупный текст"
+        AppLanguage.JAPANESE -> "大文字"
+        AppLanguage.KOREAN -> "큰 글자"
     }
 
     val featureAgent: String get() = when (Strings.lang) {
@@ -1825,6 +1825,188 @@ object StringsC {
         AppLanguage.KOREAN -> "서버가 클라이언트 인증서를 요청하면 Android 인증서 선택기를 열고 기기에 설치된 ID를 사용합니다. 서버 CA 신뢰와는 다릅니다. 선택한 ID는 같은 서버에 대한 이후 연결에 재사용됩니다."
     }
 
+    val cleartextBlocked: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "此项目已禁止该地址的 HTTP 明文请求。"
+        AppLanguage.ENGLISH -> "This project blocks unencrypted HTTP requests to this address."
+        AppLanguage.ARABIC -> "يحظر هذا المشروع طلبات HTTP غير المشفرة إلى هذا العنوان."
+        AppLanguage.PORTUGUESE -> "Este projeto bloqueia solicitações HTTP não criptografadas para este endereço."
+        AppLanguage.SPANISH -> "Este proyecto bloquea las solicitudes HTTP sin cifrar a esta dirección."
+        AppLanguage.FRENCH -> "Ce projet bloque les requêtes HTTP non chiffrées vers cette adresse."
+        AppLanguage.GERMAN -> "Dieses Projekt blockiert unverschlüsselte HTTP-Anfragen an diese Adresse."
+        AppLanguage.RUSSIAN -> "Проект блокирует незашифрованные HTTP-запросы к этому адресу."
+        AppLanguage.JAPANESE -> "このプロジェクトでは、このアドレスへの平文 HTTP リクエストは禁止されています。"
+        AppLanguage.KOREAN -> "이 프로젝트는 이 주소로 전송되는 암호화되지 않은 HTTP 요청을 차단합니다."
+    }
+
+    val cleartextPolicyTitle: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "明文流量策略"
+        AppLanguage.ENGLISH -> "Cleartext traffic policy"
+        AppLanguage.ARABIC -> "سياسة حركة البيانات غير المشفرة"
+        AppLanguage.PORTUGUESE -> "Política de tráfego sem criptografia"
+        AppLanguage.SPANISH -> "Política de tráfico sin cifrar"
+        AppLanguage.FRENCH -> "Politique de trafic en clair"
+        AppLanguage.GERMAN -> "Richtlinie für unverschlüsselten Datenverkehr"
+        AppLanguage.RUSSIAN -> "Политика незашифрованного трафика"
+        AppLanguage.JAPANESE -> "平文通信のポリシー"
+        AppLanguage.KOREAN -> "평문 트래픽 정책"
+    }
+
+    val cleartextAuto: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "自动（推荐）"
+        AppLanguage.ENGLISH -> "Automatic (recommended)"
+        AppLanguage.ARABIC -> "تلقائي (موصى به)"
+        AppLanguage.PORTUGUESE -> "Automático (recomendado)"
+        AppLanguage.SPANISH -> "Automático (recomendado)"
+        AppLanguage.FRENCH -> "Automatique (recommandé)"
+        AppLanguage.GERMAN -> "Automatisch (empfohlen)"
+        AppLanguage.RUSSIAN -> "Автоматически (рекомендуется)"
+        AppLanguage.JAPANESE -> "自動（推奨）"
+        AppLanguage.KOREAN -> "자동(권장)"
+    }
+
+    val cleartextNone: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "完全禁止"
+        AppLanguage.ENGLISH -> "Block all"
+        AppLanguage.ARABIC -> "حظر الكل"
+        AppLanguage.PORTUGUESE -> "Bloquear tudo"
+        AppLanguage.SPANISH -> "Bloquear todo"
+        AppLanguage.FRENCH -> "Tout bloquer"
+        AppLanguage.GERMAN -> "Alle blockieren"
+        AppLanguage.RUSSIAN -> "Запретить всё"
+        AppLanguage.JAPANESE -> "すべて禁止"
+        AppLanguage.KOREAN -> "모두 차단"
+    }
+
+    val cleartextCustom: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "仅指定域名或 IP"
+        AppLanguage.ENGLISH -> "Only listed domains or IPs"
+        AppLanguage.ARABIC -> "النطاقات أو عناوين IP المحددة فقط"
+        AppLanguage.PORTUGUESE -> "Só domínios ou IPs listados"
+        AppLanguage.SPANISH -> "Solo dominios o IP de la lista"
+        AppLanguage.FRENCH -> "Domaines ou IP de la liste uniquement"
+        AppLanguage.GERMAN -> "Nur aufgeführte Domains oder IPs"
+        AppLanguage.RUSSIAN -> "Только указанные домены или IP"
+        AppLanguage.JAPANESE -> "指定したドメインまたは IP のみ"
+        AppLanguage.KOREAN -> "지정한 도메인 또는 IP만"
+    }
+
+    val cleartextAll: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "全部允许"
+        AppLanguage.ENGLISH -> "Allow all"
+        AppLanguage.ARABIC -> "السماح بالكل"
+        AppLanguage.PORTUGUESE -> "Permitir tudo"
+        AppLanguage.SPANISH -> "Permitir todo"
+        AppLanguage.FRENCH -> "Tout autoriser"
+        AppLanguage.GERMAN -> "Alle zulassen"
+        AppLanguage.RUSSIAN -> "Разрешить всё"
+        AppLanguage.JAPANESE -> "すべて許可"
+        AppLanguage.KOREAN -> "모두 허용"
+    }
+
+    val cleartextAutoHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "仅对项目中的 HTTP 入口地址和运行所需的本机服务开放明文通信。"
+        AppLanguage.ENGLISH -> "Allow HTTP only for the project’s HTTP entry hosts and required local servers."
+        AppLanguage.ARABIC -> "السماح باتصالات HTTP فقط لمضيفي عناوين HTTP الأساسية للمشروع والخوادم المحلية اللازمة."
+        AppLanguage.PORTUGUESE -> "Permite HTTP apenas nos hosts de entrada HTTP do projeto e nos servidores locais necessários."
+        AppLanguage.SPANISH -> "Permite HTTP solo en los hosts de entrada HTTP del proyecto y los servidores locales necesarios."
+        AppLanguage.FRENCH -> "Autorise HTTP uniquement pour les hôtes des pages de départ HTTP et les serveurs locaux nécessaires."
+        AppLanguage.GERMAN -> "HTTP nur für HTTP-Startadressen des Projekts und benötigte lokale Server zulassen."
+        AppLanguage.RUSSIAN -> "Разрешить HTTP только для начальных HTTP-адресов проекта и необходимых локальных серверов."
+        AppLanguage.JAPANESE -> "プロジェクトの HTTP 開始 URL のホストと必要なローカルサーバーにのみ HTTP を許可します。"
+        AppLanguage.KOREAN -> "프로젝트의 HTTP 시작 주소와 필요한 로컬 서버에만 HTTP를 허용합니다."
+    }
+
+    val cleartextNoneHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "同时禁止本机 HTTP 服务。依赖本机服务器的项目将无法加载。"
+        AppLanguage.ENGLISH -> "Also blocks local HTTP servers. Projects that rely on them cannot load."
+        AppLanguage.ARABIC -> "يحظر خوادم HTTP المحلية أيضًا. لن تعمل المشاريع التي تعتمد عليها."
+        AppLanguage.PORTUGUESE -> "Também bloqueia servidores HTTP locais. Projetos que dependem deles não serão carregados."
+        AppLanguage.SPANISH -> "También bloquea los servidores HTTP locales. Los proyectos que los necesiten no se cargarán."
+        AppLanguage.FRENCH -> "Bloque aussi les serveurs HTTP locaux. Les projets qui en dépendent ne pourront pas se charger."
+        AppLanguage.GERMAN -> "Blockiert auch lokale HTTP-Server. Davon abhängige Projekte werden nicht geladen."
+        AppLanguage.RUSSIAN -> "Блокируются и локальные HTTP-серверы. Зависящие от них проекты не загрузятся."
+        AppLanguage.JAPANESE -> "ローカル HTTP サーバーも禁止します。依存するプロジェクトは読み込めません。"
+        AppLanguage.KOREAN -> "로컬 HTTP 서버도 차단합니다. 이 서버가 필요한 프로젝트는 로드되지 않습니다."
+    }
+
+    val cleartextHostsLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "允许 HTTP 的域名或 IP"
+        AppLanguage.ENGLISH -> "HTTP domains or IP addresses"
+        AppLanguage.ARABIC -> "النطاقات أو عناوين IP المسموح بها عبر HTTP"
+        AppLanguage.PORTUGUESE -> "Domínios ou IPs com HTTP permitido"
+        AppLanguage.SPANISH -> "Dominios o IP permitidos para HTTP"
+        AppLanguage.FRENCH -> "Domaines ou IP autorisés en HTTP"
+        AppLanguage.GERMAN -> "Domains oder IPs für HTTP"
+        AppLanguage.RUSSIAN -> "Домены или IP для HTTP"
+        AppLanguage.JAPANESE -> "HTTP を許可するドメインまたは IP"
+        AppLanguage.KOREAN -> "HTTP 허용 도메인 또는 IP"
+    }
+
+    val cleartextHostsHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "每行一个，只匹配完整地址。请勿填写协议、端口、路径或通配符。"
+        AppLanguage.ENGLISH -> "One exact host per line. Omit schemes, ports, paths and wildcards."
+        AppLanguage.ARABIC -> "مضيف مطابق واحد في كل سطر دون بروتوكول أو منفذ أو مسار أو أحرف بدل."
+        AppLanguage.PORTUGUESE -> "Um host exato por linha, sem protocolo, porta, caminho ou curinga."
+        AppLanguage.SPANISH -> "Un host exacto por línea, sin protocolo, puerto, ruta ni comodines."
+        AppLanguage.FRENCH -> "Un hôte exact par ligne, sans protocole, port, chemin ni joker."
+        AppLanguage.GERMAN -> "Ein exakter Host pro Zeile, ohne Protokoll, Port, Pfad oder Platzhalter."
+        AppLanguage.RUSSIAN -> "По одному точному адресу в строке, без протокола, порта, пути и подстановочных знаков."
+        AppLanguage.JAPANESE -> "1 行に 1 ホストを指定します。プロトコル、ポート、パス、ワイルドカードは使用できません。"
+        AppLanguage.KOREAN -> "한 줄에 정확한 호스트 하나를 입력하세요. 프로토콜, 포트, 경로, 와일드카드는 제외하세요."
+    }
+
+    val cleartextInvalid: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "请填写有效的域名或 IP 地址。"
+        AppLanguage.ENGLISH -> "Enter valid domain names or IP addresses."
+        AppLanguage.ARABIC -> "أدخل أسماء نطاقات أو عناوين IP صالحة."
+        AppLanguage.PORTUGUESE -> "Insira nomes de domínio ou endereços IP válidos."
+        AppLanguage.SPANISH -> "Introduce nombres de dominio o direcciones IP válidos."
+        AppLanguage.FRENCH -> "Saisissez des noms de domaine ou des adresses IP valides."
+        AppLanguage.GERMAN -> "Gültige Domains oder IP-Adressen eingeben."
+        AppLanguage.RUSSIAN -> "Укажите действительные домены или IP-адреса."
+        AppLanguage.JAPANESE -> "有効なドメイン名または IP アドレスを入力してください。"
+        AppLanguage.KOREAN -> "올바른 도메인 이름 또는 IP 주소를 입력하세요."
+    }
+
+    val cleartextRisk: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "任何地址都可以使用 HTTP。传输的内容可能被他人读取或篡改。"
+        AppLanguage.ENGLISH -> "HTTP is allowed for every host. Others may read or alter data in transit."
+        AppLanguage.ARABIC -> "يُسمح بـ HTTP لجميع المضيفين. قد يقرأ آخرون البيانات أو يعدّلونها أثناء النقل."
+        AppLanguage.PORTUGUESE -> "HTTP permitido para todos os hosts. Terceiros podem ler ou alterar os dados em trânsito."
+        AppLanguage.SPANISH -> "Se permite HTTP para todos los hosts. Otros pueden leer o modificar los datos en tránsito."
+        AppLanguage.FRENCH -> "HTTP est autorisé pour tous les hôtes. Des tiers peuvent lire ou modifier les données en transit."
+        AppLanguage.GERMAN -> "HTTP ist für alle Hosts erlaubt. Dritte können übertragene Daten lesen oder verändern."
+        AppLanguage.RUSSIAN -> "HTTP разрешён для всех адресов. Данные могут быть прочитаны или изменены при передаче."
+        AppLanguage.JAPANESE -> "すべてのホストに HTTP を許可します。通信内容を第三者に読み取られたり改ざんされたりする恐れがあります。"
+        AppLanguage.KOREAN -> "모든 호스트에 HTTP를 허용합니다. 전송 중인 데이터가 노출되거나 변조될 수 있습니다."
+    }
+
+    val cleartextRequired: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "以下 HTTP 地址被阻止，项目可能无法启动。请检查明文流量策略。"
+        AppLanguage.ENGLISH -> "These HTTP hosts are blocked. The project may fail to start. Check the cleartext traffic policy."
+        AppLanguage.ARABIC -> "مضيفو HTTP هؤلاء محظورون. قد يتعذر تشغيل المشروع. راجع سياسة البيانات غير المشفرة."
+        AppLanguage.PORTUGUESE -> "Estes hosts HTTP estão bloqueados. O projeto pode não iniciar. Verifique a política de tráfego sem criptografia."
+        AppLanguage.SPANISH -> "Estos hosts HTTP están bloqueados. El proyecto podría no iniciarse. Revisa la política de tráfico sin cifrar."
+        AppLanguage.FRENCH -> "Ces hôtes HTTP sont bloqués. Le projet risque de ne pas démarrer. Vérifiez la politique de trafic en clair."
+        AppLanguage.GERMAN -> "Diese HTTP-Hosts sind blockiert. Das Projekt startet möglicherweise nicht. Prüfen Sie die HTTP-Richtlinie."
+        AppLanguage.RUSSIAN -> "Эти HTTP-адреса заблокированы. Проект может не запуститься. Проверьте политику незашифрованного трафика."
+        AppLanguage.JAPANESE -> "次の HTTP ホストはブロックされています。起動できない場合があります。平文通信の設定を確認してください。"
+        AppLanguage.KOREAN -> "다음 HTTP 호스트가 차단되어 프로젝트가 시작되지 않을 수 있습니다. 평문 트래픽 정책을 확인하세요."
+    }
+
+    val cleartextHttpHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "以下地址使用未加密的 HTTP。建议改用 HTTPS。"
+        AppLanguage.ENGLISH -> "These hosts use unencrypted HTTP. Use HTTPS where possible."
+        AppLanguage.ARABIC -> "تستخدم هذه العناوين HTTP غير المشفر. استخدم HTTPS إن أمكن."
+        AppLanguage.PORTUGUESE -> "Estes hosts usam HTTP sem criptografia. Prefira HTTPS."
+        AppLanguage.SPANISH -> "Estos hosts usan HTTP sin cifrar. Usa HTTPS si es posible."
+        AppLanguage.FRENCH -> "Ces hôtes utilisent HTTP en clair. Préférez HTTPS."
+        AppLanguage.GERMAN -> "Diese Hosts verwenden unverschlüsseltes HTTP. Verwenden Sie möglichst HTTPS."
+        AppLanguage.RUSSIAN -> "Эти адреса используют незашифрованный HTTP. По возможности используйте HTTPS."
+        AppLanguage.JAPANESE -> "以下のホストは平文 HTTP を使用します。可能な限り HTTPS を使用してください。"
+        AppLanguage.KOREAN -> "다음 호스트는 암호화되지 않은 HTTP를 사용합니다. 가능하면 HTTPS를 사용하세요."
+    }
+
     val cleartextTrafficAllowed: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "允许明文流量"
         AppLanguage.ENGLISH -> "Allow Cleartext Traffic"
@@ -2021,16 +2203,42 @@ object StringsC {
     }
 
     val preflightPackageAutoMessage: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "导出时会根据应用名称生成包名。正式分发前建议设置稳定包名。"
-        AppLanguage.ENGLISH -> "The package name will be generated from the app name during export. Set a stable package name before distribution."
-        AppLanguage.ARABIC -> "سيتم إنشاء اسم الحزمة من اسم التطبيق أثناء التصدير. يوصى بتحديد اسم حزمة ثابت قبل التوزيع."
-        AppLanguage.PORTUGUESE -> "O nome do pacote será gerado a partir do nome do app durante a exportação. Defina um nome de pacote estável antes da distribuição."
-        AppLanguage.SPANISH -> "El nombre del paquete se generará a partir del nombre de la app durante la exportación. Establezca un nombre de paquete estable antes de la distribución."
-        AppLanguage.FRENCH -> "Le nom du paquet sera généré à partir du nom de l'application lors de l'export. Définissez un nom de paquet stable avant la distribution."
-        AppLanguage.GERMAN -> "Der Paketname wird beim Export aus dem App-Namen generiert. Legen Sie vor der Verteilung einen stabilen Paketnamen fest."
-        AppLanguage.RUSSIAN -> "Имя пакета будет сгенерировано из имени приложения при экспорте. Установите стабильное имя пакета перед распространением."
-        AppLanguage.JAPANESE -> "エクスポート時にアプリ名からパッケージ名が生成されます。配布前に安定したパッケージ名を設定してください。"
-        AppLanguage.KOREAN -> "내보낼 때 앱 이름에서 패키지 이름이 생성됩니다. 배포 전에 안정적인 패키지 이름을 설정하세요."
+        AppLanguage.CHINESE -> "首次构建后会保留自动包名。更新已发布应用时，请核对包名和签名。"
+        AppLanguage.ENGLISH -> "The first build saves the automatic package name. Check the package name and signing key before updating a published app."
+        AppLanguage.ARABIC -> "يُحفظ اسم الحزمة التلقائي بعد أول بناء. تحقّق من اسم الحزمة ومفتاح التوقيع قبل تحديث تطبيق منشور."
+        AppLanguage.PORTUGUESE -> "A primeira compilação salva o nome automático do pacote. Confira o nome do pacote e a chave de assinatura antes de atualizar um app publicado."
+        AppLanguage.SPANISH -> "La primera compilación guarda el nombre automático del paquete. Comprueba el nombre del paquete y la clave de firma antes de actualizar una aplicación publicada."
+        AppLanguage.FRENCH -> "La première compilation enregistre le nom de paquet automatique. Vérifiez ce nom et la clé de signature avant de mettre à jour une application publiée."
+        AppLanguage.GERMAN -> "Der erste Build speichert den automatischen Paketnamen. Prüfe vor dem Update einer veröffentlichten App den Paketnamen und den Signaturschlüssel."
+        AppLanguage.RUSSIAN -> "При первой сборке сохраняется автоматически созданное имя пакета. Перед обновлением опубликованного приложения проверьте имя пакета и ключ подписи."
+        AppLanguage.JAPANESE -> "初回ビルドで自動生成されたパッケージ名が保存されます。公開済みアプリの更新前にパッケージ名と署名鍵を確認してください。"
+        AppLanguage.KOREAN -> "첫 빌드 후 자동 패키지 이름이 저장됩니다. 게시한 앱을 업데이트하기 전에 패키지 이름과 서명 키를 확인하세요."
+    }
+
+    val preflightPackageConflict: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "其他项目也在使用此包名"
+        AppLanguage.ENGLISH -> "Another project uses this package name"
+        AppLanguage.ARABIC -> "يستخدم مشروع آخر اسم الحزمة هذا"
+        AppLanguage.PORTUGUESE -> "Outro projeto usa este nome de pacote"
+        AppLanguage.SPANISH -> "Otro proyecto usa este nombre de paquete"
+        AppLanguage.FRENCH -> "Un autre projet utilise ce nom de paquet"
+        AppLanguage.GERMAN -> "Ein anderes Projekt verwendet diesen Paketnamen"
+        AppLanguage.RUSSIAN -> "Другое приложение использует это имя пакета"
+        AppLanguage.JAPANESE -> "同じパッケージ名を使うプロジェクトがあります"
+        AppLanguage.KOREAN -> "다른 프로젝트가 이 패키지 이름을 사용합니다"
+    }
+
+    val preflightPackageConflictMessage: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "安装时可能会替换「%s」或因签名不同而失败。如需同时安装，请为新项目设置其他包名。"
+        AppLanguage.ENGLISH -> "Installation may replace “%s” or fail if the signatures differ. To install both, give the new project a different package name."
+        AppLanguage.ARABIC -> "قد يحل التطبيق محل «%s» أو يفشل التثبيت إذا اختلف التوقيع. لتثبيت التطبيقين، اختر اسم حزمة آخر للمشروع الجديد."
+        AppLanguage.PORTUGUESE -> "A instalação pode substituir “%s” ou falhar se as assinaturas forem diferentes. Para instalar ambos, use outro nome de pacote no novo projeto."
+        AppLanguage.SPANISH -> "La instalación puede sustituir a «%s» o fallar si las firmas difieren. Para instalar ambas aplicaciones, usa otro nombre de paquete en el proyecto nuevo."
+        AppLanguage.FRENCH -> "L’installation peut remplacer « %s » ou échouer si les signatures diffèrent. Pour installer les deux, choisissez un autre nom de paquet pour le nouveau projet."
+        AppLanguage.GERMAN -> "Die Installation kann „%s“ ersetzen oder bei abweichender Signatur fehlschlagen. Wähle für das neue Projekt einen anderen Paketnamen, um beide Apps zu installieren."
+        AppLanguage.RUSSIAN -> "Установка может заменить «%s» или завершиться ошибкой из-за разных подписей. Чтобы установить оба приложения, задайте новому проекту другое имя пакета."
+        AppLanguage.JAPANESE -> "「%s」が上書きされるか、署名の違いでインストールに失敗する場合があります。両方を使うには新しいプロジェクトに別のパッケージ名を設定してください。"
+        AppLanguage.KOREAN -> "설치 시 “%s” 앱이 교체되거나 서명이 다르면 설치에 실패할 수 있습니다. 두 앱을 모두 설치하려면 새 프로젝트에 다른 패키지 이름을 지정하세요."
     }
 
     val preflightIconMissingTitle: String get() = when (Strings.lang) {
@@ -2319,30 +2527,30 @@ object StringsC {
         AppLanguage.KOREAN -> "다음 시작"
     }
 
-    val exactAlarmPermissionHint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "需要精确闹钟权限才能准时启动，点击前往设置"
-        AppLanguage.ENGLISH -> "Exact alarm permission required for on-time launch, tap to open settings"
-        AppLanguage.ARABIC -> "يلزم إذن المنبه الدقيق للتشغيل في الوقت المحدد، انقر لفتح الإعدادات"
-        AppLanguage.PORTUGUESE -> "Permissão de alarme exato necessária para início pontual, toque para abrir as configurações"
-        AppLanguage.SPANISH -> "Se requiere permiso de alarma exacta para inicio puntual, toque para abrir configuración"
-        AppLanguage.FRENCH -> "Permission d'alarme exacte requise pour un lancement à l'heure, appuyez pour ouvrir les paramètres"
-        AppLanguage.GERMAN -> "Berechtigung für exakten Alarm für pünktlichen Start erforderlich, tippen, um Einstellungen zu öffnen"
-        AppLanguage.RUSSIAN -> "Для запуска вовремя требуется разрешение на точный будильник, нажмите, чтобы открыть настройки"
-        AppLanguage.JAPANESE -> "時刻通りの起動には正確なアラーム権限が必要です、タップして設定を開く"
-        AppLanguage.KOREAN -> "정시 시작을 위해 정확한 알람 권한이 필요합니다, 탭하여 설정 열기"
+    val exactAlarmSettings: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "精确闹钟"
+        AppLanguage.ENGLISH -> "Exact alarms"
+        AppLanguage.ARABIC -> "المنبهات الدقيقة"
+        AppLanguage.PORTUGUESE -> "Alarmes exatos"
+        AppLanguage.SPANISH -> "Alarmas exactas"
+        AppLanguage.FRENCH -> "Alarmes exactes"
+        AppLanguage.GERMAN -> "Exakte Alarme"
+        AppLanguage.RUSSIAN -> "Точные будильники"
+        AppLanguage.JAPANESE -> "正確なアラーム"
+        AppLanguage.KOREAN -> "정확한 알람"
     }
 
-    val batteryOptimizationHint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "建议关闭电池优化以保证自启动可靠触发，点击前往设置"
-        AppLanguage.ENGLISH -> "Disable battery optimization for reliable auto start, tap to open settings"
-        AppLanguage.ARABIC -> "قم بتعطيل تحسين البطارية لضمان التشغيل التلقائي الموثوق، انقر لفتح الإعدادات"
-        AppLanguage.PORTUGUESE -> "Desative a otimização de bateria para início automático confiável, toque para abrir as configurações"
-        AppLanguage.SPANISH -> "Desactive la optimización de batería para inicio automático confiable, toque para abrir configuración"
-        AppLanguage.FRENCH -> "Désactivez l'optimisation de batterie pour un démarrage automatique fiable, appuyez pour ouvrir les paramètres"
-        AppLanguage.GERMAN -> "Batterieoptimierung für zuverlässigen Autostart deaktivieren, tippen, um Einstellungen zu öffnen"
-        AppLanguage.RUSSIAN -> "Отключите оптимизацию батареи для надёжного автозапуска, нажмите, чтобы открыть настройки"
-        AppLanguage.JAPANESE -> "確実な自動起動のためバッテリー最適化を無効にしてください、タップして設定を開く"
-        AppLanguage.KOREAN -> "신뢰할 수 있는 자동 시작을 위해 배터리 최적화를 비활성화하세요, 탭하여 설정 열기"
+    val batteryOptimizationSettings: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "电池优化"
+        AppLanguage.ENGLISH -> "Battery optimization"
+        AppLanguage.ARABIC -> "تحسين البطارية"
+        AppLanguage.PORTUGUESE -> "Otimização da bateria"
+        AppLanguage.SPANISH -> "Optimización de batería"
+        AppLanguage.FRENCH -> "Optimisation de la batterie"
+        AppLanguage.GERMAN -> "Akkuoptimierung"
+        AppLanguage.RUSSIAN -> "Оптимизация батареи"
+        AppLanguage.JAPANESE -> "バッテリーの最適化"
+        AppLanguage.KOREAN -> "배터리 최적화"
     }
 
     val bootDelay: String get() = when (Strings.lang) {
@@ -2356,19 +2564,6 @@ object StringsC {
         AppLanguage.RUSSIAN -> "Задержка загрузки"
         AppLanguage.JAPANESE -> "起動遅延"
         AppLanguage.KOREAN -> "부팅 지연"
-    }
-
-    val oemAutoStartHint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "检测到 %s 系统，请在手机管家中将本应用加入自启动白名单，否则系统可能阻止自启动"
-        AppLanguage.ENGLISH -> "%s system detected. Please add this app to auto-start whitelist in phone manager to prevent system from blocking auto start"
-        AppLanguage.ARABIC -> "تم اكتشاف نظام %s. يرجى إضافة هذا التطبيق إلى القائمة البيضاء للتشغيل التلقائي في مدير الهاتف"
-        AppLanguage.PORTUGUESE -> "Sistema %s detectado. Adicione este app à lista branca de início automático no gerenciador do telefone para evitar que o sistema bloqueie o início automático"
-        AppLanguage.SPANISH -> "Sistema %s detectado. Agregue esta app a la lista blanca de inicio automático en el administrador del teléfono para evitar que el sistema bloquee el inicio automático"
-        AppLanguage.FRENCH -> "Système %s détecté. Ajoutez cette application à la liste blanche de démarrage automatique dans le gestionnaire du téléphone pour empêcher le système de bloquer le démarrage automatique"
-        AppLanguage.GERMAN -> "%s-System erkannt. Bitte diese App zur Autostart-Whitelist im Telefon-Manager hinzufügen, damit das System den Autostart nicht blockiert"
-        AppLanguage.RUSSIAN -> "Обнаружена система %s. Добавьте это приложение в белый список автозапуска в диспетчере телефона, чтобы система не блокировала автозапуск"
-        AppLanguage.JAPANESE -> "%sシステムを検出しました。システムが自動起動をブロックしないよう、電話マネージャーでこのアプリを自動起動ホワイトリストに追加してください"
-        AppLanguage.KOREAN -> "%s 시스템이 감지되었습니다. 시스템이 자동 시작을 차단하지 않도록 전화 관리자에서 이 앱을 자동 시작 화이트리스트에 추가하세요"
     }
 
     val selectAnnouncementStyle: String get() = when (Strings.lang) {
@@ -3911,32 +4106,6 @@ object StringsC {
         AppLanguage.KOREAN -> "커스텀 인증서를 제거하시겠습니까? 서명에 자동 생성된 인증서가 사용됩니다."
     }
 
-    val supportedKeystoreFormats: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "支持 .p12 / .pfx / .jks / .keystore 格式"
-        AppLanguage.ENGLISH -> "Supports .p12 / .pfx / .jks / .keystore formats"
-        AppLanguage.ARABIC -> "يدعم صيغ .p12 / .pfx / .jks / .keystore"
-        AppLanguage.PORTUGUESE -> "Suporta formatos .p12 / .pfx / .jks / .keystore"
-        AppLanguage.SPANISH -> "Soporta formatos .p12 / .pfx / .jks / .keystore"
-        AppLanguage.FRENCH -> "Prend en charge les formats .p12 / .pfx / .jks / .keystore"
-        AppLanguage.GERMAN -> "Unterstützt .p12 / .pfx / .jks / .keystore Formate"
-        AppLanguage.RUSSIAN -> "Поддерживает форматы .p12 / .pfx / .jks / .keystore"
-        AppLanguage.JAPANESE -> ".p12 / .pfx / .jks / .keystore 形式に対応"
-        AppLanguage.KOREAN -> ".p12 / .pfx / .jks / .keystore 형식 지원"
-    }
-
-    val customSigningNote: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "自定义签名为全局设置，导入后所有新打包的 APK 都将使用此证书签名"
-        AppLanguage.ENGLISH -> "Custom signing is a global setting. All newly built APKs will use this certificate"
-        AppLanguage.ARABIC -> "التوقيع المخصص إعداد عام. جميع ملفات APK المبنية حديثًا ستستخدم هذه الشهادة"
-        AppLanguage.PORTUGUESE -> "A assinatura personalizada é uma configuração global. Todos os APKs recém-construídos usarão este certificado"
-        AppLanguage.SPANISH -> "La firma personalizada es una configuración global. Todos los APK recién construidos usarán este certificado"
-        AppLanguage.FRENCH -> "La signature personnalisée est un paramètre global. Tous les APK nouvellement construits utiliseront ce certificat"
-        AppLanguage.GERMAN -> "Benutzerdefinierte Signatur ist eine globale Einstellung. Alle neu erstellten APKs verwenden dieses Zertifikat"
-        AppLanguage.RUSSIAN -> "Пользовательская подпись — глобальная настройка. Все новые APK будут использовать этот сертификат"
-        AppLanguage.JAPANESE -> "カスタム署名はグローバル設定です。新しくビルドされたすべてのAPKがこの証明書を使用します"
-        AppLanguage.KOREAN -> "커스텀 서명은 전역 설정입니다. 새로 빌드된 모든 APK가 이 인증서를 사용합니다"
-    }
-
     val signingSchemeTitle: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "签名方案"
         AppLanguage.ENGLISH -> "Signing Schemes"
@@ -3948,19 +4117,6 @@ object StringsC {
         AppLanguage.RUSSIAN -> "Схемы подписи"
         AppLanguage.JAPANESE -> "署名スキーム"
         AppLanguage.KOREAN -> "서명 스킴"
-    }
-
-    val signingSchemeNote: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "选择要使用的 APK 签名方案。方案为全局设置，作用于所有新打包的 APK"
-        AppLanguage.ENGLISH -> "Choose which APK signature schemes to apply. This is a global setting affecting all newly built APKs"
-        AppLanguage.ARABIC -> "اختر مخططات توقيع APK المراد تطبيقها. هذا إعداد عام يؤثر على جميع ملفات APK المبنية حديثًا"
-        AppLanguage.PORTUGUESE -> "Escolha quais esquemas de assinatura do APK aplicar. Esta é uma configuração global que afeta todos os APKs recém-construídos"
-        AppLanguage.SPANISH -> "Elige qué esquemas de firma del APK aplicar. Esta es una configuración global que afecta a todos los APK recién construidos"
-        AppLanguage.FRENCH -> "Choisissez les schémas de signature de l'APK à appliquer. Il s'agit d'un paramètre global affectant tous les APK nouvellement construits"
-        AppLanguage.GERMAN -> "Wählen Sie, welche APK-Signaturschemata angewendet werden sollen. Dies ist eine globale Einstellung, die alle neu erstellten APKs betrifft"
-        AppLanguage.RUSSIAN -> "Выберите схемы подписи APK для применения. Это глобальная настройка, влияющая на все новые APK"
-        AppLanguage.JAPANESE -> "適用するAPK署名スキームを選択してください。これは新しくビルドされるすべてのAPKに影響するグローバル設定です"
-        AppLanguage.KOREAN -> "적용할 APK 서명 스킴을 선택하세요. 이것은 새로 빌드되는 모든 APK에 영향을 미치는 전역 설정입니다"
     }
 
     val signingSchemeV1Title: String get() = when (Strings.lang) {
@@ -4455,19 +4611,6 @@ object StringsC {
         AppLanguage.RUSSIAN -> "Текущий User-Agent"
         AppLanguage.JAPANESE -> "現在のUser-Agent"
         AppLanguage.KOREAN -> "현재 User-Agent"
-    }
-
-    val bypassWebViewDetection: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "部分网站会检测 WebView 并阻止访问，选择浏览器伪装可绕过检测"
-        AppLanguage.ENGLISH -> "Some sites detect WebView and block access. Browser disguise can bypass detection"
-        AppLanguage.ARABIC -> "تكتشف بعض المواقع WebView وتحظر الوصول. يمكن لتمويه المتصفح تجاوز الاكتشاف"
-        AppLanguage.PORTUGUESE -> "Alguns sites detectam o WebView e bloqueiam o acesso. O disfarce de navegador pode contornar a detecção"
-        AppLanguage.SPANISH -> "Algunos sitios detectan el WebView y bloquean el acceso. El disfraz de navegador puede evitar la detección"
-        AppLanguage.FRENCH -> "Certains sites détectent le WebView et bloquent l'accès. Le déguisement de navigateur peut contourner la détection"
-        AppLanguage.GERMAN -> "Einige Seiten erkennen WebView und blockieren den Zugriff. Browser-Tarnung kann die Erkennung umgehen"
-        AppLanguage.RUSSIAN -> "Некоторые сайты обнаруживают WebView и блокируют доступ. Маскировка браузера может обойти обнаружение"
-        AppLanguage.JAPANESE -> "一部のサイトはWebViewを検出してアクセスをブロックします。ブラウザ偽装で検出を回避できます"
-        AppLanguage.KOREAN -> "일부 사이트는 WebView를 감지하고 접근을 차단합니다. 브라우저 위장으로 감지를 우회할 수 있습니다"
     }
 
     val fileLabel: String get() = when (Strings.lang) {
@@ -5666,19 +5809,6 @@ object StringsC {
         AppLanguage.KOREAN -> "중지"
     }
 
-    val backgroundRunBatteryAutoHint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "生成的应用首次启动时会请求一次电池优化豁免，防止后台服务被系统回收"
-        AppLanguage.ENGLISH -> "The generated app asks once on first launch to be exempted from battery optimization, preventing the system from reclaiming it"
-        AppLanguage.ARABIC -> "يطلب التطبيق المُنشأ مرة واحدة عند أول تشغيل إعفاءه من تحسين البطارية لمنع النظام من إنهائه"
-        AppLanguage.PORTUGUESE -> "O app gerado solicita uma vez, no primeiro arranque, isenção da otimização de bateria para evitar que o sistema o encerre"
-        AppLanguage.SPANISH -> "La app generada solicita una vez, en el primer inicio, la exención de optimización de batería para evitar que el sistema la cierre"
-        AppLanguage.FRENCH -> "L'app générée demande une fois, au premier lancement, l'exemption d'optimisation de batterie pour éviter que le système ne la tue"
-        AppLanguage.GERMAN -> "Die generierte App fragt beim ersten Start einmalig nach einer Akkuoptimierungs-Ausnahme, damit das System den Dienst nicht beendet"
-        AppLanguage.RUSSIAN -> "Сгенерированное приложение при первом запуске один раз запросит исключение из оптимизации батареи, чтобы система не выгружала службу"
-        AppLanguage.JAPANESE -> "生成されたアプリは初回起動時に一度だけバッテリー最適化の除外を求め、システムによる終了を防ぎます"
-        AppLanguage.KOREAN -> "생성된 앱은 첫 실행 시 한 번만 배터리 최적화 제외를 요청하여 시스템이 서비스를 종료하지 않도록 합니다"
-    }
-
     val backgroundRunActiveSummary: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "常驻服务 · 划卡自动重启"
         AppLanguage.ENGLISH -> "Persistent service · auto-restarts"
@@ -5706,16 +5836,184 @@ object StringsC {
     }
 
     val notificationConfigTitle: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "通知"
-        AppLanguage.ENGLISH -> "Notifications"
-        AppLanguage.ARABIC -> "الإشعارات"
-        AppLanguage.PORTUGUESE -> "Notificações"
-        AppLanguage.SPANISH -> "Notificaciones"
-        AppLanguage.FRENCH -> "Notifications"
-        AppLanguage.GERMAN -> "Benachrichtigungen"
-        AppLanguage.RUSSIAN -> "Уведомления"
-        AppLanguage.JAPANESE -> "通知"
-        AppLanguage.KOREAN -> "알림"
+        AppLanguage.CHINESE -> "智能通知"
+        AppLanguage.ENGLISH -> "Smart notifications"
+        AppLanguage.ARABIC -> "الإشعارات الذكية"
+        AppLanguage.PORTUGUESE -> "Notificações inteligentes"
+        AppLanguage.SPANISH -> "Notificaciones inteligentes"
+        AppLanguage.FRENCH -> "Notifications intelligentes"
+        AppLanguage.GERMAN -> "Intelligente Benachrichtigungen"
+        AppLanguage.RUSSIAN -> "Умные уведомления"
+        AppLanguage.JAPANESE -> "スマート通知"
+        AppLanguage.KOREAN -> "스마트 알림"
+    }
+    val smartHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "自动接收网页通知。网站有消息接口时，可在高级设置中添加。"
+        AppLanguage.ENGLISH -> "Receive website notifications automatically. Add a message endpoint in advanced settings if your site provides one."
+        AppLanguage.ARABIC -> "استقبل إشعارات الموقع تلقائيًا. أضف خدمة الرسائل في الإعدادات المتقدمة إن توفرت."
+        AppLanguage.PORTUGUESE -> "Receba avisos do site automaticamente. Adicione a API de mensagens nas opções avançadas, se disponível."
+        AppLanguage.SPANISH -> "Recibe avisos de la web automáticamente. Si ofrece una API de mensajes, añádela en los ajustes avanzados."
+        AppLanguage.FRENCH -> "Recevez automatiquement les notifications du site. Ajoutez son API de messages dans les réglages avancés si nécessaire."
+        AppLanguage.GERMAN -> "Website-Mitteilungen automatisch empfangen. Eine Nachrichten-API lässt sich in den erweiterten Einstellungen hinzufügen."
+        AppLanguage.RUSSIAN -> "Получайте уведомления сайта автоматически. При наличии API сообщений добавьте его в расширенных настройках."
+        AppLanguage.JAPANESE -> "サイトの通知を自動で受信します。メッセージ API があれば詳細設定で追加できます。"
+        AppLanguage.KOREAN -> "웹사이트 알림을 자동으로 받습니다. 메시지 API가 있다면 고급 설정에서 추가하세요."
+    }
+    val smartWebConsent: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "在 {browser} 中确认订阅或取消订阅。应用退出后，网站仍可通过系统发送通知。点击通知会在浏览器中打开网站。此设置对该浏览器中的整个网站生效。"
+        AppLanguage.ENGLISH -> "Confirm your subscription or unsubscribe in {browser}. The site can send notifications after this app exits. Clicking one opens the site in your browser. This affects the whole site in that browser."
+        AppLanguage.ARABIC -> "أكّد الاشتراك أو ألغِه في {browser}. يمكن للموقع إرسال إشعارات بعد إغلاق التطبيق. يفتح النقر عليها الموقع في المتصفح. ينطبق هذا الإعداد على الموقع بأكمله في ذلك المتصفح."
+        AppLanguage.PORTUGUESE -> "Confirme ou cancele a inscrição no {browser}. O site pode enviar notificações após o fechamento do app. Um clique abre o site no navegador. A opção vale para todo o site nesse navegador."
+        AppLanguage.SPANISH -> "Confirma o cancela la suscripción en {browser}. El sitio puede enviar notificaciones al cerrar la aplicación. Al pulsarlas se abre el sitio en el navegador. Afecta a todo el sitio en ese navegador."
+        AppLanguage.FRENCH -> "Confirmez ou annulez l’abonnement dans {browser}. Le site peut envoyer des notifications après la fermeture de l’application. Un clic ouvre le site dans le navigateur. Ce réglage concerne tout le site dans ce navigateur."
+        AppLanguage.GERMAN -> "Abo in {browser} bestätigen oder beenden. Die Website kann nach Beenden der App Mitteilungen senden. Ein Klick öffnet sie im Browser. Dies gilt für die gesamte Website in diesem Browser."
+        AppLanguage.RUSSIAN -> "Подтвердите или отмените подписку в {browser}. Сайт сможет отправлять уведомления после выхода из приложения. Нажатие откроет сайт в браузере. Настройка действует для всего сайта в этом браузере."
+        AppLanguage.JAPANESE -> "{browser} で購読または解除を確認してください。アプリの終了後もサイトから通知が届きます。クリックするとブラウザでサイトが開きます。この設定はそのブラウザ内のサイト全体に適用されます。"
+        AppLanguage.KOREAN -> "{browser}에서 구독하거나 해지하세요. 앱 종료 후에도 사이트에서 알림을 보낼 수 있습니다. 알림을 누르면 브라우저에서 사이트가 열립니다. 해당 브라우저의 사이트 전체에 적용됩니다."
+    }
+    val smartLocalReceiver: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "使用应用后台接收"
+        AppLanguage.ENGLISH -> "Use the app’s background receiver"
+        AppLanguage.ARABIC -> "استقبال عبر التطبيق في الخلفية"
+        AppLanguage.PORTUGUESE -> "Receber pelo app em segundo plano"
+        AppLanguage.SPANISH -> "Recibir en segundo plano con la app"
+        AppLanguage.FRENCH -> "Recevoir via l’application en arrière-plan"
+        AppLanguage.GERMAN -> "Im Hintergrund über die App empfangen"
+        AppLanguage.RUSSIAN -> "Получать через приложение в фоне"
+        AppLanguage.JAPANESE -> "アプリのバックグラウンド受信を使う"
+        AppLanguage.KOREAN -> "앱에서 백그라운드로 받기"
+    }
+    val smartPushConsent: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "允许 UnifiedPush 在收到消息时唤醒应用？下方网站将获得此设备的推送订阅地址和公钥。"
+        AppLanguage.ENGLISH -> "Allow UnifiedPush to wake this app on new messages? The site below will receive this device’s subscription endpoint and public key."
+        AppLanguage.ARABIC -> "هل تسمح لـ UnifiedPush بتنشيط التطبيق عند وصول رسائل؟ سيحصل الموقع أدناه على عنوان الاشتراك والمفتاح العام."
+        AppLanguage.PORTUGUESE -> "Permitir que o UnifiedPush ative o app ao receber mensagens? O site abaixo receberá o endereço da inscrição e a chave pública."
+        AppLanguage.SPANISH -> "¿Permitir que UnifiedPush active la aplicación al recibir mensajes? El sitio recibirá la dirección de suscripción y la clave pública."
+        AppLanguage.FRENCH -> "Autoriser UnifiedPush à réveiller l’application à chaque message ? Le site recevra l’adresse de l’abonnement et la clé publique."
+        AppLanguage.GERMAN -> "Darf UnifiedPush die App bei Nachrichten aufwecken? Die Website erhält die Abo-Adresse und den öffentlichen Schlüssel."
+        AppLanguage.RUSSIAN -> "Разрешить UnifiedPush пробуждать приложение при получении сообщений? Сайт получит адрес подписки и открытый ключ."
+        AppLanguage.JAPANESE -> "新着時に UnifiedPush がアプリを起動することを許可しますか？下記のサイトに購読先と公開鍵を送信します。"
+        AppLanguage.KOREAN -> "메시지 수신 시 UnifiedPush가 앱을 깨우도록 허용할까요? 아래 사이트에 구독 주소와 공개 키가 전송됩니다."
+    }
+    val smartLiveConsent: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "允许退出应用后继续实时接收消息？系统会为当前用户创建任务，在登录期间运行独立接收器并保持网络连接。按 Ctrl + Alt + N 可停用。"
+        AppLanguage.ENGLISH -> "Keep receiving live alerts after quitting? A task for your account runs a separate receiver with an open network connection while signed in. Press Ctrl + Alt + N to disable it."
+        AppLanguage.ARABIC -> "متابعة استقبال التنبيهات الفورية بعد الخروج؟ تُنشأ مهمة لحسابك لتشغيل مستقبِل مستقل باتصال مستمر أثناء تسجيل الدخول. اضغط Ctrl + Alt + N لتعطيله."
+        AppLanguage.PORTUGUESE -> "Continuar recebendo alertas após sair? Uma tarefa da sua conta manterá um receptor conectado durante a sessão. Use Ctrl + Alt + N para desativar."
+        AppLanguage.SPANISH -> "¿Seguir recibiendo avisos en tiempo real tras salir? Una tarea de tu cuenta mantendrá un receptor conectado durante la sesión. Pulsa Ctrl + Alt + N para desactivarlo."
+        AppLanguage.FRENCH -> "Recevoir les alertes en direct après avoir quitté ? Une tâche de votre compte maintiendra un récepteur indépendant connecté durant la session. Ctrl + Alt + N pour le désactiver."
+        AppLanguage.GERMAN -> "Nach dem Beenden weiter Live-Meldungen erhalten? Eine Aufgabe für dein Konto hält während der Anmeldung einen separaten Empfänger mit dem Netz verbunden. Deaktivieren mit Ctrl + Alt + N."
+        AppLanguage.RUSSIAN -> "Получать уведомления сразу после выхода из приложения? Задача вашей учётной записи запустит отдельный приёмник с постоянным подключением на время сеанса. Отключить можно через Ctrl + Alt + N."
+        AppLanguage.JAPANESE -> "終了後もリアルタイムで通知を受け取りますか？ユーザータスクを作成し、ログイン中は専用の受信プロセスが通信を維持します。Ctrl + Alt + N で停止できます。"
+        AppLanguage.KOREAN -> "앱 종료 후에도 실시간 알림을 받으시겠어요? 계정에 작업이 만들어지고 로그인 중 별도 수신기가 연결을 유지합니다. Ctrl + Alt + N으로 해제할 수 있습니다."
+    }
+    val smartSchedule: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "允许系统在应用退出后约每 {minutes} 分钟检查一次新消息？这会创建用户定时任务。按 Ctrl + Alt + N 可更改设置。"
+        AppLanguage.ENGLISH -> "Allow the system to check for messages about every {minutes} minutes after you quit? This creates a scheduled task for your account. Press Ctrl + Alt + N to change this."
+        AppLanguage.ARABIC -> "هل تسمح للنظام بفحص الرسائل كل {minutes} دقيقة تقريبًا بعد الخروج؟ سيتم إنشاء مهمة مجدولة لحسابك. اضغط Ctrl + Alt + N للتغيير."
+        AppLanguage.PORTUGUESE -> "Permitir que o sistema verifique mensagens a cada {minutes} minutos após sair? Uma tarefa será agendada para sua conta. Use Ctrl + Alt + N para alterar."
+        AppLanguage.SPANISH -> "¿Permitir que el sistema busque mensajes cada {minutes} minutos tras salir? Se creará una tarea programada para tu cuenta. Pulsa Ctrl + Alt + N para cambiarlo."
+        AppLanguage.FRENCH -> "Autoriser le système à rechercher des messages environ toutes les {minutes} minutes après la fermeture ? Une tâche sera planifiée pour votre compte. Utilisez Ctrl + Alt + N pour modifier ce réglage."
+        AppLanguage.GERMAN -> "Soll das System nach dem Beenden etwa alle {minutes} Minuten Nachrichten abrufen? Dafür wird eine Aufgabe für dein Konto geplant. Ändern mit Ctrl + Alt + N."
+        AppLanguage.RUSSIAN -> "Проверять сообщения примерно каждые {minutes} мин. после выхода? Для вашей учётной записи будет создана задача по расписанию. Изменить настройку можно через Ctrl + Alt + N."
+        AppLanguage.JAPANESE -> "終了後も約 {minutes} 分ごとに新着を確認しますか？ユーザーの定期タスクを作成します。Ctrl + Alt + N で変更できます。"
+        AppLanguage.KOREAN -> "종료 후에도 약 {minutes}분마다 메시지를 확인할까요? 사용자 계정에 예약 작업이 생성됩니다. Ctrl + Alt + N으로 변경할 수 있습니다."
+    }
+    val smartBackground: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "后台接收消息"
+        AppLanguage.ENGLISH -> "Receive in background"
+        AppLanguage.ARABIC -> "الاستلام في الخلفية"
+        AppLanguage.PORTUGUESE -> "Receber em segundo plano"
+        AppLanguage.SPANISH -> "Recibir en segundo plano"
+        AppLanguage.FRENCH -> "Recevoir en arrière-plan"
+        AppLanguage.GERMAN -> "Im Hintergrund empfangen"
+        AppLanguage.RUSSIAN -> "Получать в фоне"
+        AppLanguage.JAPANESE -> "バックグラウンドで受信"
+        AppLanguage.KOREAN -> "백그라운드 수신"
+    }
+    val smartUnread: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "自动识别未读数变化"
+        AppLanguage.ENGLISH -> "Detect increases in unread count"
+        AppLanguage.ARABIC -> "اكتشاف زيادة الرسائل غير المقروءة"
+        AppLanguage.PORTUGUESE -> "Detectar aumento de não lidas"
+        AppLanguage.SPANISH -> "Detectar aumento de mensajes sin leer"
+        AppLanguage.FRENCH -> "Détecter la hausse des non-lus"
+        AppLanguage.GERMAN -> "Mehr ungelesene Nachrichten erkennen"
+        AppLanguage.RUSSIAN -> "Отслеживать рост непрочитанных"
+        AppLanguage.JAPANESE -> "未読数の増加を検出"
+        AppLanguage.KOREAN -> "읽지 않은 메시지 증가 감지"
+    }
+    val smartSound: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "通知声音"
+        AppLanguage.ENGLISH -> "Notification sound"
+        AppLanguage.ARABIC -> "صوت الإشعارات"
+        AppLanguage.PORTUGUESE -> "Som de notificação"
+        AppLanguage.SPANISH -> "Sonido de notificación"
+        AppLanguage.FRENCH -> "Son des notifications"
+        AppLanguage.GERMAN -> "Benachrichtigungston"
+        AppLanguage.RUSSIAN -> "Звук уведомлений"
+        AppLanguage.JAPANESE -> "通知音"
+        AppLanguage.KOREAN -> "알림 소리"
+    }
+    val smartVibrate: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "振动提醒"
+        AppLanguage.ENGLISH -> "Vibration"
+        AppLanguage.ARABIC -> "اهتزاز"
+        AppLanguage.PORTUGUESE -> "Vibração"
+        AppLanguage.SPANISH -> "Vibración"
+        AppLanguage.FRENCH -> "Vibration"
+        AppLanguage.GERMAN -> "Vibration"
+        AppLanguage.RUSSIAN -> "Вибрация"
+        AppLanguage.JAPANESE -> "バイブレーション"
+        AppLanguage.KOREAN -> "진동"
+    }
+    val smartBadge: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "应用角标"
+        AppLanguage.ENGLISH -> "App badge"
+        AppLanguage.ARABIC -> "شارة التطبيق"
+        AppLanguage.PORTUGUESE -> "Emblema do app"
+        AppLanguage.SPANISH -> "Insignia de la aplicación"
+        AppLanguage.FRENCH -> "Pastille de notification"
+        AppLanguage.GERMAN -> "App-Symbolindikator"
+        AppLanguage.RUSSIAN -> "Значок уведомлений"
+        AppLanguage.JAPANESE -> "アプリのバッジ"
+        AppLanguage.KOREAN -> "앱 배지"
+    }
+    val smartLinks: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "点击通知打开对应页面"
+        AppLanguage.ENGLISH -> "Open linked page on tap"
+        AppLanguage.ARABIC -> "فتح الصفحة عند النقر"
+        AppLanguage.PORTUGUESE -> "Abrir página ao tocar"
+        AppLanguage.SPANISH -> "Abrir página al tocar"
+        AppLanguage.FRENCH -> "Ouvrir la page au toucher"
+        AppLanguage.GERMAN -> "Verknüpfte Seite öffnen"
+        AppLanguage.RUSSIAN -> "Открывать страницу при нажатии"
+        AppLanguage.JAPANESE -> "タップして該当ページを開く"
+        AppLanguage.KOREAN -> "누르면 연결된 페이지 열기"
+    }
+    val smartUnreadLabel: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "未读消息"
+        AppLanguage.ENGLISH -> "Unread messages"
+        AppLanguage.ARABIC -> "رسائل غير مقروءة"
+        AppLanguage.PORTUGUESE -> "Mensagens não lidas"
+        AppLanguage.SPANISH -> "Mensajes sin leer"
+        AppLanguage.FRENCH -> "Messages non lus"
+        AppLanguage.GERMAN -> "Ungelesene Nachrichten"
+        AppLanguage.RUSSIAN -> "Непрочитанные сообщения"
+        AppLanguage.JAPANESE -> "未読メッセージ"
+        AppLanguage.KOREAN -> "읽지 않은 메시지"
+    }
+    val smartListening: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "正在接收消息"
+        AppLanguage.ENGLISH -> "Listening for messages"
+        AppLanguage.ARABIC -> "بانتظار الرسائل"
+        AppLanguage.PORTUGUESE -> "Aguardando mensagens"
+        AppLanguage.SPANISH -> "Esperando mensajes"
+        AppLanguage.FRENCH -> "En attente de messages"
+        AppLanguage.GERMAN -> "Warte auf Nachrichten"
+        AppLanguage.RUSSIAN -> "Ожидание сообщений"
+        AppLanguage.JAPANESE -> "メッセージを待機中"
+        AppLanguage.KOREAN -> "메시지 수신 대기 중"
     }
 
     val notificationTypeLabel: String get() = when (Strings.lang) {
@@ -5782,31 +6080,6 @@ object StringsC {
         AppLanguage.JAPANESE -> "WebSocket プッシュ"
         AppLanguage.KOREAN -> "WebSocket 푸시"
     }
-    val notificationWebApiDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "网页里的 new Notification() 直接映射为系统通知"
-        AppLanguage.ENGLISH -> "new Notification() in pages maps directly to system notifications"
-        AppLanguage.ARABIC -> "يتم تعيين new Notification() في الصفحات مباشرة إلى إشعارات النظام"
-        AppLanguage.PORTUGUESE -> "new Notification() nas páginas mapeia diretamente para notificações do sistema"
-        AppLanguage.SPANISH -> "new Notification() en páginas se mapea directamente a notificaciones del sistema"
-        AppLanguage.FRENCH -> "new Notification() dans les pages correspond directement aux notifications système"
-        AppLanguage.GERMAN -> "new Notification() in Seiten wird direkt auf Systembenachrichtigungen abgebildet"
-        AppLanguage.RUSSIAN -> "new Notification() на страницах напрямую превращается в системные уведомления"
-        AppLanguage.JAPANESE -> "ページ内の new Notification() がシステム通知に直接マッピングされます"
-        AppLanguage.KOREAN -> "페이지의 new Notification()이 시스템 알림으로 직접 매핑됩니다"
-    }
-
-    val notificationTypeFcm: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "FCM 推送"
-        AppLanguage.ENGLISH -> "FCM Push"
-        AppLanguage.ARABIC -> "دفع FCM"
-        AppLanguage.PORTUGUESE -> "Push FCM"
-        AppLanguage.SPANISH -> "Push FCM"
-        AppLanguage.FRENCH -> "Push FCM"
-        AppLanguage.GERMAN -> "FCM-Push"
-        AppLanguage.RUSSIAN -> "FCM Push"
-        AppLanguage.JAPANESE -> "FCM プッシュ"
-        AppLanguage.KOREAN -> "FCM 푸시"
-    }
     val notificationPollUrl: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "轮询 URL"
         AppLanguage.ENGLISH -> "Poll URL"
@@ -5833,29 +6106,17 @@ object StringsC {
         AppLanguage.KOREAN -> "https://example.com/api/notifications"
     }
 
-    val notificationWebsocketDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "连接自定义 WebSocket 服务实时收推送，可选 Token 注册接口"
-        AppLanguage.ENGLISH -> "Real-time push from your own WebSocket server, optional token register endpoint"
-        AppLanguage.ARABIC -> "دفع فوري من خادم WebSocket الخاص بك، مع نقطة تسجيل رمز اختيارية"
-        AppLanguage.PORTUGUESE -> "Push em tempo real do seu próprio servidor WebSocket, endpoint de registro de token opcional"
-        AppLanguage.SPANISH -> "Push en tiempo real desde tu propio servidor WebSocket, con endpoint de registro de token opcional"
-        AppLanguage.FRENCH -> "Push en temps réel depuis votre serveur WebSocket, endpoint d'enregistrement de jeton optionnel"
-        AppLanguage.GERMAN -> "Echtzeit-Push von Ihrem eigenen WebSocket-Server, optionaler Token-Registrierungsendpunkt"
-        AppLanguage.RUSSIAN -> "Push в реальном времени с вашего WebSocket-сервера, опциональный endpoint регистрации токена"
-        AppLanguage.JAPANESE -> "独自の WebSocket サーバーからリアルタイムにプッシュを受信。トークン登録エンドポイントは任意"
-        AppLanguage.KOREAN -> "자체 WebSocket 서버에서 실시간 푸시 수신, 선택적 토큰 등록 엔드포인트"
-    }
     val notificationWsUrl: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "WebSocket URL"
-        AppLanguage.ENGLISH -> "WebSocket URL"
-        AppLanguage.ARABIC -> "رابط WebSocket"
-        AppLanguage.PORTUGUESE -> "URL do WebSocket"
-        AppLanguage.SPANISH -> "URL de WebSocket"
-        AppLanguage.FRENCH -> "URL WebSocket"
-        AppLanguage.GERMAN -> "WebSocket-URL"
-        AppLanguage.RUSSIAN -> "URL WebSocket"
-        AppLanguage.JAPANESE -> "WebSocket URL"
-        AppLanguage.KOREAN -> "WebSocket URL"
+        AppLanguage.CHINESE -> "WebSocket / SSE URL"
+        AppLanguage.ENGLISH -> "WebSocket / SSE URL"
+        AppLanguage.ARABIC -> "رابط WebSocket / SSE"
+        AppLanguage.PORTUGUESE -> "URL do WebSocket / SSE"
+        AppLanguage.SPANISH -> "URL de WebSocket / SSE"
+        AppLanguage.FRENCH -> "URL WebSocket / SSE"
+        AppLanguage.GERMAN -> "WebSocket / SSE-URL"
+        AppLanguage.RUSSIAN -> "URL WebSocket / SSE"
+        AppLanguage.JAPANESE -> "WebSocket / SSE URL"
+        AppLanguage.KOREAN -> "WebSocket / SSE URL"
     }
     val notificationWsUrlPlaceholder: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "wss://example.com/ws/notifications"
@@ -5978,138 +6239,6 @@ object StringsC {
         AppLanguage.KOREAN -> "폴링 간격 (min)"
     }
 
-    val notificationFcmDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "使用你自己的 Firebase 项目，粘贴 google-services.json 自动填充凭据"
-        AppLanguage.ENGLISH -> "Use your own Firebase project — paste google-services.json to auto-fill credentials"
-        AppLanguage.ARABIC -> "استخدم مشروع Firebase الخاص بك — الصق google-services.json للتعبئة التلقائية"
-        AppLanguage.PORTUGUESE -> "Use seu próprio projeto Firebase — cole o google-services.json para preencher as credenciais"
-        AppLanguage.SPANISH -> "Usa tu propio proyecto Firebase — pega google-services.json para autocompletar las credenciales"
-        AppLanguage.FRENCH -> "Utilisez votre projet Firebase — collez google-services.json pour remplir les identifiants"
-        AppLanguage.GERMAN -> "Eigenes Firebase-Projekt verwenden — google-services.json einfügen zum Autofill der Zugangsdaten"
-        AppLanguage.RUSSIAN -> "Используйте свой проект Firebase — вставьте google-services.json для автозаполнения данных"
-        AppLanguage.JAPANESE -> "独自の Firebase プロジェクトを使用 — google-services.json を貼ると自動入力されます"
-        AppLanguage.KOREAN -> "자체 Firebase 프로젝트 사용 — google-services.json을 붙여 자격 증명을 자동 채움"
-    }
-    val notificationFcmGoogleServicesJson: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "google-services.json（可选粘贴）"
-        AppLanguage.ENGLISH -> "google-services.json (optional paste)"
-        AppLanguage.ARABIC -> "google-services.json (لصق اختياري)"
-        AppLanguage.PORTUGUESE -> "google-services.json (colar opcional)"
-        AppLanguage.SPANISH -> "google-services.json (pegar opcional)"
-        AppLanguage.FRENCH -> "google-services.json (collage optionnel)"
-        AppLanguage.GERMAN -> "google-services.json (optional einfügen)"
-        AppLanguage.RUSSIAN -> "google-services.json (опционально)"
-        AppLanguage.JAPANESE -> "google-services.json（任意貼り付け）"
-        AppLanguage.KOREAN -> "google-services.json(선택 붙여넣기)"
-    }
-    val notificationFcmGoogleServicesJsonPlaceholder: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "粘贴 Firebase google-services.json 内容"
-        AppLanguage.ENGLISH -> "Paste Firebase google-services.json content"
-        AppLanguage.ARABIC -> "الصق محتوى google-services.json"
-        AppLanguage.PORTUGUESE -> "Cole o conteúdo do google-services.json"
-        AppLanguage.SPANISH -> "Pega el contenido de google-services.json"
-        AppLanguage.FRENCH -> "Collez le contenu de google-services.json"
-        AppLanguage.GERMAN -> "Inhalt von google-services.json einfügen"
-        AppLanguage.RUSSIAN -> "Вставьте содержимое google-services.json"
-        AppLanguage.JAPANESE -> "google-services.json の内容を貼り付け"
-        AppLanguage.KOREAN -> "google-services.json 내용을 붙여넣기"
-    }
-    val notificationFcmProjectId: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Firebase Project ID"
-        AppLanguage.ENGLISH -> "Firebase Project ID"
-        AppLanguage.ARABIC -> "معرف مشروع Firebase"
-        AppLanguage.PORTUGUESE -> "ID do projeto Firebase"
-        AppLanguage.SPANISH -> "ID del proyecto Firebase"
-        AppLanguage.FRENCH -> "ID du projet Firebase"
-        AppLanguage.GERMAN -> "Firebase Project ID"
-        AppLanguage.RUSSIAN -> "Firebase Project ID"
-        AppLanguage.JAPANESE -> "Firebase Project ID"
-        AppLanguage.KOREAN -> "Firebase Project ID"
-    }
-    val notificationFcmProjectIdPlaceholder: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "my-firebase-project"
-        AppLanguage.ENGLISH -> "my-firebase-project"
-        AppLanguage.ARABIC -> "my-firebase-project"
-        AppLanguage.PORTUGUESE -> "my-firebase-project"
-        AppLanguage.SPANISH -> "my-firebase-project"
-        AppLanguage.FRENCH -> "my-firebase-project"
-        AppLanguage.GERMAN -> "my-firebase-project"
-        AppLanguage.RUSSIAN -> "my-firebase-project"
-        AppLanguage.JAPANESE -> "my-firebase-project"
-        AppLanguage.KOREAN -> "my-firebase-project"
-    }
-    val notificationFcmApplicationId: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Mobile SDK App ID"
-        AppLanguage.ENGLISH -> "Mobile SDK App ID"
-        AppLanguage.ARABIC -> "معرف تطبيق Mobile SDK"
-        AppLanguage.PORTUGUESE -> "ID do app Mobile SDK"
-        AppLanguage.SPANISH -> "ID de app Mobile SDK"
-        AppLanguage.FRENCH -> "ID d’app Mobile SDK"
-        AppLanguage.GERMAN -> "Mobile SDK App-ID"
-        AppLanguage.RUSSIAN -> "Mobile SDK App ID"
-        AppLanguage.JAPANESE -> "Mobile SDK App ID"
-        AppLanguage.KOREAN -> "Mobile SDK App ID"
-    }
-    val notificationFcmApplicationIdPlaceholder: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "1:1234567890:android:abcdef"
-        AppLanguage.ENGLISH -> "1:1234567890:android:abcdef"
-        AppLanguage.ARABIC -> "1:1234567890:android:abcdef"
-        AppLanguage.PORTUGUESE -> "1:1234567890:android:abcdef"
-        AppLanguage.SPANISH -> "1:1234567890:android:abcdef"
-        AppLanguage.FRENCH -> "1:1234567890:android:abcdef"
-        AppLanguage.GERMAN -> "1:1234567890:android:abcdef"
-        AppLanguage.RUSSIAN -> "1:1234567890:android:abcdef"
-        AppLanguage.JAPANESE -> "1:1234567890:android:abcdef"
-        AppLanguage.KOREAN -> "1:1234567890:android:abcdef"
-    }
-    val notificationFcmApiKey: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Firebase API Key"
-        AppLanguage.ENGLISH -> "Firebase API Key"
-        AppLanguage.ARABIC -> "مفتاح API لـ Firebase"
-        AppLanguage.PORTUGUESE -> "Chave de API do Firebase"
-        AppLanguage.SPANISH -> "Clave API de Firebase"
-        AppLanguage.FRENCH -> "Clé API Firebase"
-        AppLanguage.GERMAN -> "Firebase API-Schlüssel"
-        AppLanguage.RUSSIAN -> "Firebase API Key"
-        AppLanguage.JAPANESE -> "Firebase API Key"
-        AppLanguage.KOREAN -> "Firebase API Key"
-    }
-    val notificationFcmApiKeyPlaceholder: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "AIza..."
-        AppLanguage.ENGLISH -> "AIza..."
-        AppLanguage.ARABIC -> "AIza..."
-        AppLanguage.PORTUGUESE -> "AIza..."
-        AppLanguage.SPANISH -> "AIza..."
-        AppLanguage.FRENCH -> "AIza..."
-        AppLanguage.GERMAN -> "AIza..."
-        AppLanguage.RUSSIAN -> "AIza..."
-        AppLanguage.JAPANESE -> "AIza..."
-        AppLanguage.KOREAN -> "AIza..."
-    }
-    val notificationFcmSenderId: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Sender ID (project_number)"
-        AppLanguage.ENGLISH -> "Sender ID (project_number)"
-        AppLanguage.ARABIC -> "معرف المرسل (project_number)"
-        AppLanguage.PORTUGUESE -> "Sender ID (project_number)"
-        AppLanguage.SPANISH -> "Sender ID (project_number)"
-        AppLanguage.FRENCH -> "Sender ID (project_number)"
-        AppLanguage.GERMAN -> "Sender-ID (project_number)"
-        AppLanguage.RUSSIAN -> "Sender ID (project_number)"
-        AppLanguage.JAPANESE -> "Sender ID (project_number)"
-        AppLanguage.KOREAN -> "Sender ID (project_number)"
-    }
-    val notificationFcmSenderIdPlaceholder: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "1234567890"
-        AppLanguage.ENGLISH -> "1234567890"
-        AppLanguage.ARABIC -> "1234567890"
-        AppLanguage.PORTUGUESE -> "1234567890"
-        AppLanguage.SPANISH -> "1234567890"
-        AppLanguage.FRENCH -> "1234567890"
-        AppLanguage.GERMAN -> "1234567890"
-        AppLanguage.RUSSIAN -> "1234567890"
-        AppLanguage.JAPANESE -> "1234567890"
-        AppLanguage.KOREAN -> "1234567890"
-    }
     val notificationPollIntervalHint: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "最小 5 分钟，建议 15 分钟以上以减少耗电"
         AppLanguage.ENGLISH -> "Minimum 5 minutes. 15+ minutes recommended to reduce battery usage."
@@ -6339,30 +6468,6 @@ object StringsC {
         AppLanguage.KOREAN -> "WebApp 알림"
     }
 
-    val fcmNotificationChannelName: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "FCM 推送通知"
-        AppLanguage.ENGLISH -> "FCM Push Notifications"
-        AppLanguage.ARABIC -> "إشعارات دفع FCM"
-        AppLanguage.PORTUGUESE -> "Notificações Push FCM"
-        AppLanguage.SPANISH -> "Notificaciones Push FCM"
-        AppLanguage.FRENCH -> "Notifications Push FCM"
-        AppLanguage.GERMAN -> "FCM-Push-Benachrichtigungen"
-        AppLanguage.RUSSIAN -> "FCM push-уведомления"
-        AppLanguage.JAPANESE -> "FCM プッシュ通知"
-        AppLanguage.KOREAN -> "FCM 푸시 알림"
-    }
-    val fcmNotificationChannelDescription: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "来自 Firebase Cloud Messaging 的通知"
-        AppLanguage.ENGLISH -> "Notifications from Firebase Cloud Messaging"
-        AppLanguage.ARABIC -> "إشعارات من Firebase Cloud Messaging"
-        AppLanguage.PORTUGUESE -> "Notificações do Firebase Cloud Messaging"
-        AppLanguage.SPANISH -> "Notificaciones de Firebase Cloud Messaging"
-        AppLanguage.FRENCH -> "Notifications de Firebase Cloud Messaging"
-        AppLanguage.GERMAN -> "Benachrichtigungen von Firebase Cloud Messaging"
-        AppLanguage.RUSSIAN -> "Уведомления из Firebase Cloud Messaging"
-        AppLanguage.JAPANESE -> "Firebase Cloud Messaging からの通知"
-        AppLanguage.KOREAN -> "Firebase Cloud Messaging 알림"
-    }
     val showAdvanced: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "显示高级设置"
         AppLanguage.ENGLISH -> "Show Advanced"
@@ -6480,32 +6585,6 @@ object StringsC {
         AppLanguage.KOREAN -> "엄격"
     }
 
-    val dohModeAutomaticDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "当系统 DNS 响应缓慢或失败时，自动回退到 DoH。兼容性最佳。"
-        AppLanguage.ENGLISH -> "Automatically falls back to DoH when system DNS is slow or fails. Best compatibility."
-        AppLanguage.ARABIC -> "العودة تلقائيًا إلى DoH عندما يكون DNS بطيئًا أو يفشل. أفضل توافق."
-        AppLanguage.PORTUGUESE -> "Recorre automaticamente ao DoH quando o DNS do sistema está lento ou falha. Melhor compatibilidade."
-        AppLanguage.SPANISH -> "Recurre automáticamente a DoH cuando el DNS del sistema es lento o falla. Mejor compatibilidad."
-        AppLanguage.FRENCH -> "Bascule automatiquement vers DoH lorsque le DNS système est lent ou échoue. Meilleure compatibilité."
-        AppLanguage.GERMAN -> "Fällt automatisch auf DoH zurück, wenn das System-DNS langsam ist oder ausfällt. Beste Kompatibilität."
-        AppLanguage.RUSSIAN -> "Автоматически откатывается на DoH, когда системный DNS медленный или не работает. Лучшая совместимость."
-        AppLanguage.JAPANESE -> "システム DNS が遅いまたは失敗した場合、自動的に DoH にフォールバックします。最も互換性が高い設定。"
-        AppLanguage.KOREAN -> "시스템 DNS가 느리거나 실패하면 자동으로 DoH로 폴백합니다. 최상의 호환성."
-    }
-
-    val dohModeStrictDesc: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "强制所有 DNS 请求通过 DoH，如果 DoH 不可用则解析失败。隐私性最强。"
-        AppLanguage.ENGLISH -> "Force all DNS queries through DoH. Fails if DoH is unavailable. Strongest privacy."
-        AppLanguage.ARABIC -> "فرض جميع استعلامات DNS عبر DoH. يفشل إذا كان DoH غير متاح. أقوى خصوصية."
-        AppLanguage.PORTUGUESE -> "Força todas as consultas DNS através do DoH. Falha se o DoH não estiver disponível. Privacidade mais forte."
-        AppLanguage.SPANISH -> "Fuerza todas las consultas DNS a través de DoH. Falla si DoH no está disponible. Privacidad más fuerte."
-        AppLanguage.FRENCH -> "Force toutes les requêtes DNS via DoH. Échoue si DoH n'est pas disponible. Confidentialité la plus forte."
-        AppLanguage.GERMAN -> "Erzwingt alle DNS-Anfragen über DoH. Schlägt fehl, wenn DoH nicht verfügbar ist. Stärkster Datenschutz."
-        AppLanguage.RUSSIAN -> "Принудительно направляет все DNS-запросы через DoH. Завершается ошибкой, если DoH недоступен. Самая сильная конфиденциальность."
-        AppLanguage.JAPANESE -> "すべての DNS クエリを DoH 経由に強制します。DoH が利用不可の場合は失敗します。最も強力なプライバシー。"
-        AppLanguage.KOREAN -> "모든 DNS 쿼리를 DoH를 통해 강제합니다. DoH를 사용할 수 없으면 실패합니다. 가장 강력한 개인정보 보호."
-    }
-
     val dnsBypassSystemDns: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "绕过系统 DNS"
         AppLanguage.ENGLISH -> "Bypass System DNS"
@@ -6570,19 +6649,6 @@ object StringsC {
         AppLanguage.JAPANESE -> "SNI 暗号化"
         AppLanguage.KOREAN -> "SNI 암호화"
     }
-    val dnsEchEngineWarn: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "系统内核下 ECH 经本地桥接的 Chromium 网络组件实现：首次使用会自动下载组件（约 14MB），导出的 APK 将内置；与 SOCKS 上游代理互斥。若本地桥未启用，连接将回退为普通加密。"
-        AppLanguage.ENGLISH -> "On the system engine ECH rides the locally-bridged Chromium network component: first use auto-downloads it (~14 MB) and exported APKs embed it; mutually exclusive with a SOCKS upstream proxy. Without the component the connection falls back to ordinary encryption."
-        AppLanguage.ARABIC -> "على محرك النظام يعمل ECH عبر مكوّن شبكة Chromium المتصل محليًا: الاستخدام الأول ينزّله تلقائيًا (حوالي 14 ميغابايت) وتُدمجه ملفات APK المصدَّرة؛ وهو حصري مع وكيل SOCKS. بدونه تعود الاتصالات إلى التشفير العادي."
-        AppLanguage.PORTUGUESE -> "No motor do sistema, o ECH usa o componente de rede Chromium conectado localmente: o primeiro uso o baixa automaticamente (~14 MB) e os APKs exportados o incorporam; é mutuamente exclusivo com um proxy SOCKS upstream. Sem ele, a conexão volta à criptografia comum."
-        AppLanguage.SPANISH -> "En el motor del sistema, ECH funciona mediante el componente de red Chromium conectado localmente: el primer uso lo descarga automáticamente (~14 MB) y los APK exportados lo incorporan; es mutuamente excluyente con un proxy SOCKS. Sin él, la conexión vuelve al cifrado ordinario."
-        AppLanguage.FRENCH -> "Sur le moteur système, ECH passe par le composant réseau Chromium relié localement : le premier usage le télécharge automatiquement (~14 Mo) et les APK exportés l'intègrent ; il est mutuellement exclusif avec un proxy SOCKS. Sans lui, la connexion revient au chiffrement ordinaire."
-        AppLanguage.GERMAN -> "Auf der System-Engine läuft ECH über die lokal angebundene Chromium-Netzkomponente: Die erste Nutzung lädt sie automatisch herunter (~14 MB), exportierte APKs binden sie ein; gegenseitig ausgeschlossen mit einem SOCKS-Upstream. Ohne sie fällt die Verbindung auf gewöhnliche Verschlüsselung zurück."
-        AppLanguage.RUSSIAN -> "На системном движке ECH работает через локально подключённый сетевой компонент Chromium: первое использование скачивает его автоматически (~14 МБ), экспортируемые APK встраивают его; взаимоисключается с прокси SOCKS. Без него соединение откатывается к обычному шифрованию."
-        AppLanguage.JAPANESE -> "システムエンジンでは ECH はローカルにブリッジされた Chromium ネットワークコンポーネント経由で動作します。初回使用時に自動ダウンロード（約 14MB）され、エクスポートされた APK には組み込まれます。SOCKS 上流プロキシとは排他です。コンポーネントがない場合は通常の暗号化にフォールバックします。"
-        AppLanguage.KOREAN -> "시스템 엔진에서 ECH는 로컬로 브리지된 Chromium 네트워크 컴포넌트를 통해 작동합니다. 최초 사용 시 자동 다운로드(약 14MB)되며 내보낸 APK에는 포함됩니다. SOCKS 업스트림 프록시와는 상호 배타적입니다. 컴포넌트가 없으면 일반 암호화로 폴백합니다."
-    }
-
     val browserDisguiseTitle: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "浏览器伪装"
         AppLanguage.ENGLISH -> "Browser Disguise"

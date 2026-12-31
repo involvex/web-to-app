@@ -1,9 +1,11 @@
 package com.webtoapp.core.stats
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.TypeConverters
 import com.webtoapp.data.model.WebApp
 
 @Entity(
@@ -22,6 +24,7 @@ import com.webtoapp.data.model.WebApp
         )
     ]
 )
+@TypeConverters(UsageDayConverter::class)
 data class AppUsageStats(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -30,7 +33,8 @@ data class AppUsageStats(
     val totalUsageMs: Long = 0,
     val lastUsedAt: Long = 0,
     val lastSessionDurationMs: Long = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val daily: List<UsageDay>? = null
 ) {
 
     val formattedTotalUsage: String
@@ -47,6 +51,7 @@ enum class HealthStatus {
     UNKNOWN,
     ONLINE,
     SLOW,
+    PARTIAL,
     OFFLINE
 }
 
@@ -54,7 +59,8 @@ enum class HealthStatus {
     tableName = "app_health_records",
     indices = [
         Index(value = ["appId"]),
-        Index(value = ["checkedAt"])
+        Index(value = ["checkedAt"]),
+        Index(value = ["appId", "siteId", "checkedAt"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -74,7 +80,8 @@ data class AppHealthRecord(
     val responseTimeMs: Long = 0,
     val httpStatusCode: Int = 0,
     val errorMessage: String? = null,
-    val checkedAt: Long = System.currentTimeMillis()
+    val checkedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "''") val siteId: String = ""
 )
 
 data class AppHealthSummary(

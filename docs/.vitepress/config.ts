@@ -1,8 +1,21 @@
 import { defineConfig } from 'vitepress'
 
 const base = process.env.DOCS_BASE || '/web-to-app/'
+const siteUrl = 'https://shiaho777.github.io' + base
 
 type Lang = 'en' | 'zh'
+
+function tokenize(text: string) {
+  const original = text.split(/[\n\r\p{Z}\p{P}]+/u)
+  if (!/\p{Script=Han}/u.test(text)) return original
+  if (typeof Intl.Segmenter !== 'function') return original
+  const words = new Intl.Segmenter('zh', { granularity: 'word' })
+  const terms = new Set(original)
+  for (const { segment, isWordLike } of words.segment(text)) {
+    if (isWordLike && segment.length > 1) terms.add(segment)
+  }
+  return [...terms]
+}
 
 const t = {
   en: {
@@ -23,6 +36,7 @@ const t = {
       fullscreen: 'Fullscreen Mode',
       orientation: 'Screen Orientation',
       keepScreenOn: 'Keep Screen On',
+      virtualController: 'Virtual controller',
       floatingWindow: 'Floating Window',
       longPressMenu: 'Long-press Menu',
       splash: 'Splash Animation',
@@ -45,7 +59,7 @@ const t = {
       gettingStarted: 'Getting Started',
       mainScreen: 'Main Screen',
       myApps: 'My Apps',
-      uiConfig: 'UI Config',
+      uiConfig: 'Appearance',
       language: 'Language',
       search: 'Search',
       more: 'More Menu',
@@ -64,13 +78,14 @@ const t = {
       nodejs: 'Node.js',
       python: 'Python',
       go: 'Go',
-      media: 'Media',
-      gallery: 'Gallery',
+      widget: 'Home screen widget',
+      gallery: 'Media Gallery',
       appActions: 'App Actions',
       editCore: 'Edit Core Config',
       editCommon: 'Edit Common Config',
       createShortcut: 'Create Shortcut',
       buildApk: 'Build APK',
+      exportDesktop: 'Export a desktop app',
       shareApk: 'Share APK',
       exportApk: 'Export source',
       moveToCategory: 'Move to Category',
@@ -107,7 +122,9 @@ const t = {
       title: 'Developer Docs',
       overview: 'Overview',
       architecture: 'Architecture',
-      exportPipeline: 'Export Pipeline',
+      standards: 'Development standards',
+      exportPipeline: 'Android export pipeline',
+      desktopExport: 'Desktop export pipeline',
       shellSync: 'Shell Sync & Template',
       configDrift: 'Config field checks',
       editorUi: 'Editor cards and settings search',
@@ -145,6 +162,7 @@ const t = {
       fullscreen: '全屏模式',
       orientation: '屏幕方向',
       keepScreenOn: '保持屏幕常亮',
+      virtualController: '虚拟控制器',
       floatingWindow: '悬浮小窗',
       longPressMenu: '长按菜单',
       splash: '启动动画',
@@ -167,7 +185,7 @@ const t = {
       gettingStarted: '快速开始',
       mainScreen: '主界面',
       myApps: '我的应用',
-      uiConfig: 'UI 配置',
+      uiConfig: '外观',
       language: '语言',
       search: '搜索',
       more: '更多菜单',
@@ -186,13 +204,14 @@ const t = {
       nodejs: 'Node.js',
       python: 'Python',
       go: 'Go',
-      media: '媒体',
-      gallery: '画廊',
+      widget: '桌面小组件',
+      gallery: '媒体画廊',
       appActions: '应用功能',
       editCore: '编辑核心配置',
       editCommon: '编辑通用配置',
       createShortcut: '创建快捷方式',
       buildApk: '构建 APK',
+      exportDesktop: '导出桌面应用',
       shareApk: '分享 APK',
       exportApk: '导出源码',
       moveToCategory: '移动到分类',
@@ -229,7 +248,9 @@ const t = {
       title: '开发者文档',
       overview: '总览',
       architecture: '架构',
-      exportPipeline: '导出管线',
+      standards: '开发规范',
+      exportPipeline: 'Android 导出管线',
+      desktopExport: '桌面导出管线',
       shellSync: 'Shell 同步与模板',
       configDrift: '配置字段检查',
       editorUi: '编辑器卡片与设置搜索',
@@ -254,7 +275,7 @@ const t = {
 function nav(lang: Lang, prefix: string) {
   const s = t[lang]
   return [
-    { text: s.nav.guide, link: `${prefix}/guide/introduction` },
+    { text: s.nav.guide, link: `${prefix}/guide/introduction`, activeMatch: `^${prefix}/guide/` },
     { text: s.nav.developer, link: `${prefix}/developer/` },
     { text: s.nav.extensions, link: `${prefix}/extensions/` },
     { text: s.nav.privacy, link: `${prefix}/privacy` }
@@ -274,6 +295,7 @@ function sidebar(lang: Lang, prefix: string) {
       },
       {
         text: s.guide.mainScreen,
+        collapsed: false,
         items: [
           { text: s.guide.myApps, link: `${prefix}/guide/main-screen/my-apps` },
           { text: s.guide.uiConfig, link: `${prefix}/guide/main-screen/dark-light` },
@@ -287,6 +309,7 @@ function sidebar(lang: Lang, prefix: string) {
       },
       {
         text: s.guide.create,
+        collapsed: false,
         items: [
           { text: s.guide.typesOverview, link: `${prefix}/guide/app-types/` },
           { text: s.guide.web, link: `${prefix}/guide/app-types/web` },
@@ -299,17 +322,19 @@ function sidebar(lang: Lang, prefix: string) {
           { text: s.guide.nodejs, link: `${prefix}/guide/app-types/nodejs` },
           { text: s.guide.python, link: `${prefix}/guide/app-types/python` },
           { text: s.guide.go, link: `${prefix}/guide/app-types/go` },
-          { text: s.guide.media, link: `${prefix}/guide/app-types/media` },
+          { text: s.guide.widget, link: `${prefix}/guide/app-types/widget` },
           { text: s.guide.gallery, link: `${prefix}/guide/app-types/gallery` }
         ]
       },
       {
         text: s.guide.appActions,
+        collapsed: false,
         items: [
           { text: s.guide.editCore, link: `${prefix}/guide/app-actions/edit-core-config` },
           { text: s.guide.editCommon, link: `${prefix}/guide/app-actions/edit-common-config/` },
           { text: s.guide.createShortcut, link: `${prefix}/guide/app-actions/create-shortcut` },
           { text: s.guide.buildApk, link: `${prefix}/guide/app-actions/build-apk` },
+          { text: s.guide.exportDesktop, link: `${prefix}/guide/app-actions/export-desktop` },
           { text: s.guide.shareApk, link: `${prefix}/guide/app-actions/share-apk` },
           { text: s.guide.exportApk, link: `${prefix}/guide/app-actions/export-apk` },
           { text: s.guide.moveToCategory, link: `${prefix}/guide/app-actions/move-to-category` },
@@ -318,6 +343,7 @@ function sidebar(lang: Lang, prefix: string) {
       },
       {
         text: s.cc.title,
+        collapsed: false,
         items: [
           {
             text: s.cc.basicInfo,
@@ -337,6 +363,7 @@ function sidebar(lang: Lang, prefix: string) {
               { text: s.cc.fullscreen, link: `${prefix}/guide/app-actions/edit-common-config/fullscreen` },
               { text: s.cc.orientation, link: `${prefix}/guide/app-actions/edit-common-config/orientation` },
               { text: s.cc.keepScreenOn, link: `${prefix}/guide/app-actions/edit-common-config/keep-screen-on` },
+              { text: s.cc.virtualController, link: `${prefix}/guide/app-actions/edit-common-config/virtual-controller` },
               { text: s.cc.floatingWindow, link: `${prefix}/guide/app-actions/edit-common-config/floating-window` },
               { text: s.cc.longPressMenu, link: `${prefix}/guide/app-actions/edit-common-config/long-press-menu` }
             ]
@@ -377,6 +404,7 @@ function sidebar(lang: Lang, prefix: string) {
       },
       {
         text: s.guide.moreFeatures,
+        collapsed: false,
         items: [
           {
             text: s.guide.moreAiTools,
@@ -421,6 +449,7 @@ function sidebar(lang: Lang, prefix: string) {
       },
       {
         text: s.guide.config,
+        collapsed: false,
         items: [
           { text: s.guide.configOverview, link: `${prefix}/guide/config/` },
           { text: s.guide.network, link: `${prefix}/guide/config/network` },
@@ -431,7 +460,7 @@ function sidebar(lang: Lang, prefix: string) {
       },
       {
         text: s.guide.faq,
-        items: [{ text: s.guide.faq, link: `${prefix}/guide/faq` }]
+        link: `${prefix}/guide/faq`
       }
     ],
     [`${prefix}/developer/`]: [
@@ -440,7 +469,9 @@ function sidebar(lang: Lang, prefix: string) {
         items: [
           { text: s.dev.overview, link: `${prefix}/developer/` },
           { text: s.dev.architecture, link: `${prefix}/developer/architecture` },
+          { text: s.dev.standards, link: `${prefix}/developer/standards` },
           { text: s.dev.exportPipeline, link: `${prefix}/developer/export-pipeline` },
+          { text: s.dev.desktopExport, link: `${prefix}/developer/desktop-export` },
           { text: s.dev.shellSync, link: `${prefix}/developer/shell-sync` },
           { text: s.dev.configDrift, link: `${prefix}/developer/config-drift` },
           { text: s.dev.editorUi, link: `${prefix}/developer/editor-ui` },
@@ -460,6 +491,7 @@ function sidebar(lang: Lang, prefix: string) {
           { text: s.ext.cssModule, link: `${prefix}/extensions/css-module` },
           { text: s.ext.userscript, link: `${prefix}/extensions/userscript` },
           { text: s.ext.chromeMv3, link: `${prefix}/extensions/chrome-mv3` },
+          { text: 'NativeBridge', link: `${prefix}/extensions/native-bridge` },
           { text: s.ext.apiRef, link: `${prefix}/extensions/api-reference` },
           { text: s.ext.publish, link: `${prefix}/extensions/publish` }
         ]
@@ -473,6 +505,14 @@ function themeConfig(lang: Lang, prefix: string) {
   const isZh = lang === 'zh'
   return {
     nav: nav(lang, prefix),
+    notFound: {
+      title: isZh ? '页面未找到' : 'Page not found',
+      quote: isZh ? '请检查网址，或用顶部搜索查找相关文档。' : 'Check the address or use the search above to find a page.',
+      linkLabel: isZh ? '返回首页' : 'Back to home',
+      linkText: isZh ? '返回首页' : 'Back to home'
+    },
+    langMenuLabel: isZh ? '切换语言' : 'Change language',
+    skipToContentLabel: isZh ? '跳到正文' : 'Skip to content',
     sidebar: sidebar(lang, prefix),
     outline: { label: isZh ? '本页目录' : 'On this page' },
     docFooter: {
@@ -480,8 +520,8 @@ function themeConfig(lang: Lang, prefix: string) {
       next: isZh ? '下一页' : 'Next'
     },
     darkModeSwitchLabel: isZh ? '外观' : 'Appearance',
-    lightModeSwitchText: isZh ? '浅色' : 'Light',
-    darkModeSwitchText: isZh ? '深色' : 'Dark',
+    lightModeSwitchTitle: isZh ? '切换到浅色主题' : 'Switch to light theme',
+    darkModeSwitchTitle: isZh ? '切换到深色主题' : 'Switch to dark theme',
     sidebarMenuLabel: isZh ? '菜单' : 'Menu',
     returnToTopLabel: isZh ? '返回顶部' : 'Return to top',
     lastUpdated: {
@@ -494,34 +534,40 @@ function themeConfig(lang: Lang, prefix: string) {
     },
     footer: {
       message: isZh ? '以 Unlicense 发布。' : 'Released under the Unlicense.',
-      copyright: isZh
-        ? 'Built by shiaho · <a href="https://shiaho777.github.io/web-to-app/zh/privacy">隐私权政策</a>'
-        : 'Built by shiaho · <a href="https://shiaho777.github.io/web-to-app/privacy">Privacy Policy</a>'
+      copyright: `Built by shiaho · <a href="${base}${isZh ? 'zh/' : ''}privacy">${s.nav.privacy}</a>`
     }
   }
 }
 
 export default defineConfig({
   title: 'WebToApp',
+  sitemap: { hostname: siteUrl },
+  transformHead({ pageData, title, description }) {
+    if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]]
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    const url = siteUrl + path
+    const relative = path.replace(/^zh\//, '')
+    return [
+      ['link', { rel: 'canonical', href: url }],
+      ['link', { rel: 'alternate', hreflang: 'en', href: siteUrl + relative }],
+      ['link', { rel: 'alternate', hreflang: 'zh-CN', href: siteUrl + 'zh/' + relative }],
+      ['meta', { property: 'og:url', content: url }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }]
+    ]
+  },
   description:
-    'Build Android APKs from web projects, directly on your phone — on-device runtimes, hardened networking, and Play-ready export.',
+    'Build Android, Windows, macOS and Linux apps from websites, local files and server projects on your Android phone.',
   lang: 'en',
   base,
+  appearance: { disableTransition: false },
   cleanUrls: true,
   lastUpdated: true,
   head: [
     ['link', { rel: 'icon', type: 'image/png', href: `${base}logo.png` }],
     ['meta', { name: 'theme-color', content: '#3b82f6' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'WebToApp' }],
-    [
-      'meta',
-      {
-        property: 'og:description',
-        content: 'An on-device APK workshop that goes far beyond URL wrapping.'
-      }
-    ],
-    ['meta', { property: 'og:image', content: `${base}social-preview.png` }]
+    ['meta', { property: 'og:image', content: `${siteUrl}social-preview.png` }]
   ],
   locales: {
     root: {
@@ -533,7 +579,7 @@ export default defineConfig({
       label: '简体中文',
       lang: 'zh-CN',
       title: 'WebToApp',
-      description: '在手机上直接把网页项目构建成 Android APK —— 设备端运行时、加固网络栈、Play 级导出。',
+      description: '在安卓手机上把网站、本地文件或服务端项目打包为 Android、Windows、macOS 和 Linux 应用。',
       themeConfig: themeConfig('zh', '/zh')
     }
   },
@@ -543,11 +589,15 @@ export default defineConfig({
     search: {
       provider: 'local',
       options: {
+        miniSearch: { options: { tokenize } },
+        translations: { button: { buttonText: 'Search', buttonAriaLabel: 'Search documentation' } },
         locales: {
           zh: {
             translations: {
               button: { buttonText: '搜索文档', buttonAriaLabel: '搜索文档' },
               modal: {
+                displayDetails: '显示搜索结果详情',
+                backButtonTitle: '关闭搜索',
                 noResultsText: '无法找到相关结果',
                 resetButtonTitle: '清除查询条件',
                 footer: { selectText: '选择', navigateText: '切换', closeText: '关闭' }

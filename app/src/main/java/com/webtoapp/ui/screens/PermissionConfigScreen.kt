@@ -1,5 +1,10 @@
 package com.webtoapp.ui.screens
 
+import com.webtoapp.ui.design.WtaSearchField
+import com.webtoapp.ui.design.WtaScreen
+import com.webtoapp.ui.design.WtaSpacing
+import com.webtoapp.ui.design.WtaSectionHeaderStyle
+import com.webtoapp.ui.design.WtaSection
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -83,22 +88,18 @@ import com.webtoapp.data.model.PermissionFeatureDefaults
 import com.webtoapp.data.model.PermissionFeatureReason
 import com.webtoapp.data.model.exportGranted
 import com.webtoapp.data.model.withExportGrant
-import com.webtoapp.ui.components.IconSwitchCard
-import com.webtoapp.ui.components.PremiumButton
-import com.webtoapp.ui.components.PremiumTextField
+import com.webtoapp.ui.design.WtaToggleRow
 import com.webtoapp.ui.design.WtaBackground
 import com.webtoapp.ui.design.LocalWtaSettingReveal
+import com.webtoapp.ui.design.WtaButton
 import com.webtoapp.ui.design.WtaChip
 import com.webtoapp.ui.design.WtaExpandIn
 import com.webtoapp.ui.design.WtaSettingCard
-import com.webtoapp.ui.design.WtaSettingRow
 import com.webtoapp.ui.design.WtaSectionDivider
 import com.webtoapp.ui.design.WtaShrinkOut
-import com.webtoapp.ui.design.WtaStatusBanner
-import com.webtoapp.ui.design.WtaStatusTone
+import com.webtoapp.ui.design.WtaTextField
 import com.webtoapp.ui.design.rememberWtaSettingExpansion
 import com.webtoapp.ui.design.wtaSettingAnchor
-import com.webtoapp.ui.theme.LocalShowDescriptions
 import com.webtoapp.ui.theme.ifDescriptionsShown
 import com.webtoapp.util.PermissionPresetStorage
 import com.webtoapp.util.SavedPermissionPreset
@@ -111,7 +112,8 @@ fun permissionFeatureDefaults(
     notificationEnabled: Boolean,
     floatingWindowEnabled: Boolean,
     scheduledStartEnabled: Boolean,
-    activationEnabled: Boolean
+    activationEnabled: Boolean,
+    savedLogins: Boolean = false
 ): PermissionFeatureDefaults {
     val fileOnly = (appType == AppType.HTML || appType == AppType.FRONTEND) &&
         htmlLoadMode == HtmlLoadMode.FILE
@@ -120,7 +122,8 @@ fun permissionFeatureDefaults(
         mediaPlayback = enableMediaSession,
         specialUse = backgroundRunEnabled || notificationEnabled || floatingWindowEnabled,
         scheduledExactAlarm = scheduledStartEnabled,
-        activationBiometric = activationEnabled
+        activationBiometric = activationEnabled,
+        savedLogins = savedLogins
     )
 }
 
@@ -219,44 +222,16 @@ fun PermissionConfigScreen(
 ) {
     val scrollState = rememberScrollState()
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        Strings.permissionConfigTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = Strings.back)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                )
+    WtaScreen(title = Strings.permissionConfigTitle, onBack = onBack) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PermissionConfigPanel(
+                permissions = permissions,
+                onPermissionsTransform = { transform -> onPermissionsChange(transform(permissions)) },
+                featureDefaults = featureDefaults
             )
-        }
-    ) { padding ->
-        WtaBackground {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                PermissionConfigPanel(
-                    permissions = permissions,
-                    onPermissionsTransform = { transform -> onPermissionsChange(transform(permissions)) },
-                    featureDefaults = featureDefaults
-                )
-            }
         }
     }
 }
@@ -266,9 +241,9 @@ fun PermissionConfigPanel(
     permissions: ApkRuntimePermissions,
     onPermissionsTransform: ((ApkRuntimePermissions) -> ApkRuntimePermissions) -> Unit,
     modifier: Modifier = Modifier,
-    showDescription: Boolean = true,
     featureReasons: Map<String, List<PermissionFeatureReason>> = emptyMap(),
-    featureDefaults: PermissionFeatureDefaults = PermissionFeatureDefaults()
+    featureDefaults: PermissionFeatureDefaults = PermissionFeatureDefaults(),
+    editor: Boolean = false
 ) {
     val context = LocalContext.current
     var schemeName by remember { mutableStateOf("") }
@@ -278,12 +253,9 @@ fun PermissionConfigPanel(
         LaunchedEffect(reveal) { query = "" }
     }
     var savedPresets by remember { mutableStateOf(PermissionPresetStorage.load(context)) }
-    val enabledCount = countEnabledPermissions(permissions, featureDefaults)
-    val conflicts = detectConflicts(permissions, featureDefaults)
-    val autoHintCount = ExportPermissionCatalog.entries.count { perm ->
-        perm.reasonKeys.any { key -> featureReasons[key].orEmpty().isNotEmpty() } &&
-            permissions.exportGranted(perm, featureDefaults)
-    }
+    val granted = ExportPermissionCatalog.entries.filter { permissions.exportGranted(it, featureDefaults) }
+    val enabledCount = granted.size
+    val restrictedCount = granted.count { it.playRestricted }
     val visibleGroups = ExportPermGroup.entries.mapNotNull { group ->
         val items = ExportPermissionCatalog.entries.filter { it.group == group && rowMatches(it, query) }
         if (items.isEmpty()) null else group to items
@@ -293,27 +265,7 @@ fun PermissionConfigPanel(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (showDescription && LocalShowDescriptions.current) {
-            WtaStatusBanner(
-                message = Strings.permissionConfigDesc,
-                tone = WtaStatusTone.Info
-            )
-        }
-
-        if (autoHintCount > 0 && LocalShowDescriptions.current) {
-            WtaStatusBanner(
-                message = Strings.permissionAutoEnabledSummary.format(autoHintCount),
-                tone = WtaStatusTone.Info
-            )
-        }
-
-        PremiumTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(Strings.search) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
+        WtaSearchField(query, { query = it })
 
         Row(
             modifier = Modifier
@@ -336,6 +288,7 @@ fun PermissionConfigPanel(
         }
 
         PermissionSchemeCard(
+            editor = editor,
             savedPresets = savedPresets,
             schemeName = schemeName,
             onSchemeNameChange = { schemeName = it },
@@ -348,15 +301,6 @@ fun PermissionConfigPanel(
                 savedPresets = PermissionPresetStorage.delete(context, it.id)
             }
         )
-
-        if (conflicts.isNotEmpty()) {
-            WtaStatusBanner(
-                title = Strings.permissionConflictTitle,
-                message = conflicts.joinToString("\n") { "• $it" },
-                tone = WtaStatusTone.Error,
-                messageMaxLines = 20
-            )
-        }
 
         Surface(
             color = if (enabledCount > 0)
@@ -378,13 +322,21 @@ fun PermissionConfigPanel(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = Strings.permissionEnabledCount.format(enabledCount),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = if (enabledCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = Strings.permissionEnabledCount.format(enabledCount),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (enabledCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (restrictedCount > 0) {
+                        Text(
+                            text = "${Strings.sensitive} $restrictedCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
                 if (permissions != ApkRuntimePermissions()) {
                     TextButton(onClick = { onPermissionsTransform { ApkRuntimePermissions() } }) {
                         Text(Strings.permissionClearAll, style = MaterialTheme.typography.labelSmall)
@@ -401,7 +353,7 @@ fun PermissionConfigPanel(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (editor) 4.dp else 12.dp)) {
             visibleGroups.forEach { (group, items) ->
                 PermissionGroupCard(
                     group = group,
@@ -418,80 +370,8 @@ fun PermissionConfigPanel(
 }
 
 @Composable
-fun PermissionSummaryCard(
-    permissions: ApkRuntimePermissions,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    featureDefaults: PermissionFeatureDefaults = PermissionFeatureDefaults()
-) {
-    val enabledCount = countEnabledPermissions(permissions, featureDefaults)
-    val restrictedCount = countPlayRestricted(permissions, featureDefaults)
-    val summary = if (enabledCount == 0) {
-        null
-    } else {
-        buildList {
-            add(Strings.permissionEnabledCount.format(enabledCount))
-            if (restrictedCount > 0) {
-                add("${Strings.sensitive} $restrictedCount")
-            }
-        }.joinToString(" · ")
-    }
-
-    WtaSettingCard(modifier = modifier) {
-        WtaSettingRow(
-            title = Strings.permissionConfigButton,
-            subtitle = summary,
-            icon = Icons.Outlined.AdminPanelSettings,
-            onClick = onClick
-        ) {
-            if (enabledCount > 0) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
-                ) {
-                    Text(
-                        text = enabledCount.toString(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Icon(
-                Icons.Outlined.ChevronRight,
-                contentDescription = Strings.details,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (enabledCount > 0) {
-            WtaSectionDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PermissionSummaryPill(
-                    label = Strings.configured,
-                    value = enabledCount.toString(),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                if (restrictedCount > 0) {
-                    PermissionSummaryPill(
-                        label = Strings.sensitive,
-                        value = restrictedCount.toString(),
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PermissionSchemeCard(
+    editor: Boolean,
     savedPresets: List<SavedPermissionPreset>,
     schemeName: String,
     onSchemeNameChange: (String) -> Unit,
@@ -499,33 +379,34 @@ private fun PermissionSchemeCard(
     onApplyScheme: (SavedPermissionPreset) -> Unit,
     onDeleteScheme: (SavedPermissionPreset) -> Unit
 ) {
-    WtaSettingCard {
+    val fields: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = if (editor) Modifier.padding(bottom = WtaSpacing.ContentGap) else Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Outlined.Bookmarks,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = Strings.saveAsSchemeTitle,
-                    modifier = Modifier.wtaSettingAnchor(Strings.saveAsSchemeTitle),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
+            if (!editor) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Bookmarks,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = Strings.saveAsSchemeTitle,
+                        modifier = Modifier.wtaSettingAnchor(Strings.saveAsSchemeTitle),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PremiumTextField(
+                WtaTextField(
                     value = schemeName,
                     onValueChange = onSchemeNameChange,
                     label = { Text(Strings.schemeName) },
@@ -533,7 +414,7 @@ private fun PermissionSchemeCard(
                     singleLine = true,
                     modifier = Modifier.weight(1f).wtaSettingAnchor(Strings.schemeName)
                 )
-                PremiumButton(
+                WtaButton(
                     onClick = onSaveScheme,
                     enabled = schemeName.isNotBlank(),
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
@@ -573,6 +454,15 @@ private fun PermissionSchemeCard(
                 }
             }
         }
+    }
+    if (editor) {
+        WtaSection(
+            title = Strings.saveAsSchemeTitle, icon = Icons.Outlined.Bookmarks,
+            summary = savedPresets.size.takeIf { it > 0 }?.toString(),
+            headerStyle = WtaSectionHeaderStyle.Quiet, collapsible = true, initiallyExpanded = false
+        ) { fields() }
+    } else {
+        WtaSettingCard { fields() }
     }
 }
 
@@ -706,24 +596,15 @@ private fun PermissionSwitch(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val title = exportPermissionTitle(perm.key)
-        IconSwitchCard(
+    val title = exportPermissionTitle(perm.key)
+    WtaSettingCard {
+        WtaToggleRow(
             title = title,
-            modifier = Modifier.wtaSettingAnchor(title),
             subtitle = subtitle,
             icon = groupIcon(perm.group),
             checked = checked,
             onCheckedChange = onCheckedChange
         )
-        if (perm.playRestricted && checked) {
-            Text(
-                text = Strings.permissionPlayRestrictedWarning,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
-            )
-        }
     }
 }
 
@@ -731,7 +612,7 @@ private fun PermissionFeatureReason.displayLabel(): String = when (this) {
     PermissionFeatureReason.BACKGROUND_RUN -> Strings.backgroundRunTitle
     PermissionFeatureReason.NOTIFICATION -> Strings.notificationConfigTitle
     PermissionFeatureReason.NATIVE_BRIDGE_NOTIFICATION -> Strings.nativeBridgeTitle
-    PermissionFeatureReason.NOTIFICATION_POLYFILL -> Strings.notificationPolyfillTitle
+    PermissionFeatureReason.NOTIFICATION_POLYFILL -> Strings.notificationConfigTitle
     PermissionFeatureReason.GEOLOCATION -> Strings.geolocationTitle
     PermissionFeatureReason.FLOATING_WINDOW -> Strings.floatingWindowTitle
     PermissionFeatureReason.BGM -> Strings.bgmTitle
@@ -740,75 +621,4 @@ private fun PermissionFeatureReason.displayLabel(): String = when (this) {
     PermissionFeatureReason.SCREEN_AWAKE -> Strings.screenAwakeModeLabel
     PermissionFeatureReason.CUSTOM_DOWNLOAD -> Strings.downloadLocationCustom
     PermissionFeatureReason.APK_DOWNLOAD -> Strings.openDownloadedApks
-}
-
-private fun countEnabledPermissions(
-    permissions: ApkRuntimePermissions,
-    defaults: PermissionFeatureDefaults
-): Int = ExportPermissionCatalog.entries.count { permissions.exportGranted(it, defaults) }
-
-private fun countPlayRestricted(
-    permissions: ApkRuntimePermissions,
-    defaults: PermissionFeatureDefaults
-): Int = ExportPermissionCatalog.entries.count {
-    it.playRestricted && permissions.exportGranted(it, defaults)
-}
-
-@Composable
-private fun PermissionSummaryPill(
-    label: String,
-    value: String,
-    tint: Color
-) {
-    Surface(
-        color = tint.copy(alpha = 0.12f),
-        shape = RoundedCornerShape(999.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = tint
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = tint
-            )
-        }
-    }
-}
-
-private fun detectConflicts(
-    permissions: ApkRuntimePermissions,
-    defaults: PermissionFeatureDefaults
-): List<String> {
-    fun on(key: String): Boolean {
-        val perm = ExportPermissionCatalog.byKey[key] ?: return false
-        return permissions.exportGranted(perm, defaults)
-    }
-
-    val conflicts = mutableListOf<String>()
-    val hasMedia = on("READ_MEDIA_IMAGES") || on("READ_MEDIA_VIDEO") || on("READ_MEDIA_AUDIO")
-    val hasLegacy = on("READ_EXTERNAL_STORAGE") || on("WRITE_EXTERNAL_STORAGE")
-    if (hasMedia && hasLegacy) {
-        conflicts += Strings.permissionConflictMediaVsLegacy
-    }
-    val hasSms = on("READ_SMS") || on("SEND_SMS") || on("RECEIVE_SMS") ||
-        on("RECEIVE_WAP_PUSH") || on("RECEIVE_MMS")
-    if (hasSms) {
-        conflicts += Strings.permissionConflictSmsRisk
-    }
-    if (on("CALL_PHONE") || on("PROCESS_OUTGOING_CALLS")) {
-        conflicts += Strings.permissionConflictCallRisk
-    }
-    if (on("QUERY_ALL_PACKAGES")) {
-        conflicts += Strings.permissionConflictQueryAllPackages
-    }
-    return conflicts
 }

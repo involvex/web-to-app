@@ -1,8 +1,10 @@
 package com.webtoapp.core.apkbuilder
 
-import android.graphics.Bitmap
+import com.webtoapp.ui.appearance.Tint
+import com.webtoapp.ui.appearance.appearanceColors
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.webtoapp.data.model.withExportGrant
 import com.webtoapp.data.model.Announcement
 import com.webtoapp.data.model.ApkEncryptionConfig
 import com.webtoapp.data.model.ApkExportConfig
@@ -39,42 +41,41 @@ class ExportSecurityRegressionTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun `default generated launcher icon uses black background and white first character`() {
+    fun `default generated launcher icon uses the appearance palette and a separate foreground`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val builder = ApkBuilder(context)
-        val method = ApkBuilder::class.java.getDeclaredMethod(
-            "generateDefaultIcon",
-            String::class.java,
-            String::class.java,
-            BuildLogger::class.java
-        ).apply { isAccessible = true }
+        val colors = context.appearanceColors("LAVENDER", Tint.STANDARD)
+        val light = LauncherMonogram.from("首页", colors.light, null)
+        val dark = LauncherMonogram.from("首页", colors.dark, null)
+        assertThat(light.background).isEqualTo(0xFFEBE5F6.toInt())
+        assertThat(light.foreground).isEqualTo(0xFF554071.toInt())
+        assertThat(dark.background).isEqualTo(light.foreground)
+        assertThat(dark.foreground).isEqualTo(light.background)
 
-        val bitmap = method.invoke(builder, "首页", "LAVENDER", BuildLogger(context)) as Bitmap
-
-        assertThat(bitmap.getPixel(bitmap.width / 2, 20)).isEqualTo(0xFF000000.toInt())
-        assertThat(hasWhiteIconPixel(bitmap)).isTrue()
-
-        bitmap.recycle()
+        for (foregroundOnly in listOf(false, true)) {
+            val bitmap = light.render(192, foregroundOnly)
+            val pixels = IntArray(192 * 192)
+            bitmap.getPixels(pixels, 0, 192, 0, 0, 192, 192)
+            assertThat(pixels.first()).isEqualTo(if (foregroundOnly) 0 else light.background)
+            assertThat(pixels.contains(light.foreground)).isTrue()
+            bitmap.recycle()
+        }
     }
 
     @Test
     fun `default generated launcher icon initial keeps first unicode character`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val builder = ApkBuilder(context)
-        val method = ApkBuilder::class.java.getDeclaredMethod(
-            "getDefaultIconInitial",
-            String::class.java
-        ).apply { isAccessible = true }
-
-        assertThat(method.invoke(builder, "首页")).isEqualTo("首")
-        assertThat(method.invoke(builder, " web")).isEqualTo("W")
-        assertThat(method.invoke(builder, "")).isEqualTo("A")
+        val colors = context.appearanceColors("MINT", Tint.STANDARD)
+        fun initial(name: String) = LauncherMonogram.from(name, colors.light, null).initial
+        assertThat(initial("首页")).isEqualTo("首")
+        assertThat(initial(" web")).isEqualTo("W")
+        assertThat(initial("🚀 Launch")).isEqualTo("🚀")
+        assertThat(initial("  ")).isEqualTo("A")
     }
 
     @Test
-    @org.junit.Ignore("Requires shell template APK asset which is skipped by -PskipShellTemplateSync=true in CI")
     fun `plain web export prefers dedicated shell template`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assumeTrue("webview_shell.apk" in context.assets.list("template").orEmpty())
         val provider = CompositeTemplateProvider.default(context)
         val config = WebApp(
             name = "Zenbox",
@@ -87,6 +88,20 @@ class ExportSecurityRegressionTest {
         assertThat(template).isNotNull()
         assertThat(template!!.name).isEqualTo("shell.apk")
         assertThat(template.absolutePath).contains("shell_templates")
+    }
+
+    @Test
+    fun `a truncated cached shell is restored from the template asset`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assumeTrue("webview_shell.apk" in context.assets.list("template").orEmpty())
+        val provider = AssetTemplateProvider(context)
+        val cached = checkNotNull(provider.getTemplate())
+        val expected = ApkBuildCache(context).shellTemplateId(cached)
+        cached.writeText("incomplete")
+        val restored = checkNotNull(AssetTemplateProvider(context).getTemplate())
+        assertThat(ApkBuildCache(context).shellTemplateId(restored)).isEqualTo(expected)
+        assertThat(AssetTemplateProvider(context, "template/absent.apk").getTemplate()).isNull()
+        assertThat(ApkBuildCache(context).shellTemplateId(restored)).isEqualTo(expected)
     }
 
     @Test
@@ -220,24 +235,6 @@ class ExportSecurityRegressionTest {
         ).inOrder()
     }
 
-    private fun hasWhiteIconPixel(bitmap: Bitmap): Boolean {
-        val min = bitmap.width / 4
-        val max = bitmap.width * 3 / 4
-        for (y in min until max) {
-            for (x in min until max) {
-                val pixel = bitmap.getPixel(x, y)
-                val alpha = pixel ushr 24 and 0xFF
-                val red = pixel ushr 16 and 0xFF
-                val green = pixel ushr 8 and 0xFF
-                val blue = pixel and 0xFF
-                if (alpha > 200 && red > 220 && green > 220 && blue > 220) {
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
     @Test
     fun `runtime permissions are only injected when explicitly enabled`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -309,7 +306,6 @@ class ExportSecurityRegressionTest {
             "com.webtoapp.ui.MainActivity",
             "com.webtoapp.ui.shell.ShellActivity",
             "androidx.core.content.FileProvider",
-            "com.webtoapp.core.notification.BridgeAlarmReceiver",
             "com.webtoapp.core.webview.WebMediaPlaybackService"
         ).inOrder()
     }
@@ -358,7 +354,11 @@ class ExportSecurityRegressionTest {
             ),
             apkExportConfig = ApkExportConfig(
                 backgroundRunEnabled = true,
-                notificationEnabled = true
+                notificationEnabled = true,
+                notificationConfig = com.webtoapp.data.model.NotificationExportConfig(
+                    type = com.webtoapp.data.model.NotificationType.POLLING,
+                    pollUrl = "https://example.com/events"
+                )
             ),
             autoStartConfig = AutoStartConfig(
                 bootStartEnabled = true,
@@ -560,6 +560,28 @@ class ExportSecurityRegressionTest {
         assertThat(config.htmlUsesFileScheme).isFalse()
         assertThat(permissions).contains("android.permission.INTERNET")
         assertThat(permissions).contains("android.permission.ACCESS_NETWORK_STATE")
+    }
+
+    @Test
+    fun inAppLoginsOnlyAddModernBiometricPermissionWhenEnabled() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val builder = ApkBuilder(context)
+        val base = WebApp(name = "Logins", url = "https://example.org")
+            .toApkConfig("com.example.logins", context)
+        val config = base.copy(meta = base.meta.copy(engineType = "GECKOVIEW"))
+        val defaults = builder.permissionsForExport(config)
+        assertThat(defaults).doesNotContain("android.permission.USE_BIOMETRIC")
+        val webView = base.copy(webView = base.webView.copy(webViewLoginsEnabled = true))
+        assertThat(builder.permissionsForExport(webView))
+            .containsExactlyElementsIn(builder.permissionsForExport(base) + "android.permission.USE_BIOMETRIC")
+        val enabled = config.copy(webView = config.webView.copy(geckoLoginsEnabled = true))
+        assertThat(builder.permissionsForExport(enabled))
+            .containsExactlyElementsIn(defaults + "android.permission.USE_BIOMETRIC")
+        val denied = enabled.runtimePermissions.withExportGrant(
+            "USE_BIOMETRIC", false, com.webtoapp.data.model.PermissionFeatureDefaults(savedLogins = true)
+        )
+        assertThat(builder.permissionsForExport(enabled.copy(meta = enabled.meta.copy(runtimePermissions = denied))))
+            .containsExactlyElementsIn(defaults)
     }
 
     @Test

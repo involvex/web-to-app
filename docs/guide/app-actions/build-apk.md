@@ -1,6 +1,26 @@
 # Build APK
 
-Builds and signs an installable APK from the app. Tap ⋮ on an app card, then **Build APK**.
+On the project card, choose **⋮ → Build app**, then **Standalone APK** or **Launcher APK**. Eligible projects also offer [Desktop](/guide/app-actions/export-desktop). Projects limited to APKs still show **Build APK**.
+
+## Launcher APK
+
+Choose **Launcher APK** for a project you use on a device with WebToApp installed. Keep **Standalone APK** for an app that must run without WebToApp.
+
+1. Choose the version name and code, tap **Build**, then install the APK. It has its own icon, package and signing key and can coexist with a standalone build.
+2. Tap the icon to open the saved project in WebToApp. It uses the same runtime, permissions and storage as the project’s home screen shortcut. Reopen the project after editing its settings. Rebuild the launcher to update its installed name, icon or version.
+3. To save several launchers, turn on **Export multiple launchers**, select at least two projects and export the ZIP. Each APK uses its project’s version settings. Extract the ZIP before installing the individual APKs.
+
+For a new device, save the APKs and separately back up your WebToApp projects with their signing keys. Install the same WebToApp edition and restore the backup. The launcher looks up the saved project even if its database ID changes. If the original project is missing, restore a backup or explicitly link a trusted launcher to another project. A copy has its own identity. Keep the signing key to install future updates over the existing APK.
+
+## Standalone APK
+
+Each new project gets its own package name. Renaming a project keeps that name. A valid custom package name takes precedence. If the build checks flag a shared package name, keep the original package name and signing key for updates. Choose a different package name for a separate app.
+
+Each successful build has its own APK and metadata file in build history. Rebuilding the same version or cancelling a build leaves previous APKs available.
+
+## Review checks and history
+
+Check the effective settings and resolve any blocking issues before building. Follow the current stage during the build. On success, save or share the APK or inspect its size breakdown. If a build fails, search the build history for that attempt to open the original error report.
 
 ## The build dialog
 
@@ -9,7 +29,8 @@ Builds and signs an installable APK from the app. Tap ⋮ on an app card, then *
 - **Resource encryption** — PBKDF2 + AES-256-GCM for packaged config/HTML/media/BGM, with an optional custom password. Enabling it activates runtime hardening (anti-debug, anti-Frida, DEX-tamper) and always forces a full rebuild. An encrypted HTML site stays ciphertext in the APK and is decrypted in memory for each request, so the plaintext site folder is not kept.
 - **Isolation** — per-app isolation of storage, WebRTC, Canvas, Audio, WebGL, fonts, headers, and IP. Generated fingerprints identify as a phone (Android Chrome, Edge, Firefox, Samsung Internet, or iPhone Safari), and the request User-Agent matches the client hints. A saved desktop fingerprint is replaced on the next launch. A custom User-Agent, desktop mode, and a desktop kernel flavor stay as you set them.
 - **Background run** — keep the app's service alive in the background.
-- **Notifications** — scheduled/persistent notifications, URL-polling foreground service, deep links.
+- **Smart Notifications** shares the editor setting for web notifications, reminders and background delivery. See [special settings](/guide/app-actions/edit-common-config/special-settings).
+- Under **App features**, enable [File provider](/guide/app-actions/edit-common-config/apk-export#file-provider) to let file managers such as MT Manager access selected app folders without root. Choose read-only or read/write access, or revoke existing grants.
 - **Force full rebuild** — skip incremental caching.
 - **Version code** — bumps to the next installable version code when the package is already installed with a higher one. Turn off **Auto-bump version** in the editor's APK export config to pin the configured version.
 
@@ -27,7 +48,17 @@ On TV the app disables pull-to-refresh, the floating window, the touch toolbar, 
 
 WebToApp patches the shell template, embeds your config and content, prunes unused permissions, and signs the result (V1/V2/V3).
 
+## Updating local server apps
+
+Generated apps compare a digest of the bundled project files at startup. Installing a build with the same version picks up changed files. Extraction and migration take place in a staging directory. A failed extraction leaves the previous project intact.
+
+Node.js, PHP, Python and Go servers can read the private directory path from `WTA_DATA_DIR`. Use it for databases, uploads and user settings. This directory survives app updates. Uninstalling the app or clearing its data removes it. Host previews can continue to use a development directory.
+
+On the first upgrade from an older build, the app keeps common SQLite files, files in `uploads`, and WordPress databases and uploads. New bundled code takes precedence. Files that cannot be merged are backed up in `backups` beside `WTA_DATA_DIR`. Back up custom storage locations before upgrading and check the result. Existing databases stay at their original paths until your project moves them.
+
 ## Incremental rebuilds
+
+When ad blocking is enabled, the build cache includes the compiled rules. After you refresh a local subscription, a normal rebuild picks up changed rules even if the subscription URL stays the same.
 
 | Mode | When |
 | --- | --- |

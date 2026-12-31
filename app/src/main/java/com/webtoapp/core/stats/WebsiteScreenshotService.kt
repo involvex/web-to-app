@@ -2,7 +2,6 @@ package com.webtoapp.core.stats
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
 import android.view.View
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -46,8 +45,6 @@ class WebsiteScreenshotService(private val context: Context) {
         File(context.filesDir, SCREENSHOT_DIR).also { it.mkdirs() }
     }
 
-    // Captures run an offscreen WebView on the main thread and take seconds each;
-    // serialize so list auto-capture and manual taps queue instead of piling up.
     private val captureMutex = Mutex()
 
     suspend fun captureScreenshot(appId: Long, url: String, app: WebApp? = null): String? = captureMutex.withLock {
@@ -65,143 +62,127 @@ class WebsiteScreenshotService(private val context: Context) {
     private suspend fun captureScreenshotLocked(appId: Long, url: String, app: WebApp?): String? {
         val scheme = android.net.Uri.parse(url).scheme?.lowercase(java.util.Locale.ROOT)
         if (scheme != "http" && scheme != "https" && scheme != "file") {
-            val invalidUrlMessage = "service skipped invalid url: appId=$appId, url=$url"
-            AppLogger.i("ScreenshotFlow", invalidUrlMessage)
-            Log.i("ScreenshotFlow", invalidUrlMessage)
+            AppLogger.i("ScreenshotFlow", "service skipped invalid url: appId=$appId, url=$url")
             return null
         }
 
-        // Rule parsing and plugin reads overlap the page load. A miss still
-        // captures the raw page; the card must not fail closed.
         return coroutineScope {
-        val styles = app?.let {
-            async(Dispatchers.IO) {
-                runCatching { PreparedThumbnailStyles.prepare(context, it) }
-                    .onFailure { error ->
-                        AppLogger.w(TAG, "Thumbnail styles skipped: ${error.message}")
-                    }
-                    .getOrNull()
+            val styles = app?.let {
+                async(Dispatchers.IO) {
+                    runCatching { PreparedThumbnailStyles.prepare(context, it) }
+                        .onFailure { error ->
+                            AppLogger.w(TAG, "Thumbnail styles skipped: ${error.message}")
+                        }
+                        .getOrNull()
+                }
             }
-        }
 
-        withContext(Dispatchers.Main) {
+            withContext(Dispatchers.Main) {
+                var activeView: WebView? = null
+                try {
+                    AppLogger.i("ScreenshotFlow", "service start: appId=$appId, url=$url")
+                    val isFileUrl = scheme == "file"
 
-            try {
-                val startMessage = "service start: appId=$appId, url=$url"
-                AppLogger.i("ScreenshotFlow", startMessage)
-                Log.i("ScreenshotFlow", startMessage)
-                val isFileUrl = scheme == "file"
-
-                if (!slowDrawEnabled) {
-                    try {
-                        WebView.enableSlowWholeDocumentDraw()
-                        slowDrawEnabled = true
-                    } catch (_: Exception) {}
-                }
-
-                val pageLoaded = CompletableDeferred<Boolean>()
-
-                val webView = WebView(context).apply {
-                    setBackgroundColor(android.graphics.Color.WHITE)
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        loadWithOverviewMode = true
-                        useWideViewPort = true
-                        allowFileAccess = true
-                        allowContentAccess = true
-                        allowFileAccessFromFileURLs = isFileUrl
-                        allowUniversalAccessFromFileURLs = isFileUrl
-                        setSupportZoom(false)
-                        cacheMode = WebSettings.LOAD_DEFAULT
-                        blockNetworkImage = false
-                        loadsImagesAutomatically = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        userAgentString = "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                    if (!slowDrawEnabled) {
+                        try {
+                            WebView.enableSlowWholeDocumentDraw()
+                            slowDrawEnabled = true
+                        } catch (_: Exception) {}
                     }
-                }
 
-                webView.measure(
-                    View.MeasureSpec.makeMeasureSpec(SCREENSHOT_WIDTH, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(SCREENSHOT_HEIGHT, View.MeasureSpec.EXACTLY)
-                )
-                webView.layout(0, 0, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)
+                    val pageLoaded = CompletableDeferred<Boolean>()
 
-                webView.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView?, loadUrl: String?) {
-                        super.onPageFinished(view, loadUrl)
-                        val finishedMessage = "service page finished: appId=$appId, loadUrl=$loadUrl"
-                        AppLogger.i("ScreenshotFlow", finishedMessage)
-                        Log.i("ScreenshotFlow", finishedMessage)
-                        if (pageLoaded.isActive) {
-                            pageLoaded.complete(true)
+                    val webView = WebView(context)
+                    activeView = webView
+                    webView.apply {
+                        setBackgroundColor(android.graphics.Color.WHITE)
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            loadWithOverviewMode = true
+                            useWideViewPort = true
+                            allowFileAccess = true
+                            allowContentAccess = true
+                            allowFileAccessFromFileURLs = isFileUrl
+                            allowUniversalAccessFromFileURLs = isFileUrl
+                            setSupportZoom(false)
+                            cacheMode = WebSettings.LOAD_DEFAULT
+                            blockNetworkImage = false
+                            loadsImagesAutomatically = true
+                            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            userAgentString = "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                         }
                     }
 
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?
-                    ) {
-                        super.onReceivedError(view, request, error)
-                        if (request?.isForMainFrame != true) return
-                        val failingUrl = request.url?.toString()
-                        val description = error?.description?.toString()
-                        AppLogger.w(TAG, "页面加载出错: $failingUrl → $description")
-                        val errorMessage = "service page error: appId=$appId, code=${error?.errorCode}, failingUrl=$failingUrl, description=$description"
-                        AppLogger.i("ScreenshotFlow", errorMessage)
-                        Log.i("ScreenshotFlow", errorMessage)
-                        if (pageLoaded.isActive) {
-                            pageLoaded.complete(false)
+                    webView.measure(
+                        View.MeasureSpec.makeMeasureSpec(SCREENSHOT_WIDTH, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(SCREENSHOT_HEIGHT, View.MeasureSpec.EXACTLY)
+                    )
+                    webView.layout(0, 0, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)
+
+                    webView.webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, loadUrl: String?) {
+                            super.onPageFinished(view, loadUrl)
+                            AppLogger.i("ScreenshotFlow", "service page finished: appId=$appId, loadUrl=$loadUrl")
+                            if (pageLoaded.isActive) {
+                                pageLoaded.complete(true)
+                            }
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                            error: WebResourceError?
+                        ) {
+                            super.onReceivedError(view, request, error)
+                            if (request?.isForMainFrame != true) return
+                            val failingUrl = request.url?.toString()
+                            val description = error?.description?.toString()
+                            AppLogger.w(TAG, "页面加载出错: $failingUrl → $description")
+                            AppLogger.i("ScreenshotFlow", "service page error: appId=$appId, code=${error?.errorCode}, failingUrl=$failingUrl, description=$description")
+                            if (pageLoaded.isActive) {
+                                pageLoaded.complete(false)
+                            }
                         }
                     }
+
+                    AppLogger.d(TAG, "开始加载: $url")
+                    AppLogger.i("ScreenshotFlow", "service loadUrl: appId=$appId, url=$url")
+                    webView.loadUrl(url)
+
+                    val loadCompleted = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+                        pageLoaded.await()
+                    }
+                    AppLogger.i("ScreenshotFlow", "service wait finished: appId=$appId, pageLoaded=$loadCompleted")
+
+                    if (loadCompleted == false) {
+                        AppLogger.w("ScreenshotFlow", "service capture skipped: appId=$appId, url=$url, reason=main frame load failed")
+                        return@withContext null
+                    }
+
+                    val pageUrl = webView.url?.takeIf { it.isNotBlank() } ?: url
+                    val styleScript = withContext(Dispatchers.IO) {
+                        styles?.await()?.scriptFor(pageUrl).orEmpty()
+                    }
+                    if (styleScript.isNotEmpty()) {
+                        evaluatePageScript(webView, styleScript)
+                    }
+
+                    delay(RENDER_DELAY_MS)
+
+                    val path = doCapture(webView, appId)
+                    AppLogger.i("ScreenshotFlow", "service capture finished: appId=$appId, path=$path")
+                    path
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "截图失败: $url → ${e.message}")
+                    AppLogger.e("ScreenshotFlow", "service exception: appId=$appId, url=$url, error=${e.message}", e)
+                    null
+                } finally {
+                    activeView?.let(::destroyWebView)
                 }
-
-                AppLogger.d(TAG, "开始加载: $url")
-                val loadMessage = "service loadUrl: appId=$appId, url=$url"
-                AppLogger.i("ScreenshotFlow", loadMessage)
-                Log.i("ScreenshotFlow", loadMessage)
-                webView.loadUrl(url)
-
-                val loadCompleted = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
-                    pageLoaded.await()
-                }
-                val waitMessage = "service wait finished: appId=$appId, pageLoaded=$loadCompleted"
-                AppLogger.i("ScreenshotFlow", waitMessage)
-                Log.i("ScreenshotFlow", waitMessage)
-
-                if (loadCompleted == false) {
-                    val skipMessage = "service capture skipped: appId=$appId, url=$url, reason=main frame load failed"
-                    AppLogger.w("ScreenshotFlow", skipMessage)
-                    Log.w("ScreenshotFlow", skipMessage)
-                    destroyWebView(webView)
-                    return@withContext null
-                }
-
-                val pageUrl = webView.url?.takeIf { it.isNotBlank() } ?: url
-                val styleScript = withContext(Dispatchers.IO) {
-                    styles?.await()?.scriptFor(pageUrl).orEmpty()
-                }
-                if (styleScript.isNotEmpty()) {
-                    evaluatePageScript(webView, styleScript)
-                }
-
-                delay(RENDER_DELAY_MS)
-
-                val path = doCapture(webView, appId)
-                destroyWebView(webView)
-                val resultMessage = "service capture finished: appId=$appId, path=$path"
-                AppLogger.i("ScreenshotFlow", resultMessage)
-                Log.i("ScreenshotFlow", resultMessage)
-                path
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "截图失败: $url → ${e.message}")
-                val exceptionMessage = "service exception: appId=$appId, url=$url, error=${e.message}"
-                AppLogger.e("ScreenshotFlow", exceptionMessage, e)
-                Log.e("ScreenshotFlow", exceptionMessage, e)
-                null
             }
-        }
         }
     }
 
@@ -252,8 +233,9 @@ class WebsiteScreenshotService(private val context: Context) {
     private fun destroyWebView(webView: WebView) {
         try {
             webView.stopLoading()
+        } finally {
             webView.destroy()
-        } catch (_: Exception) {}
+        }
     }
 
     private fun saveBitmap(appId: Long, bitmap: Bitmap): String? {

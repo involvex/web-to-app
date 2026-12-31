@@ -1214,16 +1214,16 @@ object StringsB {
     }
 
     val domStorageSettingHint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "允许网页使用 localStorage / sessionStorage 保存页面状态"
-        AppLanguage.ENGLISH -> "Allow pages to use localStorage / sessionStorage for page state"
-        AppLanguage.ARABIC -> "السماح للصفحات باستخدام localStorage / sessionStorage لحفظ حالة الصفحة"
-        AppLanguage.PORTUGUESE -> "Permitir páginas usar localStorage / sessionStorage para estado da página"
-        AppLanguage.SPANISH -> "Permitir a las páginas usar localStorage / sessionStorage para el estado de la página"
-        AppLanguage.FRENCH -> "Autoriser les pages à utiliser localStorage / sessionStorage pour l'état de la page"
-        AppLanguage.GERMAN -> "Seiten erlauben, localStorage / sessionStorage für Seitenstatus zu verwenden"
-        AppLanguage.RUSSIAN -> "Разрешить страницам использовать localStorage / sessionStorage для состояния"
-        AppLanguage.JAPANESE -> "ページが localStorage / sessionStorage を使用してページ状態を保存することを許可"
-        AppLanguage.KOREAN -> "페이지가 localStorage / sessionStorage를 사용하여 페이지 상태를 저장하도록 허용"
+        AppLanguage.CHINESE -> "允许网页在本地保存页面状态。"
+        AppLanguage.ENGLISH -> "Let sites store page state locally."
+        AppLanguage.ARABIC -> "السماح للمواقع بحفظ حالة الصفحة محليًا."
+        AppLanguage.PORTUGUESE -> "Permitir que os sites salvem o estado da página no dispositivo."
+        AppLanguage.SPANISH -> "Los sitios pueden guardar el estado de la página en el dispositivo."
+        AppLanguage.FRENCH -> "Les sites peuvent enregistrer l’état de la page sur cet appareil."
+        AppLanguage.GERMAN -> "Websites dürfen den Seitenzustand lokal speichern."
+        AppLanguage.RUSSIAN -> "Сайты смогут сохранять состояние страницы на устройстве."
+        AppLanguage.JAPANESE -> "ページの状態を端末に保存します。"
+        AppLanguage.KOREAN -> "페이지 상태를 기기에 저장하도록 허용합니다."
     }
 
     val zoomSetting: String get() = when (Strings.lang) {
@@ -1397,6 +1397,58 @@ object StringsB {
         AppLanguage.KOREAN -> "전체 화면 동영상"
     }
 
+    val linkOpeningMode: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "链接打开方式"
+        AppLanguage.ENGLISH -> "Open links"
+        AppLanguage.ARABIC -> "فتح الروابط"
+        AppLanguage.PORTUGUESE -> "Abertura de links"
+        AppLanguage.SPANISH -> "Abrir enlaces"
+        AppLanguage.FRENCH -> "Ouverture des liens"
+        AppLanguage.GERMAN -> "Links öffnen"
+        AppLanguage.RUSSIAN -> "Открытие ссылок"
+        AppLanguage.JAPANESE -> "リンクの開き方"
+        AppLanguage.KOREAN -> "링크 열기 방식"
+    }
+
+    val openLinksInApp: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "在应用内打开"
+        AppLanguage.ENGLISH -> "Open in the app"
+        AppLanguage.ARABIC -> "فتح داخل التطبيق"
+        AppLanguage.PORTUGUESE -> "Abrir no aplicativo"
+        AppLanguage.SPANISH -> "Abrir en la aplicación"
+        AppLanguage.FRENCH -> "Ouvrir dans l’application"
+        AppLanguage.GERMAN -> "In der App öffnen"
+        AppLanguage.RUSSIAN -> "Открывать в приложении"
+        AppLanguage.JAPANESE -> "アプリ内で開く"
+        AppLanguage.KOREAN -> "앱에서 열기"
+    }
+
+    val openAllTappedLinks: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "点击的链接都用浏览器打开"
+        AppLanguage.ENGLISH -> "Open all tapped links in the browser"
+        AppLanguage.ARABIC -> "فتح كل الروابط التي تنقر عليها في المتصفح"
+        AppLanguage.PORTUGUESE -> "Abrir todos os links tocados no navegador"
+        AppLanguage.SPANISH -> "Abrir todos los enlaces pulsados en el navegador"
+        AppLanguage.FRENCH -> "Ouvrir tous les liens touchés dans le navigateur"
+        AppLanguage.GERMAN -> "Alle angetippten Links im Browser öffnen"
+        AppLanguage.RUSSIAN -> "Открывать все нажатые ссылки в браузере"
+        AppLanguage.JAPANESE -> "タップしたリンクはすべてブラウザで開く"
+        AppLanguage.KOREAN -> "탭한 링크를 모두 브라우저에서 열기"
+    }
+
+    val externalLinksOnlyInBrowser: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "仅外部链接用浏览器打开"
+        AppLanguage.ENGLISH -> "Open only external links in the browser"
+        AppLanguage.ARABIC -> "فتح الروابط الخارجية فقط في المتصفح"
+        AppLanguage.PORTUGUESE -> "Abrir apenas links externos no navegador"
+        AppLanguage.SPANISH -> "Abrir solo los enlaces externos en el navegador"
+        AppLanguage.FRENCH -> "Ouvrir uniquement les liens externes dans le navigateur"
+        AppLanguage.GERMAN -> "Nur externe Links im Browser öffnen"
+        AppLanguage.RUSSIAN -> "Открывать в браузере только внешние ссылки"
+        AppLanguage.JAPANESE -> "外部リンクのみブラウザで開く"
+        AppLanguage.KOREAN -> "외부 링크만 브라우저에서 열기"
+    }
+
     val externalLinksSetting: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "外部链接"
         AppLanguage.ENGLISH -> "External Links"
@@ -1502,42 +1554,54 @@ object StringsB {
     }
 
     val viewportModeDefault: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "标准模式（适合大多数网页）"
-        AppLanguage.ENGLISH -> "Standard (for most websites)"
-        AppLanguage.ARABIC -> "قياسي (لمعظم المواقع)"
-        AppLanguage.PORTUGUESE -> "Padrão (para a maioria dos sites)"
-        AppLanguage.SPANISH -> "Estándar (para la mayoría de los sitios)"
-        AppLanguage.FRENCH -> "Standard (pour la plupart des sites)"
-        AppLanguage.GERMAN -> "Standard (für die meisten Websites)"
-        AppLanguage.RUSSIAN -> "Стандартный (для большинства сайтов)"
-        AppLanguage.JAPANESE -> "標準（ほとんどのウェブサイト向け）"
-        AppLanguage.KOREAN -> "표준(대부분의 웹사이트용)"
+        AppLanguage.CHINESE -> "标准模式"
+        AppLanguage.ENGLISH -> "Standard"
+        AppLanguage.ARABIC -> "قياسي"
+        AppLanguage.PORTUGUESE -> "Padrão"
+        AppLanguage.SPANISH -> "Estándar"
+        AppLanguage.FRENCH -> "Standard"
+        AppLanguage.GERMAN -> "Standard"
+        AppLanguage.RUSSIAN -> "Обычный"
+        AppLanguage.JAPANESE -> "標準"
+        AppLanguage.KOREAN -> "표준"
     }
 
+    val viewportFitHint: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "推荐用于 Unity 和 Canvas 游戏。"
+        AppLanguage.ENGLISH -> "Recommended for Unity and Canvas games."
+        AppLanguage.ARABIC -> "يُنصح به لألعاب Unity وCanvas."
+        AppLanguage.PORTUGUESE -> "Recomendado para jogos Unity e Canvas."
+        AppLanguage.SPANISH -> "Recomendado para juegos de Unity y Canvas."
+        AppLanguage.FRENCH -> "Conseillé pour les jeux Unity et Canvas."
+        AppLanguage.GERMAN -> "Für Unity- und Canvas-Spiele empfohlen."
+        AppLanguage.RUSSIAN -> "Рекомендуется для игр на Unity и Canvas."
+        AppLanguage.JAPANESE -> "Unity や Canvas のゲームにおすすめです。"
+        AppLanguage.KOREAN -> "Unity 및 Canvas 게임에 권장합니다."
+    }
     val viewportModeFitScreen: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "适配屏幕（Unity/Canvas 游戏推荐）"
-        AppLanguage.ENGLISH -> "Fit Screen (recommended for Unity/Canvas games)"
-        AppLanguage.ARABIC -> "ملاءمة الشاشة (لألعاب Unity/Canvas)"
-        AppLanguage.PORTUGUESE -> "Ajustar à Tela (recomendado para jogos Unity/Canvas)"
-        AppLanguage.SPANISH -> "Ajustar a la Pantalla (recomendado para juegos Unity/Canvas)"
-        AppLanguage.FRENCH -> "Ajuster à l'Écran (recommandé pour les jeux Unity/Canvas)"
-        AppLanguage.GERMAN -> "An Bildschirm anpassen (empfohlen für Unity/Canvas-Spiele)"
-        AppLanguage.RUSSIAN -> "Вписать в экран (рекомендуется для игр Unity/Canvas)"
-        AppLanguage.JAPANESE -> "画面に合わせる（Unity/Canvas ゲームに推奨）"
-        AppLanguage.KOREAN -> "화면에 맞춤(Unity/Canvas 게임 권장)"
+        AppLanguage.CHINESE -> "适配屏幕"
+        AppLanguage.ENGLISH -> "Fit screen"
+        AppLanguage.ARABIC -> "ملاءمة الشاشة"
+        AppLanguage.PORTUGUESE -> "Ajustar à tela"
+        AppLanguage.SPANISH -> "Ajustar a pantalla"
+        AppLanguage.FRENCH -> "Ajuster à l’écran"
+        AppLanguage.GERMAN -> "Einpassen"
+        AppLanguage.RUSSIAN -> "По экрану"
+        AppLanguage.JAPANESE -> "画面に合わせる"
+        AppLanguage.KOREAN -> "화면에 맞춤"
     }
 
     val viewportModeDesktop: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "桌面视口（980px 宽度）"
-        AppLanguage.ENGLISH -> "Desktop Viewport (980px width)"
-        AppLanguage.ARABIC -> "منفذ سطح المكتب (عرض 980 بكسل)"
-        AppLanguage.PORTUGUESE -> "Viewport de Desktop (largura 980px)"
-        AppLanguage.SPANISH -> "Viewport de Escritorio (ancho 980px)"
-        AppLanguage.FRENCH -> "Viewport Bureau (largeur 980px)"
-        AppLanguage.GERMAN -> "Desktop-Viewport (980px Breite)"
-        AppLanguage.RUSSIAN -> "Viewport рабочего стола (ширина 980px)"
-        AppLanguage.JAPANESE -> "デスクトップ Viewport（幅 980px）"
-        AppLanguage.KOREAN -> "데스크톱 Viewport(폭 980px)"
+        AppLanguage.CHINESE -> "桌面视口"
+        AppLanguage.ENGLISH -> "Desktop"
+        AppLanguage.ARABIC -> "سطح المكتب"
+        AppLanguage.PORTUGUESE -> "Desktop"
+        AppLanguage.SPANISH -> "Escritorio"
+        AppLanguage.FRENCH -> "Bureau"
+        AppLanguage.GERMAN -> "Desktop"
+        AppLanguage.RUSSIAN -> "Настольный"
+        AppLanguage.JAPANESE -> "デスクトップ"
+        AppLanguage.KOREAN -> "데스크톱"
     }
 
     val viewportModeCustom: String get() = when (Strings.lang) {
@@ -1723,7 +1787,7 @@ object StringsB {
     }
 
     val randomFingerprint: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "Random fingerprint"
+        AppLanguage.CHINESE -> "随机指纹"
         AppLanguage.ENGLISH -> "Random Fingerprint"
         AppLanguage.ARABIC -> "بصمة عشوائية"
         AppLanguage.PORTUGUESE -> "Impressão Digital Aleatória"
@@ -2412,16 +2476,16 @@ object StringsB {
     }
 
     val lyricsSaved: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "[OK] 歌词已保存"
-        AppLanguage.ENGLISH -> "[OK] Lyrics saved"
-        AppLanguage.ARABIC -> "[OK] تم حفظ كلمات الأغنية"
-        AppLanguage.PORTUGUESE -> "[OK] Letras salvas"
-        AppLanguage.SPANISH -> "[OK] Letras guardadas"
-        AppLanguage.FRENCH -> "[OK] Paroles enregistrées"
-        AppLanguage.GERMAN -> "[OK] Liedtexte gespeichert"
-        AppLanguage.RUSSIAN -> "[OK] Текст песни сохранён"
-        AppLanguage.JAPANESE -> "[OK] 歌詞を保存しました"
-        AppLanguage.KOREAN -> "[OK] 가사가 저장되었습니다"
+        AppLanguage.CHINESE -> "歌词已保存"
+        AppLanguage.ENGLISH -> "Lyrics saved"
+        AppLanguage.ARABIC -> "تم حفظ كلمات الأغنية"
+        AppLanguage.PORTUGUESE -> "Letras salvas"
+        AppLanguage.SPANISH -> "Letras guardadas"
+        AppLanguage.FRENCH -> "Paroles enregistrées"
+        AppLanguage.GERMAN -> "Liedtexte gespeichert"
+        AppLanguage.RUSSIAN -> "Текст песни сохранён"
+        AppLanguage.JAPANESE -> "歌詞を保存しました"
+        AppLanguage.KOREAN -> "가사가 저장되었습니다"
     }
 
     val lines: String get() = when (Strings.lang) {
@@ -2450,17 +2514,17 @@ object StringsB {
         AppLanguage.KOREAN -> "가사 미리보기"
     }
 
-    val aiGenerateLyrics: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "AI生成歌词"
-        AppLanguage.ENGLISH -> "AI Generate Lyrics"
-        AppLanguage.ARABIC -> "إنشاء كلمات بالذكاء الاصطناعي"
-        AppLanguage.PORTUGUESE -> "Gerar Letras com IA"
-        AppLanguage.SPANISH -> "Generar Letras con IA"
-        AppLanguage.FRENCH -> "Générer des Paroles par IA"
-        AppLanguage.GERMAN -> "KI-Liedtexte Generieren"
-        AppLanguage.RUSSIAN -> "Сгенерировать текст песни ИИ"
-        AppLanguage.JAPANESE -> "AIで歌詞を生成"
-        AppLanguage.KOREAN -> "AI로 가사 생성"
+    val manualLyricTiming: String get() = when (Strings.lang) {
+        AppLanguage.CHINESE -> "手动打轴"
+        AppLanguage.ENGLISH -> "Sync lyrics manually"
+        AppLanguage.ARABIC -> "مزامنة الكلمات يدويًا"
+        AppLanguage.PORTUGUESE -> "Sincronizar letra manualmente"
+        AppLanguage.SPANISH -> "Sincronizar letra manualmente"
+        AppLanguage.FRENCH -> "Synchroniser les paroles"
+        AppLanguage.GERMAN -> "Liedtext synchronisieren"
+        AppLanguage.RUSSIAN -> "Ручная синхронизация текста"
+        AppLanguage.JAPANESE -> "歌詞のタイミング調整"
+        AppLanguage.KOREAN -> "가사 수동 동기화"
     }
 
     val editTags: String get() = when (Strings.lang) {
@@ -2593,19 +2657,6 @@ object StringsB {
         AppLanguage.KOREAN -> "커버 선택(선택 사항)"
     }
 
-    val coverTip: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "提示: 封面图片用于在选择界面展示"
-        AppLanguage.ENGLISH -> "Tip: Cover image is displayed in the selection interface"
-        AppLanguage.ARABIC -> "تلميح: يتم عرض صورة الغلاف في واجهة الاختيار"
-        AppLanguage.PORTUGUESE -> "Dica: A imagem de capa é exibida na interface de seleção"
-        AppLanguage.SPANISH -> "Consejo: La imagen de portada se muestra en la interfaz de selección"
-        AppLanguage.FRENCH -> "Astuce : L'image de pochette est affichée dans l'interface de sélection"
-        AppLanguage.GERMAN -> "Tipp: Cover-Bild wird in der Auswahlansicht angezeigt"
-        AppLanguage.RUSSIAN -> "Подсказка: Изображение обложки отображается в интерфейсе выбора"
-        AppLanguage.JAPANESE -> "ヒント: カバー画像は選択画面に表示されます"
-        AppLanguage.KOREAN -> "팁: 커버 이미지는 선택 인터페이스에 표시됩니다"
-    }
-
     val upload: String get() = when (Strings.lang) {
         AppLanguage.CHINESE -> "上传"
         AppLanguage.ENGLISH -> "Upload"
@@ -2698,16 +2749,16 @@ object StringsB {
     }
 
     val lyricsUpdated: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "[OK] 歌词已更新"
-        AppLanguage.ENGLISH -> "[OK] Lyrics updated"
-        AppLanguage.ARABIC -> "[OK] تم تحديث كلمات الأغنية"
-        AppLanguage.PORTUGUESE -> "[OK] Letras atualizadas"
-        AppLanguage.SPANISH -> "[OK] Letras actualizadas"
-        AppLanguage.FRENCH -> "[OK] Paroles mises à jour"
-        AppLanguage.GERMAN -> "[OK] Liedtexte aktualisiert"
-        AppLanguage.RUSSIAN -> "[OK] Текст песни обновлён"
-        AppLanguage.JAPANESE -> "[OK] 歌詞を更新しました"
-        AppLanguage.KOREAN -> "[OK] 가사가 업데이트되었습니다"
+        AppLanguage.CHINESE -> "歌词已更新"
+        AppLanguage.ENGLISH -> "Lyrics updated"
+        AppLanguage.ARABIC -> "تم تحديث كلمات الأغنية"
+        AppLanguage.PORTUGUESE -> "Letras atualizadas"
+        AppLanguage.SPANISH -> "Letras actualizadas"
+        AppLanguage.FRENCH -> "Paroles mises à jour"
+        AppLanguage.GERMAN -> "Liedtexte aktualisiert"
+        AppLanguage.RUSSIAN -> "Текст песни обновлён"
+        AppLanguage.JAPANESE -> "歌詞を更新しました"
+        AppLanguage.KOREAN -> "가사가 업데이트되었습니다"
     }
 
     val backward10s: String get() = when (Strings.lang) {
@@ -3023,16 +3074,16 @@ object StringsB {
     }
 
     val accentDynamic: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "跟随壁纸"
-        AppLanguage.ENGLISH -> "Wallpaper"
-        AppLanguage.ARABIC -> "من الخلفية"
-        AppLanguage.PORTUGUESE -> "Do papel de parede"
-        AppLanguage.SPANISH -> "Del fondo"
-        AppLanguage.FRENCH -> "Du fond d'écran"
-        AppLanguage.GERMAN -> "Vom Hintergrund"
-        AppLanguage.RUSSIAN -> "Из обоев"
-        AppLanguage.JAPANESE -> "壁紙から"
-        AppLanguage.KOREAN -> "배경 화면"
+        AppLanguage.CHINESE -> "系统取色"
+        AppLanguage.ENGLISH -> "System colors"
+        AppLanguage.ARABIC -> "ألوان النظام"
+        AppLanguage.PORTUGUESE -> "Cores do sistema"
+        AppLanguage.SPANISH -> "Colores del sistema"
+        AppLanguage.FRENCH -> "Couleurs système"
+        AppLanguage.GERMAN -> "Systemfarben"
+        AppLanguage.RUSSIAN -> "Системные цвета"
+        AppLanguage.JAPANESE -> "システムカラー"
+        AppLanguage.KOREAN -> "시스템 색상"
     }
 
     val accentCharcoalPink: String get() = when (Strings.lang) {
@@ -6888,19 +6939,6 @@ object StringsB {
         AppLanguage.RUSSIAN -> "Экспорт или импорт всех данных приложения, включая конфигурацию, иконки, заставки, BGM и другие ресурсы"
         AppLanguage.JAPANESE -> "設定、アイコン、スプラッシュ画面、BGMなどのリソースを含むすべてのアプリデータをエクスポート/インポート"
         AppLanguage.KOREAN -> "설정, 아이콘, 스플래시 화면, BGM 등 리소스를 포함한 모든 앱 데이터 내보내기/가져오기"
-    }
-
-    val dataBackupUninstallWarning: String get() = when (Strings.lang) {
-        AppLanguage.CHINESE -> "卸载 WebToApp 会永久删除所有项目与源码，本应用未开启系统备份。请定期导出备份并妥善保存。"
-        AppLanguage.ENGLISH -> "Uninstalling WebToApp permanently deletes every project and its source files — system backup is disabled. Export a backup regularly and keep it somewhere safe."
-        AppLanguage.ARABIC -> "إلغاء تثبيت WebToApp يحذف جميع المشاريع وملفاتها المصدرية نهائياً، والنسخ الاحتياطي للنظام معطّل. صدّر نسخة احتياطية بانتظام واحتفظ بها في مكان آمن."
-        AppLanguage.PORTUGUESE -> "Desinstalar o WebToApp exclui permanentemente todos os projetos e seus arquivos de origem, pois o backup do sistema está desativado. Exporte um backup regularmente e guarde-o em local seguro."
-        AppLanguage.SPANISH -> "Desinstalar WebToApp borra permanentemente todos los proyectos y sus archivos de código, ya que la copia de seguridad del sistema está desactivada. Exporta una copia con regularidad y guárdala en un lugar seguro."
-        AppLanguage.FRENCH -> "Désinstaller WebToApp supprime définitivement tous les projets et leurs fichiers source, la sauvegarde système étant désactivée. Exportez régulièrement une sauvegarde et conservez-la en lieu sûr."
-        AppLanguage.GERMAN -> "Beim Deinstallieren von WebToApp werden alle Projekte und ihre Quelldateien dauerhaft gelöscht, da die Systemsicherung deaktiviert ist. Exportiere regelmäßig ein Backup und bewahre es sicher auf."
-        AppLanguage.RUSSIAN -> "Удаление WebToApp безвозвратно удаляет все проекты и их исходники, поскольку системное резервирование отключено. Регулярно экспортируйте резервную копию и храните её в надёжном месте."
-        AppLanguage.JAPANESE -> "WebToApp をアンインストールすると、すべてのプロジェクトとソースが完全に削除されます。システムバックアップは無効です。定期的にバックアップを書き出して安全な場所に保管してください。"
-        AppLanguage.KOREAN -> "WebToApp 을 제거하면 모든 프로젝트와 소스가 영구 삭제됩니다. 시스템 백업이 꺼져 있으므로 정기적으로 백업을 내보내 안전한 곳에 보관하세요."
     }
 
     val dataBackupNote: String get() = when (Strings.lang) {

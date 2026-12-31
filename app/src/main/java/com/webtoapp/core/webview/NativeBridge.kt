@@ -83,7 +83,10 @@ class NativeBridge(
 
     private val callerPageUrlProvider: (() -> String?)? = null,
 
-    private val directoryGrantKey: String = ""
+    private val directoryGrantKey: String = "",
+    private val mediaAlbumName: String = "",
+    private val localMediaKinds: List<String> = emptyList(),
+    private val mediaOriginUrl: String = appOriginUrl
 ) {
     fun networkBridgeScope(): String =
         if (corsBypass) "CORS_BYPASS" else networkScope
@@ -96,6 +99,10 @@ class NativeBridge(
     }
 
     fun installDirectoryHelper(webView: WebView) {
+        if (capabilities.directory || localMediaKinds.isNotEmpty()) {
+            val library = LocalMediaLibrary(context.applicationContext, localMediaKinds, if (capabilities.directory) directoryStore else null)
+            LocalMediaBridge.install(webView, scope, library, mediaOriginUrl)
+        }
         if (!capabilities.directory) return
         val script = LocalDirectoryScript.SOURCE
         try {
@@ -332,9 +339,7 @@ console.log(security.developerOptionsEnabled, security.adbEnabled, security.isDe
 检查网络是否可用
 - 返回: boolean
 ```javascript
-if (NativeBridge.isNetworkAvailable()) {
-    // 有网络
-}
+console.log(NativeBridge.isNetworkAvailable());
 ```
 
 #### getNetworkType()
@@ -454,9 +459,7 @@ NativeBridge.exitFullscreen();
 检查是否处于全屏模式
 - 返回: boolean
 ```javascript
-if (NativeBridge.isFullscreen()) {
-    // 当前是全屏模式
-}
+console.log(NativeBridge.isFullscreen());
 ```
 
 ### 画中画 (PiP)
@@ -591,10 +594,7 @@ NativeBridge.stopDeviceCapture();
 ```javascript
 window.NativeBridgeGoogleSignInResult = function(requestId, payload) {
     if (payload.ok) {
-        // 把 payload.idToken 发给自己的后端验证后建立会话
         fetch('/auth/google', { method: 'POST', body: JSON.stringify({ idToken: payload.idToken }) });
-    } else {
-        // 回退到网页版 Google 登录
     }
 };
 NativeBridge.googleSignIn('sign-in-' + Date.now());
@@ -604,8 +604,18 @@ NativeBridge.googleSignIn('sign-in-' + Date.now());
 
 能力默认关闭。在编辑器的原生桥里打开「文件夹」后，系统 WebView 会注入 `window.WtaDirectory`。页面在用户点击里调用 `pick()`，系统弹出目录选择器；授权保存在本应用里，下次打开不用再选。导出的应用是另一个包名，需要再选一次。GeckoView 没有这组方法。
 
+#### showDirectoryPicker({ mode: 'readwrite' })
+
+```javascript
+const folder = await window.showDirectoryPicker({ mode: 'readwrite' });
+const file = await folder.getFileHandle('backup.json', { create: true });
+const writer = await file.createWritable();
+await writer.write(JSON.stringify(records));
+await writer.close();
+```
+
 #### directoryInfo()
-返回 `{ ok, granted, name?, writable? }`。未授权时 `granted` 为 false。
+返回 `{ ok, granted, grantId?, name?, writable? }`。未授权时 `granted` 为 false。
 
 #### pickDirectory(requestId)
 打开系统目录选择器。立即返回 `{ ok: true, pending: true }`，结果经 `window.NativeBridgeDirectoryResult(requestId, payload)` 送回。payload 与 `directoryInfo()` 相同，用户取消时为 `{ ok: false, error: "CANCELLED" }`。
@@ -829,6 +839,11 @@ await WtaDirectory.write('exports/image.png', pngBytes);
     }
 
     @JavascriptInterface
+    fun printDocument() {
+        if (capabilities.print) PrintBridge(context, scope, webViewProvider).printPage()
+    }
+
+    @JavascriptInterface
     fun copyToClipboard(text: String): Boolean {
         if (!capabilities.clipboard) return false
         return try {
@@ -938,18 +953,14 @@ await WtaDirectory.write('exports/image.png', pngBytes);
     fun getNotificationPermissionState(): String {
         if (!capabilities.notification) return "denied"
         return try {
-            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-                return "denied"
-            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
                     context,
                     android.Manifest.permission.POST_NOTIFICATIONS
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                if (granted) "granted" else "default"
-            } else {
-                "granted"
+                if (!granted) return "default"
             }
+            if (NotificationManagerCompat.from(context).areNotificationsEnabled()) "granted" else "denied"
         } catch (e: Exception) {
             AppLogger.w("NativeBridge", "Failed to read notification-permission state", e)
             "default"
@@ -979,6 +990,45 @@ await WtaDirectory.write('exports/image.png', pngBytes);
             }
         }
         return getNotificationPermissionState()
+    }
+
+    internal fun allowsNotificationPage(url: String): Boolean {
+        if (!capabilities.notification) return false
+        val page = android.net.Uri.parse(url)
+        val origin = android.net.Uri.parse(appOriginUrl.ifBlank { callerPageUrlProvider?.invoke().orEmpty() })
+        return page.scheme in setOf("http","https") && page.scheme == origin.scheme &&
+            page.host != null && page.host.equals(origin.host,true) && page.port == origin.port
+    }
+
+    @JavascriptInterface
+    fun smartNotificationOptions(): String {
+        if (!capabilities.notification) return "{}"
+        val options = com.webtoapp.core.notification.SmartNotifications.settings()
+        return org.json.JSONObject().put("detectUnread",options?.detectUnread != false)
+            .put("background",options?.background != false).put("badge",options?.badge != false)
+            .put("openLinks",options?.openLinks != false)
+            .put("unreadLabel",com.webtoapp.core.i18n.Strings.smartUnreadLabel).toString()
+    }
+
+    @JavascriptInterface
+    fun smartNotificationSource(url: String) {
+        if (!capabilities.notification || url.length > 2048) return
+        val mode = com.webtoapp.WebToAppApplication.shellMode
+        if (!mode.isShellMode()) return
+        val config = mode.getConfig() ?: return
+        com.webtoapp.core.notification.NotificationSource.discover(context, config, url)
+    }
+
+    @JavascriptInterface
+    fun showSmartNotification(raw: String): Boolean {
+        if (!capabilities.notification || raw.length > 16384 || getNotificationPermissionState() != "granted") return false
+        return try {
+            val item = org.json.JSONObject(raw)
+            com.webtoapp.core.notification.SmartNotifications.post(context,item.optString("title"),item.optString("body"),
+                item.optString("url"),item.optString("id"),item.optString("tag"),unread = item.optBoolean("unread"))
+        } catch (error: org.json.JSONException) {
+            false
+        }
     }
 
     @JavascriptInterface
@@ -1467,7 +1517,7 @@ await WtaDirectory.write('exports/image.png', pngBytes);
         }
     }
 
-    private val downloadBridge by lazy { DownloadBridge(context, scope, downloadLocationMode, customDownloadDirUri) }
+    private val downloadBridge by lazy { DownloadBridge(context, scope, downloadLocationMode, customDownloadDirUri, mediaAlbumName) }
 
     @JavascriptInterface
     fun saveToFile(content: String, filename: String, mimeType: String = "text/plain") {
@@ -1701,16 +1751,17 @@ await WtaDirectory.write('exports/image.png', pngBytes);
         }
     }
 
-    private val pendingHttp = mutableMapOf<String, BridgeHttpCancellation>()
+    private val pendingHttp = mutableMapOf<String, BridgeHttpStream>()
 
     @JavascriptInterface
     fun httpRequestStreamAsync(requestJson: String, callbackId: String) {
         val initialView = webViewProvider()
         val initialPage = initialView?.let(WebViewStreamRoutes::current)
-        val transfer = BridgeHttpCancellation()
+        val stream = BridgeHttpStream()
+        val transfer = stream.transfer
         val accepted = synchronized(pendingHttp) {
             if (callbackId.length > 128 || pendingHttp.size >= 32 || pendingHttp.containsKey(callbackId)) false else {
-                pendingHttp[callbackId] = transfer
+                pendingHttp[callbackId] = stream
                 true
             }
         }
@@ -1726,13 +1777,14 @@ await WtaDirectory.write('exports/image.png', pngBytes);
                 view to page
             }
             val (view, page) = owner ?: return@launch
-            val watch = page.watch(transfer) ?: return@launch
-            var streamUrl: String? = null
-            var delivered = false
+            val watch = page.watch(stream) ?: return@launch
+            fun isCurrentPage() = !transfer.isClosed() &&
+                webViewProvider() === view && WebViewStreamRoutes.isCurrent(view, page)
+            var streamingResponse: okhttp3.Response? = null
             try {
                 val reportUpload: (Long, Long) -> Unit = { loaded, total ->
                     view.post {
-                        if (!transfer.isClosed() && webViewProvider() === view && WebViewStreamRoutes.isCurrent(view, page)) {
+                        if (isCurrentPage()) {
                             val quotedId = com.webtoapp.util.JsStrings.quote(callbackId)
                             deliverHttpScriptToView(
                                 view,
@@ -1749,52 +1801,42 @@ await WtaDirectory.write('exports/image.png', pngBytes);
                     ) {
                         response.close()
                     } else {
-                        val headers = buildMap {
-                            put("Cache-Control", "no-store")
-                            put("X-Content-Type-Options", "nosniff")
-                            put("Content-Security-Policy", "sandbox; default-src 'none'")
-                            val length = body.contentLength()
-                            if (length >= 0) put("Content-Length", length.toString())
-                        }
-                        streamUrl = page.register(oneShot = true, close = {
-                            transfer.close()
-                            response.close()
-                        }) {
-                            android.webkit.WebResourceResponse(
-                                "application/octet-stream", null, 200, "OK", headers, body.byteStream()
-                            )
-                        }
-                        if (streamUrl == null) {
-                            response.close()
-                            return@executeHttpRequest privateNetworkBridgeError("BUSY", "The response could not be transferred")
-                        }
-                        metadata.put("streamUrl", streamUrl)
+                        metadata.put("bodyId", callbackId)
+                        streamingResponse = response
                     }
                     metadata.toString()
                 }
-                withContext(Dispatchers.Main) {
-                    if (!transfer.isClosed() && webViewProvider() === view && WebViewStreamRoutes.isCurrent(view, page)) {
-                        delivered = deliverHttpResultToView(view, callbackId, result)
+                val delivered = withContext(Dispatchers.Main) {
+                    isCurrentPage() && deliverHttpResultToView(view, callbackId, result)
+                }
+                if (!delivered) return@launch
+                val input = streamingResponse?.body?.byteStream() ?: return@launch
+                val quotedId = com.webtoapp.util.JsStrings.quote(callbackId)
+                stream.send(input) { bytes ->
+                    val chunk = if (bytes == null) "null" else "'${Base64.encodeToString(bytes, Base64.NO_WRAP)}'"
+                    val script = "window.__wtaNativeHttpChunk && window.__wtaNativeHttpChunk($quotedId, $chunk);"
+                    withContext(Dispatchers.Main) {
+                        isCurrentPage() && deliverHttpScriptToView(view, script)
                     }
                 }
             } finally {
                 watch.close()
-                if (!delivered) {
-                    transfer.close()
-                    streamUrl?.let(page::release)
-                }
+                stream.close()
+                streamingResponse?.close()
             }
         }
-        job.invokeOnCompletion { cause ->
-            synchronized(pendingHttp) { if (pendingHttp[callbackId] === transfer) pendingHttp.remove(callbackId) }
-            if (cause != null) transfer.close()
+        job.invokeOnCompletion {
+            synchronized(pendingHttp) { pendingHttp.remove(callbackId) }
         }
     }
 
     @JavascriptInterface
+    fun readHttpBody(callbackId: String): Boolean =
+        synchronized(pendingHttp) { pendingHttp[callbackId] }?.pull() == true
+
+    @JavascriptInterface
     fun cancelHttpRequest(callbackId: String) {
-        val transfer = synchronized(pendingHttp) { pendingHttp[callbackId] }
-        transfer?.close()
+        synchronized(pendingHttp) { pendingHttp[callbackId] }?.close()
     }
 
     @JavascriptInterface
@@ -2212,106 +2254,27 @@ await WtaDirectory.write('exports/image.png', pngBytes);
     @JavascriptInterface
     fun downloadVideo(url: String, filename: String) {
         if (!capabilities.download) return
-        scope.launch {
-            withContext(Dispatchers.Main) {
-                Toast.makeText(context, Strings.startDownload.replace("%s", filename), Toast.LENGTH_SHORT).show()
-            }
-
-            try {
-                val result = MediaSaver.saveFromUrl(context, url, filename, "video/mp4")
-                withContext(Dispatchers.Main) {
-                    when (result) {
-                        is MediaSaver.SaveResult.Success -> {
-                            Toast.makeText(context, Strings.downloadComplete.replace("%s", filename), Toast.LENGTH_SHORT).show()
-                        }
-                        is MediaSaver.SaveResult.Error -> {
-                            Toast.makeText(context, Strings.downloadFailedWithReason.replace("%s", result.message), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                AppLogger.e("NativeBridge", "Failed to download video", e)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, Strings.downloadFailed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
+        downloadBridge.downloadUrl(url, filename, "video/mp4")
     }
 
     @JavascriptInterface
     fun downloadAudio(url: String, filename: String) {
         if (!capabilities.download) return
-        scope.launch {
-            withContext(Dispatchers.Main) {
-                Toast.makeText(context, Strings.startDownload.replace("%s", filename), Toast.LENGTH_SHORT).show()
-            }
-
-            try {
-                val mimeType = if (filename.endsWith(".m4a")) "audio/mp4"
-                    else if (filename.endsWith(".mp3")) "audio/mpeg"
-                    else if (filename.endsWith(".aac")) "audio/aac"
-                    else if (filename.endsWith(".ogg")) "audio/ogg"
-                    else if (filename.endsWith(".opus")) "audio/ogg"
-                    else "audio/mpeg"
-                val result = MediaSaver.saveFromUrl(context, url, filename, mimeType)
-                withContext(Dispatchers.Main) {
-                    when (result) {
-                        is MediaSaver.SaveResult.Success -> {
-                            Toast.makeText(context, Strings.downloadComplete.replace("%s", filename), Toast.LENGTH_SHORT).show()
-                        }
-                        is MediaSaver.SaveResult.Error -> {
-                            Toast.makeText(context, Strings.downloadFailedWithReason.replace("%s", result.message), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                AppLogger.e("NativeBridge", "Failed to download audio", e)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, Strings.downloadFailed, Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
+        val type = com.webtoapp.util.DownloadStorage.resolveMime(filename, "")
+        downloadBridge.downloadUrl(url, filename, type.takeIf { it.startsWith("audio/") } ?: "audio/mpeg")
     }
 
     @JavascriptInterface
     fun downloadWithHeaders(url: String, filename: String, headersJson: String) {
         if (!capabilities.download) return
-        scope.launch {
-            withContext(Dispatchers.Main) {
-                Toast.makeText(context, Strings.startDownload.replace("%s", filename), Toast.LENGTH_SHORT).show()
-            }
-
-            try {
-
-                val headers = try {
-                    val map = mutableMapOf<String, String>()
-                    val json = org.json.JSONObject(headersJson)
-                    json.keys().forEach { key ->
-                        map[key] = json.getString(key)
-                    }
-                    map
-                } catch (e: Exception) {
-                    emptyMap()
-                }
-
-                val result = MediaSaver.saveFromUrlWithHeaders(context, url, filename, headers)
-                withContext(Dispatchers.Main) {
-                    when (result) {
-                        is MediaSaver.SaveResult.Success -> {
-                            Toast.makeText(context, Strings.downloadComplete.replace("%s", filename), Toast.LENGTH_SHORT).show()
-                        }
-                        is MediaSaver.SaveResult.Error -> {
-                            Toast.makeText(context, Strings.downloadFailedWithReason.replace("%s", result.message), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                AppLogger.e("NativeBridge", "Download failed", e)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, Strings.downloadFailed, Toast.LENGTH_SHORT).show()
-                }
-            }
+        val headers = try {
+            val json = org.json.JSONObject(headersJson)
+            json.keys().asSequence().associateWith { json.getString(it) }
+        } catch (e: org.json.JSONException) {
+            AppLogger.w("NativeBridge", "Invalid download headers", e)
+            emptyMap()
         }
+        downloadBridge.downloadUrl(url, filename, "", headers)
     }
 
     @JavascriptInterface
@@ -2619,17 +2582,39 @@ await WtaDirectory.write('exports/image.png', pngBytes);
         val callerPageUrl = resolveCallerPageUrl()
         val callerOrigin = directoryCallerOrigin(callerPageUrl)
         host.pick { uri ->
-            val payload = if (uri == null) {
-                directoryErrorObject("CANCELLED", "The folder picker was dismissed")
-            } else {
-                org.json.JSONObject(directoryStore.remember(uri))
+            scope.launch(Dispatchers.IO) {
+                val payload = if (uri == null) {
+                    directoryErrorObject("CANCELLED", "The folder picker was dismissed")
+                } else {
+                    mediaResult { org.json.JSONObject(directoryStore.remember(uri)) }
+                }
+                dispatchDirectoryResult(requestId, payload, callerOrigin, callerPageUrl)
             }
-            dispatchDirectoryResult(requestId, payload, callerOrigin, callerPageUrl)
         }
         return org.json.JSONObject().apply {
             put("ok", true)
             put("pending", true)
         }.toString()
+    }
+
+    @JavascriptInterface
+    fun directoryHandleEntry(id: String, path: String, directory: Boolean, create: Boolean): String =
+        withDirectoryHandle { directoryStore.entry(id, path, directory, create) }
+
+    @JavascriptInterface
+    fun writeDirectoryHandleChunk(id: String, path: String, data: String, append: Boolean): String =
+        withDirectoryHandle { directoryStore.writeHandleChunk(id, path, data, append) }
+
+    private inline fun withDirectoryHandle(operation: () -> String): String {
+        if (!capabilities.directory) return directoryError("DISABLED", "The folder capability is off")
+        if (!directoryCallerAllowed()) return directoryError("CALLER_NOT_ALLOWED", "Only the app's own pages can use the folder")
+        return try {
+            operation()
+        } catch (e: SecurityException) {
+            directoryError("NO_GRANT", "The folder is no longer available")
+        } catch (e: java.io.IOException) {
+            directoryError("IO", "The provider could not access the entry")
+        }
     }
 
     @JavascriptInterface
@@ -2956,6 +2941,9 @@ class PrivateNetworkNativeBridgeAdapter(
     fun httpRequestStreamAsync(requestJson: String, callbackId: String) {
         delegate.httpRequestStreamAsync(requestJson, callbackId)
     }
+
+    @JavascriptInterface
+    fun readHttpBody(callbackId: String): Boolean = delegate.readHttpBody(callbackId)
 
     @JavascriptInterface
     fun cancelHttpRequest(callbackId: String) {

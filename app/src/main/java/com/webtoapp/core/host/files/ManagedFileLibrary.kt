@@ -8,14 +8,19 @@ internal enum class LibraryArea {
     APK, AAB, CLONES, UPDATES, LOGS, PROJECTS, PERSONAL
 }
 
-internal enum class LibrarySort { NEWEST, NAME, LARGEST }
+internal enum class LibrarySort { NEWEST, OLDEST, NAME, NAME_DESC, LARGEST, SMALLEST }
+
+internal const val FILE_SEARCH_LIMIT = 500
+
+internal data class LibraryMatches(val entries: List<LibraryEntry>, val truncated: Boolean)
 
 internal data class LibraryEntry(
     val file: File,
     val area: LibraryArea,
     val directory: Boolean,
     val bytes: Long,
-    val modified: Long
+    val modified: Long,
+    val containedFiles: Int? = null
 ) {
     val path get() = file.path
     val name get() = file.name
@@ -23,7 +28,7 @@ internal data class LibraryEntry(
 
 internal data class LibraryUsage(val area: LibraryArea, val files: Int, val bytes: Long)
 
-internal enum class FileProblem { MISSING, INVALID_NAME, CONFLICT, LOCATION, IO }
+internal enum class FileProblem { MISSING, CHANGED, INVALID_NAME, CONFLICT, LOCATION, IO }
 
 internal class LibraryException(val problem: FileProblem, file: File) : IOException(file.name)
 
@@ -64,6 +69,29 @@ internal class ManagedFileLibrary(filesDir: File, externalDir: File?, private va
         }
     }
 
+    fun searchFiles(area: LibraryArea?, folder: File?, query: String): LibraryMatches {
+        val term = query.trim()
+        if (term.isEmpty()) return LibraryMatches(emptyList(), false)
+        val pending = ArrayDeque<LibraryEntry>()
+        val matches = mutableListOf<LibraryEntry>()
+        fun visit(entries: List<LibraryEntry>) {
+            for (item in entries) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                if (item.directory) pending.addLast(item)
+                else if (item.name.contains(term, ignoreCase = true)) {
+                    matches.add(item)
+                    if (matches.size > FILE_SEARCH_LIMIT) return
+                }
+            }
+        }
+        visit(list(area, folder))
+        while (pending.isNotEmpty() && matches.size <= FILE_SEARCH_LIMIT) {
+            val parent = pending.removeLast()
+            visit(children(parent.file, parent.area))
+        }
+        return LibraryMatches(matches.take(FILE_SEARCH_LIMIT), matches.size > FILE_SEARCH_LIMIT)
+    }
+
     private fun listedAtRoot(entry: LibraryEntry) = when (entry.area) {
         LibraryArea.PROJECTS -> entry.directory
         LibraryArea.PERSONAL -> true
@@ -75,6 +103,7 @@ internal class ManagedFileLibrary(filesDir: File, externalDir: File?, private va
     private fun children(folder: File, area: LibraryArea): List<LibraryEntry> {
         checkPath(folder)
         return (folder.listFiles() ?: fail(FileProblem.IO, folder)).mapNotNull { file ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
             if (file.canonicalFile != file || (!file.isFile && !file.isDirectory)) null
             else describe(file, area)
         }
@@ -180,8 +209,18 @@ internal class ManagedFileLibrary(filesDir: File, externalDir: File?, private va
         if (!source.renameTo(destination)) fail(FileProblem.IO, destination)
     }
 
-    fun delete(file: File) {
-        val source = entry(file)
+    fun delete(expected: LibraryEntry) {
+        val current = entry(expected.file)
+        if (current.directory != expected.directory || current.modified != expected.modified ||
+            (!current.directory && current.bytes != expected.bytes)
+        ) fail(FileProblem.CHANGED, expected.file)
+        deleteCurrent(current)
+    }
+
+    fun delete(file: File) = deleteCurrent(entry(file))
+
+    private fun deleteCurrent(source: LibraryEntry) {
+        val file = source.file
         val pending = ArrayDeque<Pair<File, Boolean>>()
         pending.add(file to false)
         while (pending.isNotEmpty()) {
@@ -213,20 +252,15 @@ internal class ManagedFileLibrary(filesDir: File, externalDir: File?, private va
         return count to bytes
     }
 
-    fun storageUsage(): List<LibraryUsage> = list(null).groupBy { it.area }.map { (area, entries) ->
-        var count = 0
-        var bytes = 0L
-        for (entry in entries) {
-            if (entry.directory) {
-                val (nestedCount, nestedBytes) = folderUsage(entry.file)
-                count += nestedCount
-                bytes += nestedBytes
-            } else {
-                count++
-                bytes += entry.bytes
-            }
+    fun measuredEntries(entries: List<LibraryEntry>): List<LibraryEntry> = entries.map { entry ->
+        if (!entry.directory || entry.containedFiles != null) entry else {
+            val (count, bytes) = folderUsage(entry.file)
+            entry.copy(bytes = bytes, containedFiles = count)
         }
-        LibraryUsage(area, count, bytes)
+    }
+
+    fun storageUsage(entries: List<LibraryEntry> = list(null)): List<LibraryUsage> = measuredEntries(entries).groupBy { it.area }.map { (area, entries) ->
+        LibraryUsage(area, entries.sumOf { it.containedFiles ?: 1 }, entries.sumOf { it.bytes })
     }.sortedByDescending { it.bytes }
 
     fun preview(file: File, limit: Int = 48_000): Pair<String, Boolean> {
@@ -275,8 +309,14 @@ internal fun List<LibraryEntry>.visibleEntries(query: String, sort: LibrarySort)
     val names = compareBy<LibraryEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.path }
     val order = when (sort) {
         LibrarySort.NEWEST -> compareByDescending<LibraryEntry> { it.modified }.then(names)
+        LibrarySort.OLDEST -> compareBy<LibraryEntry> { it.modified }.then(names)
+        LibrarySort.NAME_DESC -> compareByDescending<LibraryEntry> { it.directory }.then(names.reversed())
         LibrarySort.NAME -> compareByDescending<LibraryEntry> { it.directory }.then(names)
-        LibrarySort.LARGEST -> compareBy<LibraryEntry> { it.directory }.thenByDescending { it.bytes }.then(names)
+        LibrarySort.SMALLEST -> compareBy<LibraryEntry> { it.bytes }.then(names)
+        LibrarySort.LARGEST -> compareByDescending<LibraryEntry> { it.bytes }.then(names)
     }
     return filter { it.name.contains(query.trim(), ignoreCase = true) }.sortedWith(order)
 }
+
+internal fun List<LibraryEntry>.knownBytes(): Long? =
+    if (any { it.directory && it.containedFiles == null }) null else sumOf { it.bytes }

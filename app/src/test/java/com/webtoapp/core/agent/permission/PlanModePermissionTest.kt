@@ -12,7 +12,7 @@ import com.webtoapp.core.agent.tool.builtin.ExitPlanModeTool
 import com.webtoapp.core.agent.tool.builtin.ReadFileTool
 import com.webtoapp.core.agent.tool.builtin.WriteFileTool
 import com.webtoapp.core.agent.todo.TodoManager
-import com.webtoapp.data.dao.WebAppDao
+import com.webtoapp.core.agent.AgentTestWebAppDao
 import com.webtoapp.data.dao.WebAppStartupCandidate
 import com.webtoapp.data.dao.WebAppSummary
 import com.webtoapp.data.model.AiModel
@@ -165,10 +165,10 @@ class PlanModePermissionTest {
         fun pathArgs(path: String) = JsonObject().apply { addProperty("path", path) }
     }
 
-    private class FakeWebAppDao : WebAppDao {
+    private class FakeWebAppDao : AgentTestWebAppDao {
         override fun getAllWebApps(): Flow<List<WebApp>> = flowOf(emptyList())
         override fun getAllWebAppSummaries(): Flow<List<WebAppSummary>> = flowOf(emptyList())
-        override fun getHttpWebApps(appType: AppType): Flow<List<WebApp>> = flowOf(emptyList())
+        override fun getHttpWebApps(appType: AppType): Flow<List<WebAppStartupCandidate>> = flowOf(emptyList())
         override suspend fun getStartupCandidatesWithoutIcons(appType: AppType, limit: Int): List<WebAppStartupCandidate> = throw NotImplementedError()
         override suspend fun getWebAppById(id: Long): WebApp? = throw NotImplementedError()
         override fun getWebAppByIdFlow(id: Long): Flow<WebApp?> = throw NotImplementedError()

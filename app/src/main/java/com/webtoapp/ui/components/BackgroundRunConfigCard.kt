@@ -1,33 +1,29 @@
 package com.webtoapp.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Autorenew
-import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Bolt
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsNone
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.data.model.BackgroundRunExportConfig
 import com.webtoapp.ui.animation.CardCollapseTransition
 import com.webtoapp.ui.animation.CardExpandTransition
-import com.webtoapp.ui.design.WtaSettingRow
+import com.webtoapp.ui.design.WtaSettingCard
 import com.webtoapp.ui.design.WtaSpacing
-import com.webtoapp.ui.design.WtaSwitch
 import com.webtoapp.ui.design.WtaTextField
-import com.webtoapp.ui.theme.LocalShowDescriptions
+import com.webtoapp.ui.design.WtaToggleRow
 import com.webtoapp.ui.theme.ifDescriptionsShown
 
 @Composable
@@ -36,146 +32,70 @@ fun BackgroundRunConfigCard(
     config: BackgroundRunExportConfig,
     onEnabledChange: (Boolean) -> Unit,
     onConfigChange: (BackgroundRunExportConfig) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    editable: Boolean = true,
+    desktop: Boolean = false,
+    showNotification: Boolean = true,
+    appName: String = Strings.genericAppLabel
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-
-    EnhancedElevatedCard(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-
-            // ── 头部：图标 + 标题 + 状态副标题 + 开关 ──────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (enabled) primary.copy(alpha = 0.1f)
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Autorenew,
-                            contentDescription = null,
-                            tint = if (enabled) primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = Strings.backgroundRunTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (enabled) {
-                            Text(
-                                text = Strings.backgroundRunActiveSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
-                WtaSwitch(
-                    checked = enabled,
-                    onCheckedChange = onEnabledChange
+    WtaSettingCard(modifier = modifier, contentPadding = PaddingValues(0.dp)) {
+        WtaToggleRow(
+            title = Strings.backgroundRunTitle,
+            subtitle = if (enabled && !desktop) Strings.backgroundRunActiveSummary.ifDescriptionsShown() else null,
+            icon = Icons.Outlined.Autorenew,
+            checked = enabled,
+            enabled = editable,
+            onCheckedChange = onEnabledChange
+        )
+        AnimatedVisibility(visible = enabled, enter = CardExpandTransition, exit = CardCollapseTransition) {
+            Column {
+                WtaToggleRow(
+                    title = Strings.backgroundRunKeepCpuAwake,
+                    subtitle = Strings.backgroundRunKeepCpuAwakeDesc.ifDescriptionsShown(),
+                    icon = Icons.Outlined.Bolt,
+                    checked = config.keepCpuAwake,
+                    enabled = editable && enabled,
+                    onCheckedChange = { onConfigChange(config.copy(keepCpuAwake = it)) }
                 )
-            }
-
-            AnimatedVisibility(
-                visible = enabled,
-                enter = CardExpandTransition,
-                exit = CardCollapseTransition
-            ) {
-                Column(
-                    modifier = Modifier.padding(top = WtaSpacing.ContentGap),
-                    verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)
-                ) {
-
-                    // ── 保持唤醒 ─────────────────────────────────────
-                    WtaSettingRow(
-                        title = Strings.backgroundRunKeepCpuAwake,
-                        subtitle = Strings.backgroundRunKeepCpuAwakeDesc.ifDescriptionsShown(),
-                        icon = Icons.Outlined.Bolt,
-                        active = config.keepCpuAwake,
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                        onClick = {
-                            onConfigChange(config.copy(keepCpuAwake = !config.keepCpuAwake))
-                        }
+                if (showNotification) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = WtaSpacing.RowHorizontal, vertical = WtaSpacing.ContentGap),
+                        verticalArrangement = Arrangement.spacedBy(WtaSpacing.ContentGap)
                     ) {
-                        WtaSwitch(
-                            checked = config.keepCpuAwake,
-                            onCheckedChange = {
-                                onConfigChange(config.copy(keepCpuAwake = it))
+                        Text(Strings.backgroundRunNotificationSection, style = MaterialTheme.typography.labelLarge)
+                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Row(Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
+                                .padding(WtaSpacing.Medium), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(WtaSpacing.Medium)) {
+                                Icon(Icons.Outlined.NotificationsNone, null, tint = MaterialTheme.colorScheme.primary)
+                                Column(Modifier.weight(1f)) {
+                                    Text(config.notificationTitle.ifBlank { "$appName ${Strings.appRunningInBackground}" },
+                                        style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(config.notificationContent.ifBlank { Strings.tapToReturnToApp },
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
                             }
+                        }
+                        WtaTextField(
+                            value = config.notificationTitle,
+                            onValueChange = { onConfigChange(config.copy(notificationTitle = it)) },
+                            label = Strings.backgroundRunNotificationTitle,
+                            placeholder = Strings.backgroundRunNotificationTitlePlaceholder,
+                            enabled = editable && enabled,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        WtaTextField(
+                            value = config.notificationContent,
+                            onValueChange = { onConfigChange(config.copy(notificationContent = it)) },
+                            label = Strings.backgroundRunNotificationContent,
+                            placeholder = Strings.backgroundRunNotificationContentPlaceholder,
+                            enabled = editable && enabled,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-
-                    // ── 电池优化豁免说明（生成 APK 首启自动请求一次）───
-                    if (LocalShowDescriptions.current) Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.Top,
-                        modifier = Modifier.padding(vertical = 2.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.BatterySaver,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .padding(top = 1.dp)
-                        )
-                        Text(
-                            text = Strings.backgroundRunBatteryAutoHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    // ── 常驻通知（前台服务必需，可自定义文案）───────────
-                    Text(
-                        text = Strings.backgroundRunNotificationSection,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = primary
-                    )
-                    WtaTextField(
-                        value = config.notificationTitle,
-                        onValueChange = {
-                            onConfigChange(config.copy(notificationTitle = it))
-                        },
-                        label = Strings.backgroundRunNotificationTitle,
-                        placeholder = Strings.backgroundRunNotificationTitlePlaceholder,
-                        leadingIcon = Icons.Outlined.NotificationsNone,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    WtaTextField(
-                        value = config.notificationContent,
-                        onValueChange = {
-                            onConfigChange(config.copy(notificationContent = it))
-                        },
-                        label = Strings.backgroundRunNotificationContent,
-                        placeholder = Strings.backgroundRunNotificationContentPlaceholder,
-                        leadingIcon = Icons.Outlined.Info,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }

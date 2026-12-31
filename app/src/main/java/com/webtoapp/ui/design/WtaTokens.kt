@@ -12,14 +12,6 @@ enum class WtaCapabilityLevel {
 }
 
 @Stable
-enum class WtaStatusTone {
-    Info,
-    Success,
-    Warning,
-    Error
-}
-
-@Stable
 enum class WtaRowTone {
     Normal,
     Danger
@@ -71,6 +63,7 @@ object WtaSpacing {
 }
 
 object WtaRadius {
+    val SmallBadge: Dp = 4.dp
     val Pill: Dp = 999.dp
     val Card: Dp = 14.dp
     val Button: Dp = 10.dp
@@ -89,7 +82,6 @@ object WtaSize {
     val IconPlateLarge: Dp = 48.dp
     val RowMinHeight: Dp = 52.dp
     val RowTrailingMaxWidth: Dp = 148.dp
-    val BannerActionMaxWidth: Dp = 132.dp
     val TouchTarget: Dp = 48.dp
     val ButtonHeightSmall: Dp = 36.dp
     val ButtonHeightMedium: Dp = 44.dp

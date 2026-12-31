@@ -1,5 +1,12 @@
 package com.webtoapp.ui.design
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,17 +32,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.webtoapp.ui.theme.LocalAnimationSettings
 
 @Composable
 fun WtaInfoChip(
@@ -140,47 +155,16 @@ fun WtaIconTitle(
     iconSize: Dp = WtaSize.Icon,
     accent: Color = MaterialTheme.colorScheme.primary
 ) {
-    val tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
+    WtaIconTitle(
+        painter = rememberVectorPainter(icon),
+        title = title,
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(plateSize)
-                .clip(RoundedCornerShape(WtaRadius.IconPlate))
-                .background(
-                    if (enabled) accent.copy(alpha = WtaAlpha.MutedContainer)
-                    else MaterialTheme.colorScheme.surfaceVariant
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(iconSize)
-            )
-        }
-        Spacer(modifier = Modifier.width(WtaSpacing.IconTextGap))
-        Column {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                WtaExpandableText(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    collapsedMaxLines = 2
-                )
-            }
-        }
-    }
+        subtitle = subtitle,
+        enabled = enabled,
+        plateSize = plateSize,
+        iconSize = iconSize,
+        accent = accent
+    )
 }
 
 @Composable
@@ -194,20 +178,24 @@ fun WtaIconTitle(
     iconSize: Dp = WtaSize.Icon,
     accent: Color = MaterialTheme.colorScheme.primary
 ) {
-    val tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = MaterialTheme.colorScheme
+    val standard = accent == colors.primary
+    val tint = when {
+        !enabled -> colors.onSurfaceVariant
+        standard -> colors.onPrimaryContainer
+        else -> accent
+    }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(plateSize)
-                .clip(RoundedCornerShape(WtaRadius.IconPlate))
-                .background(
-                    if (enabled) accent.copy(alpha = WtaAlpha.MutedContainer)
-                    else MaterialTheme.colorScheme.surfaceVariant
-                ),
-            contentAlignment = Alignment.Center
+        WtaIconPlate(
+            modifier = Modifier.size(plateSize),
+            containerColor = when {
+                !enabled -> colors.surfaceContainerHigh
+                standard -> colors.primaryContainer
+                else -> accent.copy(alpha = WtaAlpha.MutedContainer)
+            }
         ) {
             Icon(
                 painter = painter,
@@ -237,6 +225,12 @@ fun WtaIconTitle(
     }
 }
 
+@Composable
+internal fun progressMotionEnabled(): Boolean {
+    val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    return LocalAnimationSettings.current.enabled && durationScale?.scaleFactor != 0f
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WtaLoadingIndicator(
@@ -251,12 +245,38 @@ fun WtaLoadingIndicator(
             modifier = modifier.size(size),
             color = color
         )
+    } else if (progressMotionEnabled()) {
+        LoadingIndicator(modifier = modifier.size(size), color = color)
     } else {
         LoadingIndicator(
-            modifier = modifier.size(size),
+            progress = { 0f },
+            modifier = modifier.size(size).clearAndSetSemantics {
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            },
             color = color
         )
     }
+}
+
+@Composable
+internal fun Modifier.wtaEntrance(): Modifier {
+    if (!LocalTonalControls.current || !progressMotionEnabled()) return this
+    val phase = remember { Animatable(0f) }
+    val motion = MaterialTheme.motionScheme
+    LaunchedEffect(phase) { phase.animateTo(1f, motion.defaultSpatialSpec()) }
+    return graphicsLayer {
+        alpha = phase.value.coerceIn(0f, 1f)
+        translationY = 12.dp.toPx() * (1f - phase.value)
+        scaleX = .975f + .025f * phase.value
+        scaleY = scaleX
+    }
+}
+
+@Composable
+private fun Modifier.stateBody(): Modifier {
+    if (!LocalTonalControls.current) return padding(horizontal = 32.dp)
+    return widthIn(max = 480.dp).heightIn(max = 640.dp).wtaEntrance()
+        .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 12.dp)
 }
 
 @Composable
@@ -269,7 +289,7 @@ fun WtaLoadingState(
         modifier = modifier.then(if (fillMaxSize) Modifier.fillMaxSize() else Modifier.fillMaxWidth()),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier = Modifier.wtaEntrance(), horizontalAlignment = Alignment.CenterHorizontally) {
             WtaLoadingIndicator(size = 40.dp)
             if (!message.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(16.dp))
@@ -297,12 +317,12 @@ fun WtaErrorState(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 32.dp)
+            modifier = Modifier.stateBody()
         ) {
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(CircleShape)
+                    .clip(if (LocalTonalControls.current) MaterialTheme.shapes.extraLarge else CircleShape)
                     .background(MaterialTheme.colorScheme.errorContainer),
                 contentAlignment = Alignment.Center
             ) {
@@ -349,7 +369,7 @@ fun WtaFullEmptyState(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 32.dp)
+            modifier = Modifier.stateBody()
         ) {
             if (art != null) {
                 Box(
@@ -362,7 +382,7 @@ fun WtaFullEmptyState(
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .clip(CircleShape)
+                        .clip(if (LocalTonalControls.current) MaterialTheme.shapes.extraLarge else CircleShape)
                         .background(
                             MaterialTheme.colorScheme.primary.copy(alpha = WtaAlpha.MutedContainer)
                         ),
@@ -397,18 +417,4 @@ fun WtaFullEmptyState(
             }
         }
     }
-}
-
-@Composable
-fun WtaDivider(
-    modifier: Modifier = Modifier,
-    horizontalInset: Dp = 0.dp
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalInset)
-            .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = WtaAlpha.Divider))
-    )
 }

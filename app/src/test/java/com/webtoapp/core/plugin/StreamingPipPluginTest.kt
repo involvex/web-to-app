@@ -4,15 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Test
 
-/**
- * The fork's streaming-PiP detector survived the v2.6.9 merge as a native
- * HCJ builtin (assets/plugins/builtin-streaming-pip) after the retired
- * module.json DSL (BuiltInModules/ModuleTemplates) was deleted upstream.
- *
- * These contract assertions pin the port: auto-discovery id, idle injection
- * (video detection needs the DOM), the hcj.* bridge surface, PiP entry
- * paths incl. the NativeBridge fallback, and re-injection idempotency.
- */
 class StreamingPipPluginTest {
 
     private val manifest = File(assetRoot(), "builtin-streaming-pip/plugin.json").readText()
@@ -64,12 +55,18 @@ class StreamingPipPluginTest {
 
     @Test
     fun `panel exposes per-video toggle plus start-stop and auto actions`() {
-        assertThat(pageJs).contains("data-wta-action=\"togglePip\"")
-        assertThat(pageJs).contains("data-wta-action=\"startAll\"")
-        assertThat(pageJs).contains("data-wta-action=\"stopAll\"")
-        assertThat(pageJs).contains("data-wta-action=\"toggleAuto\"")
-        assertThat(pageJs).contains("getPanelHtml")
-        assertThat(doc).contains("wta-stream-pip-list")
+        assertThat(doc).contains("../../plugin-ui/panel.css")
+        assertThat(doc).contains("../../plugin-ui/panel.js")
+        assertThat(doc).contains("connect(")
+        assertThat(doc).contains("send('togglePip'")
+        assertThat(doc).contains("send('startAll')")
+        assertThat(doc).contains("send('stopAll')")
+        assertThat(doc).contains("send('toggleAuto'")
+        assertThat(pageJs).contains("m.cmd === 'togglePip'")
+        assertThat(pageJs).contains("m.cmd === 'startAll'")
+        assertThat(pageJs).contains("m.cmd === 'stopAll'")
+        assertThat(pageJs).contains("m.cmd === 'toggleAuto'")
+        assertThat(doc).doesNotContain("innerHTML")
     }
 
     @Test
@@ -79,7 +76,7 @@ class StreamingPipPluginTest {
 
     @Test
     fun `full document satisfies the package format helpers`() {
-        assertThat(extractPageJs(doc)).contains("getPanelHtml")
+        assertThat(extractPageJs(doc)).contains("detectStreamingSrc")
         assertThat(hasPanelMarkup(doc)).isTrue()
     }
 

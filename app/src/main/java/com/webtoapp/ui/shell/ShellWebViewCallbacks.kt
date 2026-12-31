@@ -1,5 +1,6 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.core.shell.cleartextPolicy
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -15,7 +16,6 @@ import com.webtoapp.core.shell.ShellConfig
 import com.webtoapp.core.webview.LongPressHandler
 import com.webtoapp.core.webview.LongPressHapticGate
 import com.webtoapp.core.webview.VideoPosterCompat
-import com.webtoapp.core.webview.WebScrollTracker
 import com.webtoapp.core.webview.WebViewCallbacks
 
 private fun isLocalRuntimeShellUrl(url: String?): Boolean {
@@ -51,6 +51,8 @@ fun createShellWebViewCallbacks(
     onConsoleLog: (ConsoleLogEntry) -> Unit = {}
 ): WebViewCallbacks {
     return object : WebViewCallbacks {
+        override val cleartextPolicy = config.cleartextPolicy()
+
         override fun onPageStarted(url: String?) {
             (context as? ShellActivity)?.pageResume?.onPageStarted()
             if (url == "about:blank") return
@@ -58,7 +60,6 @@ fun createShellWebViewCallbacks(
             (context as? ShellActivity)?.onShellPageStarted()
             updateLoading(true)
             updateUrl(url ?: "")
-            webViewRefProvider()?.let { WebScrollTracker.reset(it) }
             resetStatusBarAutoColor()
             com.webtoapp.core.shell.ShellLogger.logWebView("开始加载", url ?: "")
         }
@@ -112,17 +113,14 @@ fun createShellWebViewCallbacks(
             webViewRefProvider()?.let {
                 val isLocalRuntimePage = isLocalRuntimeShellUrl(url)
                 updateNavigation(it.canGoBack(), it.canGoForward())
-                WebScrollTracker.injectScript(it)
                 VideoPosterCompat.injectScript(it)
 
-                if (config.translateEnabled && !isLocalRuntimePage) {
-                    injectTranslateScript(it, config.translateTargetLanguage, config.translateShowButton)
-                }
+                config.injectPageTranslation(it, url)
 
                 if (!isLocalRuntimePage && config.webViewConfig.longPressMenuEnabled) {
                     longPressHandler.injectLongPressEnhancer(it)
                 } else {
-                    AppLogger.d("ShellActivity", "Skip Shell onPageFinished enhancements for local runtime page: $url")
+                    AppLogger.d("ShellActivity", "Skip long-press enhancer for page: $url")
                 }
 
             }

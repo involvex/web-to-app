@@ -1,5 +1,6 @@
 package com.webtoapp.core.floatingwindow
 
+import com.webtoapp.data.model.asDownloadLocation
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,15 +15,17 @@ import com.webtoapp.core.i18n.Strings
 import com.webtoapp.util.SafeNotificationChannels
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.shell.ShellServerLauncher
+import com.webtoapp.core.shell.ShellServerKind
 import com.webtoapp.core.webview.DownloadBridge
 import com.webtoapp.core.webview.TranslateBridge
 import com.webtoapp.data.model.FloatingWindowConfig
 import com.webtoapp.data.model.withNotificationPolyfill
-import com.webtoapp.ui.shell.injectTranslateScript
+import com.webtoapp.ui.shell.injectPageTranslation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 
 class FloatingWindowService : Service() {
@@ -34,11 +37,15 @@ class FloatingWindowService : Service() {
 
         const val EXTRA_CONFIG = "extra_floating_window_config"
         const val EXTRA_URL = "extra_url"
+        internal const val EXTRA_NOTIFICATION_URL = "extra_notification_url"
         const val EXTRA_APP_NAME = "extra_app_name"
         const val EXTRA_ACTION = "extra_action"
         const val EXTRA_TRANSLATE_ENABLED = "extra_translate_enabled"
         const val EXTRA_TRANSLATE_TARGET_LANGUAGE = "extra_translate_target_language"
         const val EXTRA_TRANSLATE_SHOW_BUTTON = "extra_translate_show_button"
+        const val EXTRA_TRANSLATE_AUTO_ON_LOAD = "extra_translate_auto_on_load"
+        const val EXTRA_TRANSLATE_ENGINE = "extra_translate_engine"
+        const val EXTRA_APP_TYPE = "extra_app_type"
 
         const val ACTION_SHOW = "action_show"
         const val ACTION_DISMISS = "action_dismiss"
@@ -77,17 +84,28 @@ class FloatingWindowService : Service() {
         AppLogger.i(TAG, "FloatingWindowService 已创建")
     }
 
+    private fun openNotification(url: String) {
+        floatingWindowManager.restore()
+        val view = floatingWindowManager.getWebView() ?: return
+        com.webtoapp.core.webview.WebViewManager.runWhenFreshSessionReady {
+            if (view === floatingWindowManager.getWebView()) view.loadUrl(url)
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.getStringExtra(EXTRA_ACTION) ?: ACTION_SHOW
 
         when (action) {
             ACTION_SHOW -> {
+                val notificationUrl = intent?.getStringExtra(EXTRA_NOTIFICATION_URL)
+                if (floatingWindowManager.isShowing()) {
+                    if (notificationUrl != null) openNotification(notificationUrl)
+                    return START_NOT_STICKY
+                }
                 val configJson = intent?.getStringExtra(EXTRA_CONFIG)
                 val url = intent?.getStringExtra(EXTRA_URL) ?: ""
                 val appName = intent?.getStringExtra(EXTRA_APP_NAME) ?: ""
                 val translateEnabled = intent?.getBooleanExtra(EXTRA_TRANSLATE_ENABLED, false) == true
-                val translateTargetLanguage = intent?.getStringExtra(EXTRA_TRANSLATE_TARGET_LANGUAGE) ?: "zh-CN"
-                val translateShowButton = intent?.getBooleanExtra(EXTRA_TRANSLATE_SHOW_BUTTON, true) != false
 
                 val config = if (configJson != null) {
                     try {
@@ -113,15 +131,6 @@ class FloatingWindowService : Service() {
                     startForeground(NOTIFICATION_ID, notification)
                 }
 
-                val translateBridgeFactory: ((WebView) -> Unit)? = if (translateEnabled) {
-                    { webView ->
-                        val translateBridge = TranslateBridge(webView, serviceScope)
-                        webView.addJavascriptInterface(translateBridge, TranslateBridge.JS_INTERFACE_NAME)
-                    }
-                } else {
-                    null
-                }
-
                 val shellConfig = try {
                     com.webtoapp.WebToAppApplication.shellMode.getConfig()
                 } catch (e: Exception) {
@@ -129,13 +138,7 @@ class FloatingWindowService : Service() {
                     null
                 }
 
-                val downloadLocationMode = try {
-                    com.webtoapp.data.model.DownloadLocationMode.valueOf(
-                        shellConfig?.webViewConfig?.downloadLocationMode ?: "SYSTEM_DOWNLOAD"
-                    )
-                } catch (e: Exception) {
-                    com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD
-                }
+                val downloadLocationMode = shellConfig?.webViewConfig?.downloadLocationMode.asDownloadLocation()
                 val customDownloadDirUri = shellConfig?.webViewConfig?.customDownloadDirUri ?: ""
                 val mediaAlbumName = shellConfig?.webViewConfig?.mediaAlbumName ?: ""
                 val downloadBridgeFactory: (WebView) -> Unit = { webView ->
@@ -149,38 +152,31 @@ class FloatingWindowService : Service() {
                     }
                 }
 
-                val webViewConfigurator = shellConfig?.let { sc ->
-                    buildWebViewManagerConfigurator(
-                        shellConfig = sc,
-                        translateBridgeFactory = translateBridgeFactory,
-                        downloadBridgeFactory = downloadBridgeFactory,
-                        translateEnabled = translateEnabled,
-                        translateTargetLanguage = translateTargetLanguage,
-                        translateShowButton = translateShowButton
-                    )
-                }
-
+                val webViewConfigurator = shellConfig?.let { buildWebViewManagerConfigurator(it) }
                 floatingWindowManager.onDismiss = {
+                    stopWindowRuntime()
                     stopSelf()
                 }
+                floatingWindowManager.onWebViewConfigure = webViewConfigurator
+                floatingWindowManager.onWebViewCreated = { webView ->
+                    if (shellConfig?.translateEnabled ?: translateEnabled) {
+                        webView.addJavascriptInterface(TranslateBridge(webView, serviceScope), TranslateBridge.JS_INTERFACE_NAME)
+                    }
+                    downloadBridgeFactory(webView)
+                }
                 if (webViewConfigurator != null) {
-
-                    floatingWindowManager.onWebViewConfigure = webViewConfigurator
-
-                    floatingWindowManager.onWebViewCreated = null
-
                     floatingWindowManager.onWebViewPageFinished = null
                 } else {
-
-                    floatingWindowManager.onWebViewConfigure = null
-                    floatingWindowManager.onWebViewCreated = { webView ->
-                        translateBridgeFactory?.invoke(webView)
-                        downloadBridgeFactory(webView)
-                    }
-                    floatingWindowManager.onWebViewPageFinished = { webView, _ ->
-                        if (translateEnabled) {
-                            injectTranslateScript(webView, translateTargetLanguage, translateShowButton)
-                        }
+                    val translation = com.webtoapp.core.shell.ShellConfig(
+                        appType = intent?.getStringExtra(EXTRA_APP_TYPE) ?: "WEB",
+                        translateEnabled = translateEnabled,
+                        translateTargetLanguage = intent?.getStringExtra(EXTRA_TRANSLATE_TARGET_LANGUAGE) ?: "zh-CN",
+                        translateShowButton = intent?.getBooleanExtra(EXTRA_TRANSLATE_SHOW_BUTTON, true) != false,
+                        translateAutoOnLoad = intent?.getBooleanExtra(EXTRA_TRANSLATE_AUTO_ON_LOAD, true) != false,
+                        translatePreferredEngine = intent?.getStringExtra(EXTRA_TRANSLATE_ENGINE) ?: "AUTO"
+                    )
+                    floatingWindowManager.onWebViewPageFinished = { webView, pageUrl ->
+                        translation.injectPageTranslation(webView, pageUrl)
                         webView.evaluateJavascript(DownloadBridge.getInjectionScript(), null)
                         if (shellConfig?.webViewConfig?.nativeBridgeScreenCapture == true) {
                             webView.evaluateJavascript(
@@ -191,23 +187,44 @@ class FloatingWindowService : Service() {
                     }
                 }
 
-                if (shellConfig != null && needsServerStartup(shellConfig.appType)) {
+                val serverKind = shellConfig?.let { ShellServerKind.resolve(it.appType, it.nodejsConfig.mode) }
+                val initialUrl = when {
+                    serverKind != null -> "about:blank"
+                    notificationUrl != null -> ""
+                    else -> url
+                }
+                val base = com.webtoapp.ui.theme.RuntimeSurface.colors
+                val night = when (shellConfig?.darkMode) {
+                    "DARK" -> true
+                    "LIGHT" -> false
+                    else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                        android.content.res.Configuration.UI_MODE_NIGHT_YES
+                }
+                floatingWindowManager.tones = shellConfig?.runtimeColors?.forDevice(this)?.apply(base, night) ?: base
+                floatingWindowManager.show(config, appName, initialUrl)
+                if (!floatingWindowManager.isShowing()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                if (notificationUrl != null) openNotification(notificationUrl)
+                if (serverKind != null && shellConfig != null) {
                     AppLogger.i(TAG, "悬浮窗启动服务端运行时: appType=${shellConfig.appType}, sentinelUrl=$url")
-                    floatingWindowManager.show(config, appName, "about:blank")
                     serviceScope.launch {
                         val result = ShellServerLauncher.resolveServerBackedTargetUrl(
                             this@FloatingWindowService,
-                            shellConfig
+                            shellConfig,
+                            serverKind
                         )
                         serverStopper = result.stopper
                         if (result.error != null) {
                             AppLogger.e(TAG, "服务端运行时启动失败: ${result.error}")
+                            android.widget.Toast.makeText(this@FloatingWindowService, result.error, android.widget.Toast.LENGTH_LONG).show()
+                            floatingWindowManager.dismiss()
+                            return@launch
                         }
                         floatingWindowManager.getWebView()?.loadUrl(result.resolvedUrl)
                         AppLogger.i(TAG, "悬浮窗加载真实 URL: ${result.resolvedUrl}")
                     }
-                } else {
-                    floatingWindowManager.show(config, appName, url)
                 }
 
                 AppLogger.i(TAG, "悬浮窗已启动: url=$url, size=${config.windowSizePercent}%, opacity=${config.opacity}%")
@@ -232,40 +249,30 @@ class FloatingWindowService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onDestroy() {
-        runCatching { serverStopper?.stop() }
-            .onFailure { AppLogger.w(TAG, "服务端运行时停止失败", it) }
+    private fun stopWindowRuntime() {
+        serviceScope.coroutineContext.cancelChildren()
+        val stopper = serverStopper
         serverStopper = null
+        runCatching { stopper?.stop() }
+            .onFailure { AppLogger.w(TAG, "服务端运行时停止失败", it) }
+    }
+
+    override fun onDestroy() {
         floatingWindowManager.dismiss()
+        stopWindowRuntime()
         serviceScope.cancel()
         instance = null
         AppLogger.i(TAG, "FloatingWindowService 已销毁")
         super.onDestroy()
     }
 
-    private fun needsServerStartup(appType: String): Boolean = when (appType.uppercase()) {
-        "PHP_APP", "PYTHON_APP", "GO_APP", "NODEJS_APP", "WORDPRESS" -> true
-        else -> false
-    }
-
     private fun buildWebViewManagerConfigurator(
-        shellConfig: com.webtoapp.core.shell.ShellConfig,
-        translateBridgeFactory: ((WebView) -> Unit)?,
-        downloadBridgeFactory: (WebView) -> Unit,
-        translateEnabled: Boolean,
-        translateTargetLanguage: String,
-        translateShowButton: Boolean
+        shellConfig: com.webtoapp.core.shell.ShellConfig
     ): (WebView) -> Unit {
-        val webViewConfig = com.webtoapp.ui.shell.buildWebViewConfig(shellConfig)
-        val downloadLocationMode = try {
-            com.webtoapp.data.model.DownloadLocationMode.valueOf(
-                shellConfig.webViewConfig.downloadLocationMode
-            )
-        } catch (e: Exception) {
-            com.webtoapp.data.model.DownloadLocationMode.SYSTEM_DOWNLOAD
-        }
-        val customDownloadDirUri = shellConfig.webViewConfig.customDownloadDirUri
-        val mediaAlbumName = shellConfig.webViewConfig.mediaAlbumName
+        val webViewConfig = com.webtoapp.ui.shell.buildWebViewConfig(shellConfig, shellConfig.runtimeColors?.forDevice(this))
+        val downloadLocationMode = webViewConfig.downloadLocationMode
+        val customDownloadDirUri = webViewConfig.customDownloadDirUri
+        val mediaAlbumName = webViewConfig.mediaAlbumName
         val adBlocker = try {
             com.webtoapp.WebToAppApplication.adBlock
         } catch (e: Exception) {
@@ -275,84 +282,10 @@ class FloatingWindowService : Service() {
         val webViewManager = com.webtoapp.core.webview.WebViewManager(this, adBlocker)
 
         val callbacks = object : com.webtoapp.core.webview.WebViewCallbacks {
-            override fun onPageStarted(url: String?) {
-
-                floatingWindowManager.getWebView()?.let { webView ->
-                    translateBridgeFactory?.invoke(webView)
-                    downloadBridgeFactory(webView)
-
-                    if (shellConfig.webViewConfig.enableNativeBridge || shellConfig.webViewConfig.enableNotificationPolyfill) {
-                        val capabilities = if (!shellConfig.webViewConfig.enableNativeBridge) {
-                            com.webtoapp.data.model.notificationPolyfillOnlyCapabilities()
-                        } else com.webtoapp.data.model.NativeBridgeCapabilities(
-                            clipboard = shellConfig.webViewConfig.nativeBridgeClipboard,
-                            vibration = shellConfig.webViewConfig.nativeBridgeVibration,
-                            geolocation = shellConfig.webViewConfig.nativeBridgeGeolocation,
-                            brightness = shellConfig.webViewConfig.nativeBridgeBrightness,
-                            notification = shellConfig.webViewConfig.nativeBridgeNotification,
-                            notificationScheduled = shellConfig.webViewConfig.nativeBridgeNotificationScheduled,
-                            notificationPersistent = shellConfig.webViewConfig.nativeBridgeNotificationPersistent,
-                            download = shellConfig.webViewConfig.nativeBridgeDownload,
-                            privateNetwork = shellConfig.webViewConfig.nativeBridgePrivateNetwork,
-                            screenWake = shellConfig.webViewConfig.nativeBridgeScreenWake,
-                            openExternal = shellConfig.webViewConfig.nativeBridgeOpenExternal,
-                            deviceInfo = shellConfig.webViewConfig.nativeBridgeDeviceInfo,
-                            securityInfo = shellConfig.webViewConfig.nativeBridgeSecurityInfo,
-                            networkInfo = shellConfig.webViewConfig.nativeBridgeNetworkInfo,
-                            toast = shellConfig.webViewConfig.nativeBridgeToast,
-                            logging = shellConfig.webViewConfig.nativeBridgeLogging,
-                            findInPage = shellConfig.webViewConfig.nativeBridgeFindInPage,
-                            orientation = shellConfig.webViewConfig.nativeBridgeOrientation,
-                            fullscreen = shellConfig.webViewConfig.nativeBridgeFullscreen,
-                            screenCapture = shellConfig.webViewConfig.nativeBridgeScreenCapture,
-                            pip = shellConfig.webViewConfig.nativeBridgePip,
-                            rating = shellConfig.webViewConfig.nativeBridgeRating,
-                            googleSignIn = shellConfig.webViewConfig.nativeBridgeGoogleSignIn,
-                            googleSignInClientId = shellConfig.webViewConfig.nativeBridgeGoogleSignInClientId,
-                            directory = shellConfig.webViewConfig.nativeBridgeDirectory,
-                        ).withNotificationPolyfill(shellConfig.webViewConfig.enableNotificationPolyfill)
-
-                        val nativeBridge = com.webtoapp.core.webview.NativeBridge(
-                            context = this@FloatingWindowService,
-                            scope = serviceScope,
-                            webViewProvider = { webView },
-                            capabilities = capabilities,
-                            corsBypass = shellConfig.webViewConfig.enableCorsBypass,
-                            downloadLocationMode = downloadLocationMode,
-                            customDownloadDirUri = customDownloadDirUri,
-                            appOriginUrl = shellConfig.targetUrl,
-                            directoryGrantKey = shellConfig.packageName
-                        )
-                        webView.addJavascriptInterface(
-                            nativeBridge,
-                            com.webtoapp.core.webview.NativeBridge.JS_INTERFACE_NAME
-                        )
-                        nativeBridge.installDirectoryHelper(webView)
-                    } else if (shellConfig.webViewConfig.enablePrivateNetworkBridge || shellConfig.webViewConfig.enableCorsBypass) {
-                        val privateNetworkBridge = com.webtoapp.core.webview.PrivateNetworkNativeBridgeAdapter(
-                            context = this@FloatingWindowService,
-                            scope = serviceScope,
-                            webViewProvider = { webView },
-                            corsBypass = shellConfig.webViewConfig.enableCorsBypass,
-                            appOriginUrl = shellConfig.targetUrl
-                        )
-                        webView.addJavascriptInterface(
-                            privateNetworkBridge,
-                            com.webtoapp.core.webview.NativeBridge.JS_INTERFACE_NAME
-                        )
-                    } else {
-                        webView.removeJavascriptInterface(
-                            com.webtoapp.core.webview.NativeBridge.JS_INTERFACE_NAME
-                        )
-                    }
-                }
-            }
-
+            override fun onPageStarted(url: String?) {}
             override fun onPageFinished(url: String?) {
                 val webView = floatingWindowManager.getWebView() ?: return
-                if (translateEnabled) {
-                    injectTranslateScript(webView, translateTargetLanguage, translateShowButton)
-                }
+                shellConfig.injectPageTranslation(webView, url)
                 webView.evaluateJavascript(DownloadBridge.getInjectionScript(), null)
 
                 floatingWindowManager.reinjectImeFocusTracker()
@@ -416,6 +349,7 @@ class FloatingWindowService : Service() {
                 contentLength: Long,
                 referrer: String?
             ) {
+                if (!webViewConfig.downloadEnabled) return
                 AppLogger.d(TAG, "悬浮窗下载请求: url=$url, mime=$mimeType")
                 com.webtoapp.util.DownloadHelper.handleDownload(
                     context = this@FloatingWindowService,
@@ -454,6 +388,51 @@ class FloatingWindowService : Service() {
                 browserDisguiseConfig = shellConfig.browserDisguiseConfig,
                 deviceDisguiseConfig = shellConfig.deviceDisguiseConfig
             )
+            if (webViewConfig.enablePrintBridge) {
+                webView.addJavascriptInterface(
+                    com.webtoapp.core.webview.PrintBridge(this@FloatingWindowService, serviceScope) { webView },
+                    com.webtoapp.core.webview.PrintBridge.JS_INTERFACE_NAME
+                )
+            }
+            if (shellConfig.webViewConfig.enableNativeBridge || shellConfig.webViewConfig.enableNotificationPolyfill) {
+                val capabilities = if (!shellConfig.webViewConfig.enableNativeBridge) {
+                    com.webtoapp.data.model.notificationPolyfillOnlyCapabilities()
+                } else webViewConfig.nativeBridgeCapabilities.withNotificationPolyfill(shellConfig.webViewConfig.enableNotificationPolyfill)
+                val nativeBridge = com.webtoapp.core.webview.NativeBridge(
+                    context = this@FloatingWindowService,
+                    scope = serviceScope,
+                    webViewProvider = { webView },
+                    capabilities = capabilities,
+                    corsBypass = shellConfig.webViewConfig.enableCorsBypass,
+                    downloadLocationMode = downloadLocationMode,
+                    customDownloadDirUri = customDownloadDirUri,
+                    mediaAlbumName = shellConfig.webViewConfig.mediaAlbumName,
+                    appOriginUrl = shellConfig.targetUrl,
+                    localMediaKinds = if (shellConfig.webViewConfig.enableNativeBridge) shellConfig.localMediaKinds.orEmpty() else emptyList(),
+                    directoryGrantKey = shellConfig.packageName
+                )
+                webView.addJavascriptInterface(
+                    nativeBridge,
+                    com.webtoapp.core.webview.NativeBridge.JS_INTERFACE_NAME
+                )
+                nativeBridge.installDirectoryHelper(webView)
+            } else if (shellConfig.webViewConfig.enablePrivateNetworkBridge || shellConfig.webViewConfig.enableCorsBypass) {
+                val privateNetworkBridge = com.webtoapp.core.webview.PrivateNetworkNativeBridgeAdapter(
+                    context = this@FloatingWindowService,
+                    scope = serviceScope,
+                    webViewProvider = { webView },
+                    corsBypass = shellConfig.webViewConfig.enableCorsBypass,
+                    appOriginUrl = shellConfig.targetUrl
+                )
+                webView.addJavascriptInterface(
+                    privateNetworkBridge,
+                    com.webtoapp.core.webview.NativeBridge.JS_INTERFACE_NAME
+                )
+            } else {
+                webView.removeJavascriptInterface(
+                    com.webtoapp.core.webview.NativeBridge.JS_INTERFACE_NAME
+                )
+            }
         }
     }
 

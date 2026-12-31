@@ -1,14 +1,20 @@
 package com.webtoapp.ui.viewmodel
 
+import com.webtoapp.data.model.unifyBrowserContent
+import com.webtoapp.data.model.withoutLegacyNotifications
+import com.webtoapp.data.model.withSmartNotifications
+import com.webtoapp.data.model.hasToolbarControls
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.Stable
+import com.webtoapp.core.announcement.enabledAnnouncement
 import com.webtoapp.core.activation.ActivationCode
 import com.webtoapp.core.appearance.DeviceDisguiseConfig
 import com.webtoapp.data.model.ActivationDialogConfig
 import com.webtoapp.data.model.Announcement
 import com.webtoapp.data.model.ApkExportConfig
 import com.webtoapp.data.model.withRuntimePermissionsSyncedFromFeatures
+import com.webtoapp.data.model.supportsNotificationDiscovery
 import com.webtoapp.data.model.AppType
 import com.webtoapp.data.model.AutoStartConfig
 import com.webtoapp.data.model.BgmConfig
@@ -57,7 +63,7 @@ data class EditState(
 )
 
 fun WebApp.toEditState(): EditState {
-    val synced = withRuntimePermissionsSyncedFromFeatures()
+    val synced = unifyBrowserContent().withRuntimePermissionsSyncedFromFeatures()
     return EditState(
         name = synced.name,
         url = synced.url,
@@ -71,8 +77,8 @@ fun WebApp.toEditState(): EditState {
         activationRequireEveryTime = synced.activationRequireEveryTime,
         activationDialogConfig = synced.activationDialogConfig ?: ActivationDialogConfig(),
         activationRemoteConfig = synced.activationRemoteConfig,
-        announcementEnabled = synced.announcementEnabled,
-        announcement = synced.announcement ?: Announcement(),
+        announcementEnabled = synced.enabledAnnouncement != null,
+        announcement = synced.announcement?.copy(enabled = true) ?: Announcement(),
         adBlockEnabled = synced.adBlockEnabled,
         adBlockRules = synced.adBlockRules,
         adBlockSubscriptions = synced.adBlockSubscriptions,
@@ -95,36 +101,39 @@ fun WebApp.toEditState(): EditState {
 }
 
 fun EditState.withRuntimePermissionsSyncedFromFeatures(): EditState {
-    val syncedExport = apkExportConfig.withRuntimePermissionsSyncedFromFeatures(
-        webViewConfig = webViewConfig,
+    val web = webViewConfig.withoutLegacyNotifications()
+    val syncedExport = apkExportConfig.withSmartNotifications(webViewConfig).withRuntimePermissionsSyncedFromFeatures(
+        webViewConfig = web,
         autoStartConfig = autoStartConfig,
-        bgmEnabled = bgmEnabled
+        bgmEnabled = bgmEnabled,
+        notificationDiscovery = supportsNotificationDiscovery(appType, url)
     )
-    return if (syncedExport === apkExportConfig || syncedExport == apkExportConfig) {
+    return if (web === webViewConfig && syncedExport == apkExportConfig) {
         this
     } else {
-        copy(apkExportConfig = syncedExport)
+        copy(webViewConfig = web, apkExportConfig = syncedExport)
     }
 }
 
 
-/**
- * Applies the "browser toolbar" master toggle to a [WebViewConfig] (#654 redesign).
- *
- * Turning the toolbar on flips every item flag on — the user then trims individual
- * buttons from the all-on slate. Turning it off flips them all off: "off" means no
- * toolbar at all, so a re-enable must not resurrect stale per-item choices.
- */
-fun WebViewConfig.withBrowserToolbarEnabled(enabled: Boolean): WebViewConfig = copy(
-    browserToolbarEnabled = enabled,
-    toolbarShowTitle = enabled,
-    toolbarShowUrl = enabled,
-    toolbarShowBack = enabled,
-    toolbarShowForward = enabled,
-    toolbarShowRefresh = enabled,
-    toolbarShowConsole = enabled,
-    toolbarShowFind = enabled
-)
+fun WebViewConfig.withBrowserToolbarEnabled(enabled: Boolean): WebViewConfig {
+    if (!enabled) return copy(
+        browserToolbarEnabled = false,
+        showFloatingBackButton = showFloatingBackButton && !(browserToolbarEnabled && toolbarShowBack)
+    )
+    val controls = copy(browserToolbarEnabled = true, toolbarShowBack = toolbarShowBack && !showFloatingBackButton)
+    if (controls.hasToolbarControls) return controls
+    return copy(
+        browserToolbarEnabled = true,
+        toolbarShowTitle = true,
+        toolbarShowUrl = true,
+        toolbarShowBack = !showFloatingBackButton,
+        toolbarShowForward = true,
+        toolbarShowRefresh = true,
+        toolbarShowConsole = true,
+        toolbarShowFind = true
+    )
+}
 
 fun EditState.hasPreviewableContent(): Boolean = when (appType) {
     AppType.WEB -> url.isNotBlank()

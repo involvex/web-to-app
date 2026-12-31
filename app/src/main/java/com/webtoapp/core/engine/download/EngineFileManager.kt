@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.os.Build
 import com.webtoapp.core.engine.EngineType
 import java.io.File
+import java.io.IOException
 
 class EngineFileManager(private val context: Context) {
 
@@ -16,6 +17,11 @@ class EngineFileManager(private val context: Context) {
         private const val GECKO_ENGINE_DIR = "gecko_engine"
 
         const val GECKO_OMNI_JA = "omni.ja"
+        internal val requiredGeckoLibraries = listOf(
+            "libxul.so", "libmozglue.so", "libnss3.so", "libfreebl3.so", "libsoftokn3.so",
+            "libgkcodecs.so", "liblgpllibs.so", "libmozavcodec.so", "libmozavutil.so",
+            "libplugin-container.so", "libcrashhelper.so", "libminidump_analyzer.so"
+        )
     }
 
     private val prefs: SharedPreferences by lazy {
@@ -36,27 +42,22 @@ class EngineFileManager(private val context: Context) {
 
     fun isEngineDownloaded(type: EngineType, requiredVersion: String? = null): Boolean {
         if (!type.requiresDownload) return true
-        val engineDir = getEngineDir(type)
-        val libDir = File(engineDir, "lib")
-        if (!libDir.exists()) return false
-
-        if (type == EngineType.GECKOVIEW && !getOmniJaFile(type).exists()) return false
-
         if (requiredVersion != null && getDownloadedVersion(type) != requiredVersion) return false
+        return isAbiDownloaded(type, getDevicePrimaryAbi())
+    }
 
-        return libDir.listFiles()?.any { abiDir ->
-            abiDir.isDirectory && abiDir.listFiles()?.any { it.extension == "so" } == true
-        } == true
+    private fun validLibraries(dir: File): Boolean = requiredGeckoLibraries.all { name ->
+        val file = File(dir, name)
+        file.isFile && file.length() > 0
     }
 
     fun isAbiDownloaded(type: EngineType, abi: String): Boolean {
-        val abiDir = getAbiDir(type, abi)
-        val hasSo = abiDir.exists() && abiDir.listFiles()?.any { it.extension == "so" } == true
-
+        val abiDir = File(getEngineDir(type), "lib/$abi")
         if (type == EngineType.GECKOVIEW) {
-            return hasSo && getOmniJaFile(type).exists()
+            return abi in GeckoEngineDownloader.SUPPORTED_ABIS && validLibraries(abiDir) &&
+                abi in GeckoOmni.installed(getOmniJaFile(type))
         }
-        return hasSo
+        return abiDir.listFiles()?.any { it.isFile && it.extension == "so" && it.length() > 0 } == true
     }
 
     fun getOmniJaFile(type: EngineType): File {
@@ -64,22 +65,27 @@ class EngineFileManager(private val context: Context) {
     }
 
     fun isOmniJaDownloaded(type: EngineType): Boolean {
-        return getOmniJaFile(type).exists() && getOmniJaFile(type).length() > 0
+        return getOmniJaFile(type).let { it.isFile && it.length() > 0 }
     }
 
     fun getDevicePrimaryAbi(): String {
-        return Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+        val processAbis = if (android.os.Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS
+        return processAbis.firstOrNull() ?: Build.SUPPORTED_ABIS.first()
     }
 
     fun getDownloadedVersion(type: EngineType): String? {
         return prefs.getString("${KEY_VERSION_PREFIX}${type.name}", null)
     }
 
+    fun getDownloadTime(type: EngineType): Long? =
+        prefs.getLong("${KEY_DOWNLOAD_TIME_PREFIX}${type.name}", 0L).takeIf { it > 0L }
+
     fun setDownloadedVersion(type: EngineType, version: String) {
-        prefs.edit()
+        val saved = prefs.edit()
             .putString("${KEY_VERSION_PREFIX}${type.name}", version)
             .putLong("${KEY_DOWNLOAD_TIME_PREFIX}${type.name}", System.currentTimeMillis())
-            .apply()
+            .commit()
+        if (!saved) throw IOException(PREFS_NAME)
     }
 
     fun getEngineSize(type: EngineType): Long {
@@ -90,14 +96,11 @@ class EngineFileManager(private val context: Context) {
 
     fun deleteEngineFiles(type: EngineType): Boolean {
         val dir = getEngineDir(type)
-        val deleted = dir.deleteRecursively()
-        if (deleted) {
-            prefs.edit()
-                .remove("${KEY_VERSION_PREFIX}${type.name}")
-                .remove("${KEY_DOWNLOAD_TIME_PREFIX}${type.name}")
-                .apply()
-        }
-        return deleted
+        if (!dir.deleteRecursively()) return false
+        return prefs.edit()
+            .remove("${KEY_VERSION_PREFIX}${type.name}")
+            .remove("${KEY_DOWNLOAD_TIME_PREFIX}${type.name}")
+            .commit()
     }
 
     fun listEngineNativeLibs(type: EngineType): Map<String, List<File>> {
@@ -106,7 +109,9 @@ class EngineFileManager(private val context: Context) {
         if (!libDir.exists()) return result
 
         libDir.listFiles()?.filter { it.isDirectory }?.forEach { abiDir ->
-            val soFiles = abiDir.listFiles()?.filter { it.extension == "so" } ?: emptyList()
+            if (type == EngineType.GECKOVIEW &&
+                (abiDir.name !in GeckoEngineDownloader.SUPPORTED_ABIS || !validLibraries(abiDir))) return@forEach
+            val soFiles = abiDir.listFiles().orEmpty().filter { it.isFile && it.extension == "so" }.sortedBy { it.name }
             if (soFiles.isNotEmpty()) {
                 result[abiDir.name] = soFiles
             }

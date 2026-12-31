@@ -1,5 +1,22 @@
 package com.webtoapp.core.engine
 
+import com.webtoapp.core.webview.viewportDocumentScript
+import com.webtoapp.data.model.pageScale
+import com.webtoapp.data.model.resolvedDisplaySettings
+import com.webtoapp.data.model.ViewportMode
+import com.webtoapp.data.model.activeViewport
+import com.webtoapp.core.webview.LocalHttpToSocksBridge
+import com.webtoapp.core.webview.LocalProxyHosts
+import com.webtoapp.core.kernel.pageScript
+import com.webtoapp.data.model.offlinePolicy
+import com.webtoapp.data.model.readingPolicy
+import com.webtoapp.core.webview.ScrollMemoryScript
+import com.webtoapp.core.kernel.runtimeBrowserIdentity
+import android.net.Uri
+import com.webtoapp.data.model.geckoBrowserPolicy
+import com.webtoapp.data.model.popupPolicy
+import com.webtoapp.data.model.JsOpenWindowsPolicy
+import com.webtoapp.data.model.NewWindowBehavior
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -16,7 +33,6 @@ import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.core.webview.ExternalAppNavigation
 import com.webtoapp.core.webview.addHttpAuthPasswordField
 import android.view.View
-import com.webtoapp.data.model.UserAgentMode
 import com.webtoapp.data.model.WebViewConfig
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ContentBlocking
@@ -39,16 +55,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import org.mozilla.geckoview.MediaSession as GeckoMediaSession
-
-data class ProxyConfig(
-    val mode: String = "NONE",
-    val host: String = "",
-    val port: Int = 0,
-    val type: String = "HTTP",
-    val pacUrl: String = "",
-    val username: String = "",
-    val password: String = ""
-)
 
 class GeckoViewEngine(
     private val context: Context
@@ -82,6 +88,9 @@ class GeckoViewEngine(
         private val bridgesBySession =
             java.util.concurrent.ConcurrentHashMap<GeckoSession, com.webtoapp.core.webview.NativeBridge>()
 
+        private val noticeSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<GeckoSession>()
+        private val httpSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<GeckoSession>()
+
         private val readyListeners =
             java.util.concurrent.ConcurrentHashMap<GeckoSession, Runnable>()
 
@@ -95,7 +104,7 @@ class GeckoViewEngine(
                 val sender = port.sender
                 val bridge = sender.session?.let { bridgesBySession[it] }
                 val callerUrl = sender.url
-                if (port.name != NATIVE_BRIDGE_APP || bridge == null || callerUrl.isNullOrBlank()) {
+                if (port.name != NATIVE_BRIDGE_APP || sender.session?.let { it in httpSessions } != true || bridge == null || callerUrl.isNullOrBlank()) {
                     port.disconnect()
                     return
                 }
@@ -118,6 +127,32 @@ class GeckoViewEngine(
                 val op = runCatching {
                     org.json.JSONObject(requestJson).optString("op")
                 }.getOrNull()
+                if (op in setOf("notificationOptions", "notify", "notificationSource", "notificationPermission", "requestNotificationPermission")) {
+                    if (sender.session?.let { it in noticeSessions } != true || !bridge.allowsNotificationPage(sender.url.orEmpty())) {
+                        return GeckoResult.fromValue("{}")
+                    }
+                    if (op == "notificationPermission" || op == "requestNotificationPermission") {
+                        val state = if (op == "requestNotificationPermission") bridge.requestNotificationPermission()
+                            else bridge.getNotificationPermissionState()
+                        return GeckoResult.fromValue(org.json.JSONObject().put("permission", state).toString())
+                    }
+                    if (op == "notificationSource") {
+                        bridge.smartNotificationSource(org.json.JSONObject(requestJson).optString("source"))
+                        return GeckoResult.fromValue("{}")
+                    }
+                    if (op == "notificationOptions") {
+                        val options = org.json.JSONObject(bridge.smartNotificationOptions())
+                            .put("permission",bridge.getNotificationPermissionState())
+                            .put("script",com.webtoapp.core.webview.SmartPageNotifications.script)
+                            .put("network",sender.session?.let { it in httpSessions } == true)
+                        return GeckoResult.fromValue(options.toString())
+                    }
+                    return dispatchGeckoNativeHttp(nativeBridgeHttpScope) {
+                        val item = org.json.JSONObject(requestJson).optJSONObject("item")
+                        org.json.JSONObject().put("ok",item != null && bridge.showSmartNotification(item.toString())).toString()
+                    }
+                }
+                if (sender.session?.let { it in httpSessions } != true) return GeckoResult.fromValue("{}")
                 if (op == "scope") {
                     return GeckoResult.fromValue(
                         org.json.JSONObject().apply {
@@ -160,6 +195,8 @@ class GeckoViewEngine(
         }
 
         private fun unbindNativeBridge(session: GeckoSession) {
+            noticeSessions.remove(session)
+            httpSessions.remove(session)
             bridgesBySession.remove(session)
             readyListeners.remove(session)
             val extension = nativeBridgeExtension ?: return
@@ -330,11 +367,14 @@ class GeckoViewEngine(
             }.toString()
         }
 
+        @Volatile
+        private var browserPolicy = WebViewConfig().geckoBrowserPolicy
+
         private fun currentConfigFingerprint(): String {
             val ech = currentDnsConfig?.echEffective == true
             val proxy = currentProxyConfig?.let { buildProxyPrefs(it) } ?: emptyMap()
             val proxyKey = proxy.entries.joinToString(",") { "${it.key}=${it.value}" }
-            return "ech=$ech|proxy=$proxyKey|tlsMitm=$tlsMitmActive|enterpriseRoots=$enterpriseRootsEnabled|antiCapture=$antiCaptureActive|autoplay=$autoplayAllowed|overscroll=$overscrollEffectEnabled"
+            return "ech=$ech|proxy=$proxyKey|tlsMitm=$tlsMitmActive|enterpriseRoots=$enterpriseRootsEnabled|antiCapture=$antiCaptureActive|autoplay=$autoplayAllowed|overscroll=$overscrollEffectEnabled|browser=$browserPolicy"
         }
 
         fun hasLiveRuntime(): Boolean = sharedRuntime != null
@@ -395,7 +435,6 @@ class GeckoViewEngine(
                     )
                     try {
                         existing.shutdown()
-                        clearGeckoProfileDir(context)
                     } catch (e: Exception) {
                         AppLogger.w(TAG, "GeckoRuntime shutdown failed during config recreate: ${e.message}")
                     }
@@ -433,7 +472,7 @@ class GeckoViewEngine(
         }
 
         @Volatile
-        private var autoplayAllowed: Boolean = true
+        private var autoplayAllowed: Boolean = false
 
         fun applyAutoplayPolicy(allowed: Boolean) {
             autoplayAllowed = allowed
@@ -473,11 +512,17 @@ class GeckoViewEngine(
         private fun buildProxyPrefs(config: ProxyConfig): Map<String, Any> {
             if (config.mode == "NONE") return emptyMap()
             val prefs = LinkedHashMap<String, Any>()
+            if (config.bypassRules.isNotEmpty()) {
+                prefs["network.proxy.no_proxies_on"] =
+                    (listOf("localhost", "127.0.0.1", "::1", "10.0.2.2") + config.bypassRules)
+                        .distinct().joinToString(",")
+            }
             when (config.mode) {
                 "STATIC" -> {
                     if (config.host.isBlank() || config.port <= 0) return emptyMap()
 
                     prefs["network.proxy.type"] = 1
+                    prefs["network.proxy.failover_direct"] = false
 
                     when (config.type.uppercase()) {
                         "SOCKS5", "SOCKS" -> {
@@ -486,14 +531,6 @@ class GeckoViewEngine(
                             prefs["network.proxy.socks_version"] = 5
 
                             prefs["network.proxy.socks_remote_dns"] = true
-                        }
-                        "HTTPS" -> {
-
-                            prefs["network.proxy.ssl"] = config.host
-                            prefs["network.proxy.ssl_port"] = config.port
-                            prefs["network.proxy.http"] = config.host
-                            prefs["network.proxy.http_port"] = config.port
-                            prefs["network.proxy.share_proxy_settings"] = true
                         }
                         else -> {
 
@@ -566,7 +603,13 @@ class GeckoViewEngine(
                 appProxy?.let { prefs.putAll(buildProxyPrefs(it)) }
             }
 
-            prefs["media.autoplay.default"] = if (autoplayAllowed) 0 else 1
+            val policy = browserPolicy
+            prefs["network.cookie.cookieBehavior"] = policy.cookieBehavior
+            prefs["network.cookie.cookieBehavior.pbmode"] = policy.cookieBehavior
+            if (policy.laxByDefault) prefs["network.cookie.sameSite.laxByDefault"] = true
+            prefs["security.mixed_content.block_active_content"] = policy.blockActiveContent
+            prefs["security.mixed_content.block_display_content"] = policy.blockDisplayContent
+            prefs["media.autoplay.default"] = if (autoplayAllowed) 0 else 5
             prefs["apz.overscroll.enabled"] = overscrollEffectEnabled
 
             if (antiCaptureActive) {
@@ -618,13 +661,14 @@ class GeckoViewEngine(
             ensureGeckoHandlerSeeded()
             val settingsBuilder = GeckoRuntimeSettings.Builder()
                 .javaScriptEnabled(true)
+                .loginAutofillEnabled(false)
                 .consoleOutput(true)
                 .contentBlocking(
 
                     ContentBlocking.Settings.Builder()
                         .antiTracking(ContentBlocking.AntiTracking.NONE)
                         .safeBrowsing(ContentBlocking.SafeBrowsing.NONE)
-                        .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_ALL)
+                        .cookieBehavior(browserPolicy.cookieBehavior)
                         .build()
                 )
 
@@ -650,27 +694,22 @@ class GeckoViewEngine(
             return GeckoRuntime.create(
                 GeckoRuntimeProvisioner.prepareRuntime(context),
                 settingsBuilder.build()
-            )
+            ).apply { autocompleteStorageDelegate = GeckoLoginStorage }
         }
 
-        private fun clearGeckoProfileDir(context: Context) {
-            try {
-                val profileDir = java.io.File(context.filesDir, "geckoview")
-                if (profileDir.exists()) {
-                    profileDir.deleteRecursively()
-                    AppLogger.d(TAG, "GeckoView profile cleared for fresh ECH/pref init")
-                }
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "Failed to clear GeckoView profile: ${e.message}")
-            }
-        }
     }
 
     override val engineType = EngineType.GECKOVIEW
 
     var appOriginUrl: String = ""
+    internal var projectIdentity: com.webtoapp.core.kernel.ProjectBrowserIdentity? = null
+    internal var identityDevice: com.webtoapp.core.appearance.DeviceDisguiseConfig? = null
+    internal var offlineOwner: String = "default"
+    internal var loginScope: LoginScope? = null
+    private var logins: GeckoLogins? = null
 
     private var geckoView: GeckoView? = null
+    private var proxyClient: LocalProxyHosts.Client? = null
     private var session: GeckoSession? = null
     private var callback: BrowserEngineCallback? = null
     private var nativeBridge: com.webtoapp.core.webview.NativeBridge? = null
@@ -690,6 +729,10 @@ class GeckoViewEngine(
     private var mediaSessionDelegate: GeckoMediaSession.Delegate? = null
 
     @Volatile
+    private var identityScript = ""
+    private val offlineScript by lazy {
+        context.assets.open("desktop/offline.js").bufferedReader().use { it.readText() }
+    }
     private var currentUrl: String? = null
     private var currentTitle: String? = null
     private var canGoBackFlag = false
@@ -700,7 +743,7 @@ class GeckoViewEngine(
     private var lastGeckoViewportMode: Int = GeckoSessionSettings.VIEWPORT_MODE_MOBILE
     private var lastAllowJavascript: Boolean = true
     private var lastUserAgentOverride: String? = null
-    private var pageZoomInjectedUrl: String? = null
+    private var layoutInjectedUrl: String? = null
     private var backgroundMediaInjectedUrl: String? = null
 
     private var displayDetached = false
@@ -715,6 +758,7 @@ class GeckoViewEngine(
         callback: BrowserEngineCallback
     ): View {
         session?.let { old ->
+            logins?.close()
             unbindNativeBridge(old)
             GeckoShareExtension.detach(old)
             try { old.close() } catch (_: Exception) {}
@@ -724,9 +768,11 @@ class GeckoViewEngine(
         geckoView?.releaseSession()
         geckoView = null
 
+        proxyClient?.close()
+        proxyClient = if (LocalHttpToSocksBridge.isRunning()) LocalHttpToSocksBridge.requestedHosts.attach() else null
         this.callback = callback
-        this.lastConfig = config
-        pageZoomInjectedUrl = null
+        this.lastConfig = config.resolvedDisplaySettings()
+        layoutInjectedUrl = null
 
         val echInfo = if (config.dnsMode != "SYSTEM") {
             applyDnsConfig(config.dnsConfig)
@@ -736,6 +782,7 @@ class GeckoViewEngine(
             "SYSTEM_DNS"
         }
         AppLogger.i(TAG, "createView: engine=GeckoView, engineType=${engineType}, dnsMode=${config.dnsMode}, ech=$echInfo")
+        browserPolicy = config.geckoBrowserPolicy
         ensureRuntimeForConfig(context)
 
         val runtime = getRuntime(context)
@@ -744,13 +791,13 @@ class GeckoViewEngine(
             clearStoredDataHoldingNavigation()
         }
 
-        if (config.enableCorsBypass || config.enablePrivateNetworkBridge) {
+        if (config.enableCorsBypass || config.enablePrivateNetworkBridge || config.enableNotificationPolyfill) {
             if (bridgeScope == null) bridgeScope = kotlinx.coroutines.MainScope()
             val bridge = com.webtoapp.core.webview.NativeBridge(
                 context = context.applicationContext,
                 scope = bridgeScope!!,
                 webViewProvider = { null },
-                capabilities = config.nativeBridgeCapabilities,
+                capabilities = config.nativeBridgeCapabilities.copy(notification = config.enableNotificationPolyfill),
                 corsBypass = config.enableCorsBypass,
                 networkScope = config.privateNetworkScope.name,
                 downloadLocationMode = config.downloadLocationMode,
@@ -764,23 +811,18 @@ class GeckoViewEngine(
             nativeBridge = null
         }
 
-        val geckoUaMode = when {
-            config.desktopMode -> GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-            config.userAgentMode == UserAgentMode.CHROME_DESKTOP ||
-                config.userAgentMode == UserAgentMode.SAFARI_DESKTOP ||
-                config.userAgentMode == UserAgentMode.FIREFOX_DESKTOP ||
-                config.userAgentMode == UserAgentMode.EDGE_DESKTOP ->
-                GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
-            else -> GeckoSessionSettings.USER_AGENT_MODE_MOBILE
-        }
+        val browser = projectIdentity ?: config.runtimeBrowserIdentity()
+        identityScript = if (config.javaScriptEnabled) browser.pageScript(config, identityDevice) else ""
+        val geckoUaMode = if (browser.desktop) GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+            else GeckoSessionSettings.USER_AGENT_MODE_MOBILE
         this.lastGeckoUaMode = geckoUaMode
 
-        val geckoViewportMode = when {
-            config.desktopMode -> GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
-            config.viewportMode == com.webtoapp.data.model.ViewportMode.FIT_SCREEN ||
-                config.viewportMode == com.webtoapp.data.model.ViewportMode.DESKTOP ->
+        val geckoViewportMode = when (config.activeViewport) {
+            ViewportMode.DESKTOP -> GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+            ViewportMode.CUSTOM, ViewportMode.FIT_SCREEN -> GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+            ViewportMode.DEFAULT -> if (browser.desktop && config.pageScale == 10000) {
                 GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
-            else -> GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+            } else GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
         this.lastGeckoViewportMode = geckoViewportMode
         this.lastAllowJavascript = config.javaScriptEnabled
@@ -794,6 +836,8 @@ class GeckoViewEngine(
             .build()
 
         val newSession = GeckoSession(sessionSettings)
+        lastUserAgentOverride = browser.identity.userAgent
+        lastUserAgentOverride?.let { newSession.settings.userAgentOverride = it }
         setupDelegates(newSession, callback, context, config)
 
         newSession.open(runtime)
@@ -811,17 +855,6 @@ class GeckoViewEngine(
         displayDetached = false
         geckoView = view
 
-        val effectiveUserAgent = when (config.userAgentMode) {
-            UserAgentMode.DEFAULT -> null
-            UserAgentMode.CUSTOM -> config.customUserAgent?.takeIf { it.isNotBlank() }
-            else -> config.userAgentMode.userAgentString
-        }
-        if (effectiveUserAgent != null) {
-            newSession.settings.userAgentOverride = effectiveUserAgent
-            lastUserAgentOverride = effectiveUserAgent
-            AppLogger.d(TAG, "User-Agent set: ${effectiveUserAgent.take(80)}...")
-        }
-
         return view
     }
 
@@ -836,6 +869,13 @@ class GeckoViewEngine(
         viewContext: Context,
         config: WebViewConfig
     ) {
+        val activity = viewContext.findActivity() as? androidx.activity.ComponentActivity
+        val scope = loginScope
+        logins = if (config.geckoLoginsEnabled && scope != null && activity != null) {
+            GeckoLogins(activity, scope, session) {
+                this.session === session && !displayDetached && geckoView?.isShown == true
+            }
+        } else null
         setupContentDelegate(session, callback)
         setupNavigationDelegate(session, callback)
         setupProgressDelegate(session, callback)
@@ -852,6 +892,10 @@ class GeckoViewEngine(
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+                if (fullScreen && lastConfig?.fullscreenEnabled == false) {
+                    session.exitFullScreen()
+                    return
+                }
                 if (fullScreen) {
                     callback.onShowCustomView(geckoView, null)
                 } else {
@@ -865,13 +909,7 @@ class GeckoViewEngine(
                     return
                 }
                 val metadata = com.webtoapp.core.engine.download.GeckoDownloadResponse.metadata(response.headers)
-                val ua = lastUserAgentOverride ?: lastConfig?.let { cfg ->
-                    when (cfg.userAgentMode) {
-                        UserAgentMode.DEFAULT -> ""
-                        UserAgentMode.CUSTOM -> cfg.customUserAgent ?: ""
-                        else -> cfg.userAgentMode.userAgentString
-                    }
-                } ?: ""
+                val ua = lastUserAgentOverride.orEmpty()
                 val body = response.body
                 if (body != null && com.webtoapp.core.engine.download.GeckoDownloadResponse.isStreamed(response.uri)) {
                     callback.onExternalDownloadResponse(
@@ -907,7 +945,18 @@ class GeckoViewEngine(
         viewContext: Context,
         config: WebViewConfig
     ) {
+        val loginPrompts = logins
         session.promptDelegate = object : GeckoSession.PromptDelegate {
+            override fun onLoginSave(
+                session: GeckoSession,
+                request: GeckoSession.PromptDelegate.AutocompleteRequest<org.mozilla.geckoview.Autocomplete.LoginSaveOption>
+            ) = loginPrompts?.save(request)
+
+            override fun onLoginSelect(
+                session: GeckoSession,
+                request: GeckoSession.PromptDelegate.AutocompleteRequest<org.mozilla.geckoview.Autocomplete.LoginSelectOption>
+            ) = loginPrompts?.select(request)
+
             override fun onSharePrompt(
                 session: GeckoSession,
                 prompt: GeckoSession.PromptDelegate.SharePrompt
@@ -1689,6 +1738,7 @@ class GeckoViewEngine(
 
     private fun applyMainFrameHttpErrorPage(session: GeckoSession, report: GeckoHttpStatusReport) {
         if (this.session !== session) return
+        if (HttpErrorPolicy.shouldPreserveDocument(report.statusCode, report.method, report.url, report.headers)) return
         val reason = HttpErrorPolicy.reasonPhrase(report.statusLine)
         AppLogger.w(
             TAG,
@@ -1708,7 +1758,7 @@ class GeckoViewEngine(
         val errorHtml = errorPageConfig?.let { config ->
             ErrorPageManager(
                 config.copy(language = com.webtoapp.core.i18n.Strings.currentLanguage.value.name)
-            ).generateErrorPage(report.statusCode, description, report.url)
+            ).generateHttpErrorPage(report.statusCode, description, report.url, report.method)
         }
         val errorPageUri = errorHtml
             ?.takeIf { it.isNotBlank() }
@@ -1732,6 +1782,7 @@ class GeckoViewEngine(
                 hasUserGesture: Boolean
             ) {
                 currentUrl = url
+                if (this@GeckoViewEngine.session === session) logins?.navigate(url)
                 if (com.webtoapp.core.webview.TlsMitmBridge.isRunning()) {
                     com.webtoapp.core.webview.TlsMitmBridge.allowHost(
                         runCatching { android.net.Uri.parse(url ?: "").host }.getOrNull()
@@ -1802,18 +1853,18 @@ class GeckoViewEngine(
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
                 val uri = request.uri
+                recordProxyHost(uri)
 
-                if (handleExternalAppLink(session, uri, callback)) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                if (interceptNavigation(session, uri, callback)) return GeckoResult.fromValue(AllowOrDeny.DENY)
                 if (uri.startsWith("tel:") || uri.startsWith("mailto:")) {
                     callback.onExternalLink(uri)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
 
                 val cfg = lastConfig
-                if (cfg?.openTappedLinksInBrowser == true &&
-                    request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW &&
-                    cfg.newWindowBehavior == com.webtoapp.data.model.NewWindowBehavior.BLOCK
-                ) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
+                    return GeckoResult.fromValue(if (cfg?.popupPolicy == JsOpenWindowsPolicy.BLOCK) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
+                }
 
                 if (cfg != null && !cfg.openTappedLinksInBrowser && cfg.openExternalLinks) {
                     val scheme = runCatching { android.net.Uri.parse(uri).scheme?.lowercase() }.getOrNull()
@@ -1840,23 +1891,70 @@ class GeckoViewEngine(
                 session: GeckoSession,
                 uri: String
             ): GeckoResult<GeckoSession>? {
-                if (handleExternalAppLink(session, uri, callback)) return null
-                return openScriptPopup(uri, callback)
+                if (interceptNavigation(session, uri, callback)) return null
+                return requestScriptPopup(session, uri, callback)
             }
         }
     }
 
-    private fun handleExternalAppLink(
+    private fun interceptNavigation(
         session: GeckoSession,
         uri: String,
         callback: BrowserEngineCallback
-    ): Boolean = ExternalAppNavigation.isPaymentOrIntentLink(uri) && ExternalAppNavigation.dispatch(
-        context = context,
-        url = uri,
-        paymentSchemesEnabled = lastConfig?.enablePaymentSchemes ?: true,
-        onLaunch = { callback.onExternalAppLaunch(uri, currentUrl) },
-        onFallback = { session.loadUri(it) }
-    )
+    ): Boolean = !callback.permitsNavigation(uri) ||
+        ExternalAppNavigation.isPaymentOrIntentLink(uri) && ExternalAppNavigation.dispatch(
+            context = context,
+            url = uri,
+            paymentSchemesEnabled = lastConfig?.enablePaymentSchemes ?: true,
+            onLaunch = { callback.onExternalAppLaunch(uri, currentUrl) },
+            onFallback = { if (callback.permitsNavigation(it)) session.loadUri(it) }
+        )
+
+    private fun requestScriptPopup(
+        parent: GeckoSession,
+        uri: String,
+        callback: BrowserEngineCallback
+    ): GeckoResult<GeckoSession>? {
+        val cfg = lastConfig ?: return null
+        val isWebUrl = uri.startsWith("https://") || uri.startsWith("http://")
+        if (cfg.popupBlockerEnabled && isWebUrl &&
+            Uri.parse(uri).host != currentUrl?.let { Uri.parse(it).host } &&
+            com.webtoapp.core.webview.PopupFilter.matches(uri)
+        ) return null
+        fun open(): GeckoResult<GeckoSession>? {
+            if (isWebUrl && !com.webtoapp.core.webview.OAuthProviderHosts.isOAuthHost(uri)) {
+                when (cfg.newWindowBehavior) {
+                    NewWindowBehavior.EXTERNAL_BROWSER -> {
+                        callback.onExternalLink(uri)
+                        return null
+                    }
+                    NewWindowBehavior.SAME_WINDOW -> {
+                        if (callback.permitsNavigation(uri)) parent.loadUri(uri)
+                        return null
+                    }
+                    NewWindowBehavior.BLOCK -> return null
+                    NewWindowBehavior.POPUP_WINDOW -> Unit
+                }
+            }
+            return openScriptPopup(uri, callback)
+        }
+        return when (cfg.popupPolicy) {
+            JsOpenWindowsPolicy.BLOCK -> null
+            JsOpenWindowsPolicy.ALLOW -> open()
+            JsOpenWindowsPolicy.PROMPT -> {
+                val pending = GeckoResult<GeckoSession>()
+                val origin = currentUrl
+                val shown = PopupPermission.request(geckoView?.context?.findActivity(), origin) { allowed ->
+                    val result = if (allowed && parent.isOpen && currentUrl == origin) open() else null
+                    if (result == null) pending.complete(null)
+                    else result.accept({ pending.complete(it) }, { error ->
+                        if (error != null) pending.completeExceptionally(error) else pending.complete(null)
+                    })
+                }
+                if (shown) pending else null
+            }
+        }
+    }
 
     private fun openScriptPopup(uri: String, callback: BrowserEngineCallback): GeckoResult<GeckoSession>? {
         val popupContext = geckoView?.context
@@ -1925,7 +2023,7 @@ class GeckoViewEngine(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
-                if (handleExternalAppLink(session, request.uri, callback)) return GeckoResult.fromValue(AllowOrDeny.DENY)
+                if (interceptNavigation(session, request.uri, callback)) return GeckoResult.fromValue(AllowOrDeny.DENY)
                 return null
             }
 
@@ -1933,8 +2031,8 @@ class GeckoViewEngine(
                 session: GeckoSession,
                 nextUri: String
             ): GeckoResult<GeckoSession>? {
-                if (handleExternalAppLink(session, nextUri, callback)) return null
-                return openScriptPopup(nextUri, callback)
+                if (interceptNavigation(session, nextUri, callback)) return null
+                return requestScriptPopup(session, nextUri, callback)
             }
         }
         popupSession.progressDelegate = object : GeckoSession.ProgressDelegate {
@@ -2010,13 +2108,17 @@ class GeckoViewEngine(
         evaluateJavascript(com.webtoapp.core.webview.BackgroundMediaScript.INSTALL, null)
     }
 
-    private fun injectPageZoomIfNeeded(url: String?) {
+    private fun injectLayoutIfNeeded(url: String?) {
         val cfg = lastConfig ?: return
         if (!cfg.javaScriptEnabled) return
-        val script = com.webtoapp.core.webview.pageZoomDocumentScript(cfg.pageZoomPercent) ?: return
+        val script = listOfNotNull(
+            com.webtoapp.core.webview.pageZoomDocumentScript(cfg.pageZoomPercent, cfg.pageZoomBasisPoints),
+            viewportDocumentScript(cfg)
+        ).joinToString("\n")
+        if (script.isBlank()) return
         if (url.isNullOrBlank() || url.startsWith("javascript:") || url.startsWith("about:")) return
-        if (pageZoomInjectedUrl == url) return
-        pageZoomInjectedUrl = url
+        if (layoutInjectedUrl == url) return
+        layoutInjectedUrl = url
         evaluateJavascript(script, null)
     }
 
@@ -2024,7 +2126,8 @@ class GeckoViewEngine(
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 if (!url.startsWith("javascript:")) {
-                    pageZoomInjectedUrl = null
+                    if (this@GeckoViewEngine.session === session) logins?.loading(url)
+                    layoutInjectedUrl = null
                     backgroundMediaInjectedUrl = null
                     pluginInjectedUrl = null
                 }
@@ -2032,10 +2135,29 @@ class GeckoViewEngine(
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (!success && this@GeckoViewEngine.session === session) logins?.close()
                 callback.onPageFinished(currentUrl)
                 if (success) {
+                    lastConfig?.takeIf { it.javaScriptEnabled }?.controlAccent?.selectionScript()?.let {
+                        evaluateJavascript(it, null)
+                    }
+                    if (this@GeckoViewEngine.session === session) {
+                        if (identityScript.isNotBlank()) evaluateJavascript(identityScript, null)
+                        if (lastConfig?.readingPolicy(website = false)?.mode?.onReturn == true) {
+                            evaluateJavascript(ScrollMemoryScript.INSTALL + "window.__wtaScrollMemory.scheduleRestore();", null)
+                        }
+                        lastConfig?.offlinePolicy()?.takeIf { it.mode.runtime }?.let { policy ->
+                            val settings = org.json.JSONObject()
+                                .put("id", offlineOwner)
+                                .put("version", com.webtoapp.BuildConfig.VERSION_CODE)
+                                .put("days", policy.maxDays)
+                                .put("megabytes", policy.megabytes)
+                                .put("strategy", policy.strategy.name)
+                            evaluateJavascript("($offlineScript)($settings)", null)
+                        }
+                    }
                     injectBackgroundMediaScript(currentUrl)
-                    injectPageZoomIfNeeded(currentUrl)
+                    injectLayoutIfNeeded(currentUrl)
                     injectPagePluginsIfNeeded(currentUrl)
                 }
             }
@@ -2048,7 +2170,7 @@ class GeckoViewEngine(
                 session: GeckoSession,
                 securityInfo: GeckoSession.ProgressDelegate.SecurityInformation
             ) {
-
+                if (this@GeckoViewEngine.session === session) logins?.security(securityInfo)
             }
         }
     }
@@ -2149,6 +2271,7 @@ class GeckoViewEngine(
         try {
 
             session?.let { old ->
+                logins?.close()
                 unbindNativeBridge(old)
                 try { old.close() } catch (_: Exception) { }
                 liveSessions.remove(old)
@@ -2197,12 +2320,19 @@ class GeckoViewEngine(
         }
     }
 
+    private fun recordProxyHost(url: String) {
+        val client = proxyClient ?: return
+        val uri = android.net.Uri.parse(url)
+        if (uri.scheme == "https" || uri.scheme == "http") uri.host?.let(client::record)
+    }
+
     override fun loadUrl(url: String) {
+        recordProxyHost(url)
         if (!navigationReady) {
             pendingLoadUrl = url
             return
         }
-        session?.loadUri(url)
+        if (callback?.permitsNavigation(url) != false) session?.loadUri(url)
     }
 
     private fun prepareSessionNavigation(runtime: GeckoRuntime, target: GeckoSession) {
@@ -2242,6 +2372,10 @@ class GeckoViewEngine(
             }, HTTP_STATUS_READY_TIMEOUT_MS)
         }
         nativeBridge?.let {
+            if (lastConfig?.enableNotificationPolyfill == true) noticeSessions.add(target) else noticeSessions.remove(target)
+            if (lastConfig?.enableCorsBypass == true || lastConfig?.enablePrivateNetworkBridge == true) {
+                httpSessions.add(target)
+            } else httpSessions.remove(target)
             bindNativeBridge(target, it)
             whenNativeBridgeReady(target) {
                 if (session !== target) return@whenNativeBridgeReady
@@ -2250,15 +2384,13 @@ class GeckoViewEngine(
             }
         }
         if (config?.openTappedLinksInBrowser == true) {
-            val allowNewWindow = config.newWindowBehavior != com.webtoapp.data.model.NewWindowBehavior.BLOCK
+            val allowNewWindow = config.popupPolicy == JsOpenWindowsPolicy.ALLOW
             fun ready() {
                 if (session !== target) return
                 tappedLinksReady = true
                 loadPendingUrl(target)
             }
-            val allowScriptTabs = allowNewWindow && config.javaScriptEnabled && config.javaScriptCanOpenWindows &&
-                config.jsOpenWindowsPolicy != com.webtoapp.data.model.JsOpenWindowsPolicy.BLOCK &&
-                !config.popupBlockerEnabled
+            val allowScriptTabs = allowNewWindow && config.javaScriptEnabled && !config.popupBlockerEnabled
             GeckoTappedLinkExtension.prepare(runtime, target, context, allowNewWindow, allowScriptTabs) { session === target }
                 .accept(
                     { ready() },
@@ -2292,7 +2424,7 @@ class GeckoViewEngine(
         if (!navigationReady) return
         val url = pendingLoadUrl
         pendingLoadUrl = null
-        if (!url.isNullOrEmpty()) target.loadUri(url)
+        if (!url.isNullOrEmpty() && callback?.permitsNavigation(url) != false) target.loadUri(url)
     }
 
     override fun evaluateJavascript(script: String, resultCallback: ((String?) -> Unit)?) {
@@ -2354,6 +2486,8 @@ class GeckoViewEngine(
                 }
             }
         } else {
+            if (!collapseSurface && logins?.verifying == true) return
+            logins?.cancelPrompt()
             try {
                 view.releaseSession()
                 session?.setActive(false)
@@ -2420,6 +2554,10 @@ class GeckoViewEngine(
     }
 
     override fun destroy() {
+        proxyClient?.close()
+        proxyClient = null
+        logins?.close()
+        logins = null
         pluginSession?.destroy()
         pluginSession = null
         pluginPayloads = emptyList()

@@ -1,5 +1,8 @@
 package com.webtoapp.ui.shell
 
+import com.webtoapp.core.webview.PageKeyEvents
+import com.webtoapp.core.engine.BrowserSurface
+import com.webtoapp.data.model.backBehavior
 import android.view.KeyEvent
 import android.webkit.WebView
 import android.widget.Toast
@@ -29,11 +32,6 @@ object ShellActivityInit {
                 fileLoggingEnabled = tempConfig?.loggingEnabled ?: false
             )
             com.webtoapp.core.shell.ShellLogger.i("ShellActivity", "onCreate 开始")
-
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                activity.window.decorView.importantForAutofill =
-                    android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            }
         } catch (e: Exception) {
             AppLogger.e("ShellActivity", "日志系统初始化失败", e)
         }
@@ -115,75 +113,10 @@ object ShellActivityInit {
     }
 
     fun initNotificationService(activity: AppCompatActivity, config: ShellConfig) {
-        val nc = config.notificationConfig?.takeIf { config.notificationEnabled }
         try {
-            if (nc == null || nc.type != "polling") {
-                com.webtoapp.core.notification.NotificationPollingService.stop(activity)
-            }
-            if (nc == null || nc.type != "websocket") {
-                com.webtoapp.core.notification.NotificationWebSocketService.stop(activity)
-            }
-        } catch (e: Exception) {
-            com.webtoapp.core.shell.ShellLogger.e("ShellActivity", "通知服务停止失败", e)
-        }
-        if (nc != null) {
-            try {
-                when {
-                    nc.type == "polling" && nc.pollUrl.isNotBlank() -> {
-                        com.webtoapp.core.notification.NotificationPollingService.start(
-                            context = activity,
-                            appName = config.appName,
-                            pollUrl = nc.pollUrl,
-                            pollIntervalMinutes = nc.pollIntervalMinutes,
-                            pollMethod = nc.pollMethod,
-                            pollHeaders = nc.pollHeaders,
-                            clickUrl = nc.clickUrl
-                        )
-                        com.webtoapp.core.shell.ShellLogger.i("ShellActivity", "轮询通知服务已启动: url=${nc.pollUrl}")
-                    }
-                    nc.type == "websocket" && nc.wsUrl.isNotBlank() -> {
-                        com.webtoapp.core.notification.NotificationWebSocketService.start(
-                            context = activity,
-                            appName = config.appName,
-                            wsUrl = nc.wsUrl,
-                            wsHeaders = nc.wsHeaders,
-                            registerUrl = nc.registerUrl,
-                            registerHeaders = nc.registerHeaders,
-                            authToken = nc.authToken,
-                            clickUrl = nc.clickUrl
-                        )
-                        com.webtoapp.core.shell.ShellLogger.i("ShellActivity", "WebSocket 通知服务已启动: url=${nc.wsUrl}")
-                    }
-                    nc.type == "fcm" -> {
-                        val started = com.webtoapp.core.notification.NotificationFcmManager.start(
-                            context = activity,
-                            config = com.webtoapp.core.notification.NotificationFcmManager.FcmConfig(
-                                projectId = nc.fcmProjectId,
-                                applicationId = nc.fcmApplicationId,
-                                apiKey = nc.fcmApiKey,
-                                senderId = nc.fcmSenderId,
-                                registerUrl = nc.registerUrl,
-                                registerHeaders = nc.registerHeaders,
-                                authToken = nc.authToken,
-                                clickUrl = nc.clickUrl,
-                                appName = config.appName,
-                                googleServicesJson = nc.fcmGoogleServicesJson
-                            )
-                        )
-                        if (started) {
-                            com.webtoapp.core.shell.ShellLogger.i("ShellActivity", "FCM 通知通道已启动: project=${nc.fcmProjectId}")
-                        } else {
-                            com.webtoapp.core.shell.ShellLogger.w(
-                                "ShellActivity",
-                                "FCM 配置不完整（projectId/applicationId/apiKey/senderId），推送未启动"
-                            )
-                        }
-                    }
-                }
-
-            } catch (e: Exception) {
-                com.webtoapp.core.shell.ShellLogger.e("ShellActivity", "通知服务启动失败", e)
-            }
+            com.webtoapp.core.notification.SmartNotifications.start(activity, config)
+        } catch (error: Exception) {
+            com.webtoapp.core.shell.ShellLogger.e("ShellActivity", "Smart notifications unavailable", error)
         }
     }
 
@@ -213,48 +146,54 @@ object ShellActivityInit {
                 val config = getShellConfig()
                 val webView = getWebView()
                 val surface = getBrowserSurface()
-                val behavior = config?.webViewConfig?.backButtonBehavior ?: WebViewConfig.BACK_GO_BACK
-
-                fun navigate() {
-                    val confirmExit = behavior != WebViewConfig.BACK_GO_BACK_EXIT
-                    if (webView != null) {
-                        ShellWebViewNavigation.goBackOrFinish(
-                            activity,
-                            webView,
-                            useJsHistoryBack = config?.webViewConfig?.enableBackStatePreservation == true,
-                            confirmExit = confirmExit
-                        )
-                    } else {
-                        ShellWebViewNavigation.goBackOrFinish(activity, surface, confirmExit = confirmExit)
-                    }
-                }
-
+                val web = config?.webViewConfig
                 withTvCursorBack(config?.androidTvMode == true, webView) {
-                    when {
-                        behavior == WebViewConfig.BACK_EXIT -> activity.finish()
-                        behavior == WebViewConfig.BACK_JS -> {
-                            com.webtoapp.core.webview.PageKeyEvents.dispatchBack(webView, surface) { prevented ->
-                                if (!prevented) navigate()
-                            }
-                        }
-                        webView != null -> {
-                            webView.evaluateJavascript("""
-                                (function() {
-                                    var evt = new KeyboardEvent('keydown', {
-                                        key: 'Escape', code: 'Escape',
-                                        keyCode: 27, which: 27,
-                                        bubbles: true, cancelable: true
-                                    });
-                                    return !document.dispatchEvent(evt);
-                                })();
-                            """.trimIndent()) { result ->
-                                if (result != "true") navigate()
-                            }
-                        }
-                        else -> navigate()
-                    }
+                    handleBrowserBack(
+                        activity, webView, surface, web?.backButtonBehavior,
+                        web?.javaScriptEnabled != false, web?.enableBackStatePreservation == true
+                    )
                 }
             }
+        }
+    }
+
+    fun handleBrowserBack(
+        activity: AppCompatActivity,
+        webView: WebView?,
+        surface: BrowserSurface?,
+        behavior: String?,
+        scripts: Boolean,
+        preserve: Boolean
+    ) {
+        val action = backBehavior(behavior, scripts)
+        fun navigate() {
+            if (activity.isFinishing || activity.isDestroyed) return
+            val confirm = action != WebViewConfig.BACK_GO_BACK_EXIT
+            if (webView != null) {
+                ShellWebViewNavigation.goBackOrFinish(activity, webView, scripts && preserve, confirm)
+            } else {
+                ShellWebViewNavigation.goBackOrFinish(activity, surface, confirmExit = confirm)
+            }
+        }
+
+        when {
+            action == WebViewConfig.BACK_EXIT -> activity.finish()
+            action == WebViewConfig.BACK_JS -> PageKeyEvents.dispatchBack(webView, surface) { prevented ->
+                if (!prevented) navigate()
+            }
+            scripts && webView != null -> webView.evaluateJavascript("""
+                (function() {
+                    var evt = new KeyboardEvent('keydown', {
+                        key: 'Escape', code: 'Escape',
+                        keyCode: 27, which: 27,
+                        bubbles: true, cancelable: true
+                    });
+                    return !document.dispatchEvent(evt);
+                })();
+            """.trimIndent()) { result ->
+                if (result != "true") navigate()
+            }
+            else -> navigate()
         }
     }
 }

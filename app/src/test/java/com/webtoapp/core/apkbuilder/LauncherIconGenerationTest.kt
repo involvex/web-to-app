@@ -9,6 +9,7 @@ import com.google.common.truth.Truth.assertThat
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.core.playstore.aab.arsc.ArscReader
 import com.webtoapp.core.playstore.aab.arsc.ArscToProtoTable
+import com.webtoapp.data.model.WebApp
 import java.io.File
 import java.util.zip.ZipFile
 import kotlinx.coroutines.runBlocking
@@ -214,13 +215,7 @@ class LauncherIconGenerationTest {
         )
 
         runBlocking {
-            ApkBuilder(context).modifyApk(
-                sourceApk = templateApk,
-                outputApk = outputApk,
-                config = config,
-                iconPath = logoFile.absolutePath,
-                splashMediaPath = null
-            ) { _, _ -> }
+            writeLauncherApk(templateApk, outputApk, config, logoFile, preserveShape = false)
         }
 
         assertThat(outputApk.exists()).isTrue()
@@ -292,14 +287,7 @@ class LauncherIconGenerationTest {
             appType = "WEB"
         ))
         runBlocking {
-            ApkBuilder(context).modifyApk(
-                sourceApk = templateApk,
-                outputApk = outputApk,
-                config = config,
-                iconPath = logoFile.absolutePath,
-                preserveIconShape = true,
-                splashMediaPath = null
-            ) { _, _ -> }
+            writeLauncherApk(templateApk, outputApk, config, logoFile, preserveShape = true)
         }
 
         ZipFile(outputApk).use { zip ->
@@ -342,19 +330,24 @@ class LauncherIconGenerationTest {
 
         val failure = runCatching {
             runBlocking {
-                ApkBuilder(context).modifyApk(
-                    sourceApk = templateApk,
-                    outputApk = outputApk,
-                    config = config,
-                    iconPath = missingIcon.absolutePath,
-                    preserveIconShape = true,
-                    splashMediaPath = null
-                ) { _, _ -> }
+                writeLauncherApk(templateApk, outputApk, config, missingIcon, preserveShape = true)
             }
         }.exceptionOrNull()
 
         assertThat(failure).isInstanceOf(IllegalStateException::class.java)
         assertThat(failure).hasMessageThat().isEqualTo(Strings.originalAppIconUnavailable)
+    }
+
+    private suspend fun writeLauncherApk(source: File, output: File, config: ApkConfig, icon: File, preserveShape: Boolean) {
+        LauncherIcon.resolve(context, template, config.appName, icon.absolutePath, null, preserveShape).use { launcher ->
+            ApkBuilder(context).modifyApk(
+                sourceApk = source,
+                outputApk = output,
+                config = config,
+                launcher = launcher,
+                inputs = ApkBuildInputs(context, WebApp(name = config.appName, url = config.targetUrl))
+            ) { _, _ -> }
+        }
     }
 
     private fun transparentLogo(subjectColor: Int): Bitmap {

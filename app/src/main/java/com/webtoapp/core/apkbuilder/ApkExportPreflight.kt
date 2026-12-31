@@ -1,11 +1,14 @@
 package com.webtoapp.core.apkbuilder
 
+import com.webtoapp.core.host.ProjectProxyInput
+import com.webtoapp.data.model.CleartextPolicy
+import com.webtoapp.data.model.MixedContentMode
+import com.webtoapp.data.model.resolveCleartext
 import android.content.Context
 import com.webtoapp.core.host.AdvancedAppTypes
 import com.webtoapp.core.i18n.Strings
 import com.webtoapp.data.model.AppType
 import com.webtoapp.data.model.WebApp
-import java.io.File
 
 data class ApkExportPreflightReport(
     val issues: List<ApkExportPreflightIssue>
@@ -54,6 +57,17 @@ object ApkExportPreflight {
                 message = Strings.advancedFeaturesOff,
             )
         }
+        if (webApp.appType.usesWebView && !(webApp.appType == AppType.WEB && webApp.webViewConfig.browserLaunch.external) &&
+            webApp.apkExportConfig?.engineType != com.webtoapp.core.shell.GodotAndroidRuntime.engineType) {
+            ProjectProxyInput(webApp.webViewConfig, desktop = false).problem()?.let { message ->
+                issues += ApkExportPreflightIssue(
+                    severity = ApkExportPreflightSeverity.Error,
+                    key = "proxy",
+                    title = Strings.proxyModeLabel,
+                    message = message
+                )
+            }
+        }
         val inputPreflight = BuildInputPreflight.check(webApp.toBuildInputPreflightRequest(context))
 
         inputPreflight.issues.forEach { issue ->
@@ -67,7 +81,7 @@ object ApkExportPreflight {
         }
 
         issues.addGeneralWarnings(webApp)
-        issues.addNetworkTrustWarnings(webApp)
+        issues.addNetworkTrustWarnings(context, webApp)
         issues.addMultiWebRemoteMediaWarnings(webApp)
 
         return ApkExportPreflightReport(issues)
@@ -104,72 +118,11 @@ object ApkExportPreflight {
         }
     }
 
-    fun WebApp.toBuildInputPreflightRequest(context: Context): BuildInputPreflightRequest {
-        val appTypeName = appType.name
-        return BuildInputPreflightRequest(
-            appType = appTypeName,
-            htmlEntryFile = htmlConfig?.getValidEntryFile() ?: "index.html",
-            mediaContentPath = when (appType) {
-                AppType.IMAGE, AppType.VIDEO -> mediaConfig?.mediaPath ?: url
-                else -> null
-            },
-            htmlFiles = when (appType) {
-                AppType.HTML, AppType.FRONTEND -> htmlConfig?.files.orEmpty()
-                else -> emptyList()
-            },
-            galleryItems = if (appType == AppType.GALLERY) galleryConfig?.items.orEmpty() else emptyList(),
-            galleryUsesDeviceFolder = galleryConfig?.useDeviceFolder == true,
-            multiWebSites = if (appType == AppType.MULTI_WEB) multiWebConfig?.sites.orEmpty() else emptyList(),
-            wordPressProjectDir = if (appType == AppType.WORDPRESS) {
-                wordpressConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { com.webtoapp.core.wordpress.WordPressManager.getProjectDir(context, it) }
-            } else null,
-            nodejsProjectDir = if (appType == AppType.NODEJS_APP) {
-                nodejsConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { com.webtoapp.core.nodejs.NodeRuntime(context).getProjectDir(it) }
-            } else null,
-            phpAppProjectDir = if (appType == AppType.PHP_APP) {
-                phpAppConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { com.webtoapp.core.php.PhpAppRuntime(context).getProjectDir(it) }
-            } else null,
-            pythonAppProjectDir = if (appType == AppType.PYTHON_APP) {
-                pythonAppConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { com.webtoapp.core.python.PythonRuntime(context).getProjectDir(it) }
-            } else null,
-            goAppProjectDir = if (appType == AppType.GO_APP) {
-                goAppConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { com.webtoapp.core.golang.GoRuntime(context).getProjectDir(it) }
-            } else null,
-            frontendProjectDir = if (appType == AppType.FRONTEND) {
-                htmlConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { File(context.filesDir, "html_projects/$it") }
-            } else null,
-            multiWebProjectDir = if (appType == AppType.MULTI_WEB) {
-                multiWebConfig?.projectId?.takeIf { it.isNotBlank() }
-                    ?.let { File(context.filesDir, "html_projects/$it") }
-            } else null,
-            networkTrustConfig = apkExportConfig?.networkTrustConfig ?: com.webtoapp.data.model.NetworkTrustConfig(),
-            phpBinaryPath = if (appType == AppType.PHP_APP || appType == AppType.WORDPRESS) {
-                com.webtoapp.core.wordpress.WordPressDependencyManager.getPhpExecutablePath(context)
-            } else null,
-            nodeBinaryPath = if (appType == AppType.NODEJS_APP) {
-                com.webtoapp.core.nodejs.NodeDependencyManager.getNodeLibraryPath(context)
-            } else null,
-            pythonBinaryPath = if (appType == AppType.PYTHON_APP) {
-                com.webtoapp.core.python.PythonDependencyManager.getPythonExecutablePath(context)
-            } else null,
-            muslLinkerPath = if (appType == AppType.PYTHON_APP) {
-                com.webtoapp.core.python.PythonDependencyManager.getMuslLinkerPath(context)
-            } else null,
-            builderMuslLinkerPath = if (appType == AppType.PYTHON_APP) {
-                com.webtoapp.core.python.PythonDependencyManager.getBuilderMuslLinkerPath(context)
-            } else null
-        )
-    }
+    fun WebApp.toBuildInputPreflightRequest(context: Context): BuildInputPreflightRequest =
+        ApkBuildInputs(context, this).preflight()
 
     private fun MutableList<ApkExportPreflightIssue>.addGeneralWarnings(webApp: WebApp) {
-        val packageName = webApp.apkExportConfig?.customPackageName.orEmpty()
-        if (packageName.isBlank()) {
+        if (ApkBuilder.customPackageName(webApp) == null && webApp.packageName.isNullOrBlank()) {
             add(
                 ApkExportPreflightIssue(
                     severity = ApkExportPreflightSeverity.Warning,
@@ -204,10 +157,9 @@ object ApkExportPreflight {
         }
     }
 
-    private fun MutableList<ApkExportPreflightIssue>.addNetworkTrustWarnings(webApp: WebApp) {
-        val networkTrust = webApp.apkExportConfig?.networkTrustConfig ?: return
-        val trustUserCa = networkTrust.trustUserCa && !webApp.webViewConfig.antiCapture
-        if (!networkTrust.trustSystemCa && !trustUserCa && networkTrust.customCaCertificates.isEmpty()) {
+    private fun MutableList<ApkExportPreflightIssue>.addNetworkTrustWarnings(context: Context, webApp: WebApp) {
+        val networkTrust = webApp.androidNetworkTrust()
+        if (!networkTrust.trustSystemCa && !networkTrust.trustUserCa && networkTrust.customCaCertificates.isEmpty()) {
             add(
                 ApkExportPreflightIssue(
                     severity = ApkExportPreflightSeverity.Error,
@@ -218,20 +170,30 @@ object ApkExportPreflight {
             )
         }
 
-        if (networkTrust.cleartextTrafficPermitted) {
-            add(
-                ApkExportPreflightIssue(
-                    severity = ApkExportPreflightSeverity.Warning,
-                    key = "network.cleartext",
-                    title = Strings.preflightCleartextTitle,
-                    message = Strings.preflightCleartextMessage
-                )
-            )
+        val targets = webApp.httpTargets(context)
+        val policy = networkTrust.resolveCleartext(targets)
+        fun warning(key: String, message: String, hosts: Set<String> = emptySet()) {
+            val detail = if (hosts.isEmpty()) message else message + "\n" + hosts.sorted().joinToString(", ")
+            add(ApkExportPreflightIssue(ApkExportPreflightSeverity.Warning, key, Strings.cleartextPolicyTitle, detail))
+        }
+        if (policy.allowAll) {
+            warning("network.cleartext", Strings.cleartextRisk)
+        } else {
+            val blocked = targets - policy.hosts
+            if (blocked.isNotEmpty()) warning("network.blocked", Strings.cleartextRequired, blocked)
+            val external = policy.hosts - CleartextPolicy.loopback
+            if (external.isNotEmpty()) warning("network.http", Strings.cleartextHttpHint, external)
+        }
+        val browser = webApp.webViewConfig
+        if (browser.allowMixedContent && browser.mixedContentMode != MixedContentMode.NEVER) {
+            add(ApkExportPreflightIssue(ApkExportPreflightSeverity.Warning, "network.mixed",
+                Strings.mixedContentTitle, Strings.mixedContentDesc))
         }
     }
 
     private fun BuildInputIssue.title(): String {
         return when {
+            key == "network.cleartextHosts" -> Strings.cleartextPolicyTitle
             key.startsWith("customCa") -> Strings.preflightCustomCaUnavailable
             key.startsWith("htmlEntryFile") -> Strings.preflightEntryFileIssue
             key.startsWith("htmlFiles") -> Strings.preflightHtmlFileIssue

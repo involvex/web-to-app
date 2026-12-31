@@ -3,10 +3,10 @@ package com.webtoapp.ui.webview
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +17,36 @@ import com.webtoapp.core.i18n.Strings
 import com.webtoapp.core.network.DownloadMirrorPreference
 import com.webtoapp.core.wordpress.WordPressDependencyManager
 import com.webtoapp.ui.design.WtaLoadingIndicator
+
+@Composable
+internal fun ServerPreviewOverlay(state: ServerPreviewState?, onRetry: () -> Unit) {
+    when (state) {
+        null -> Unit
+        is WordPressPreviewState -> WordPressLoadingOverlay(
+            state, WordPressDependencyManager.downloadState.collectAsStateWithLifecycle().value, onRetry
+        )
+        is PhpAppPreviewState -> PhpAppLoadingOverlay(
+            state, WordPressDependencyManager.downloadState.collectAsStateWithLifecycle().value, onRetry
+        )
+        is PythonAppPreviewState -> PythonAppLoadingOverlay(state, onRetry)
+        is NodeJsAppPreviewState -> SimpleAppLoadingOverlay(
+            isStarting = state !is NodeJsAppPreviewState.Error,
+            startingText = if (state is NodeJsAppPreviewState.Starting) Strings.preparingNodeEnv else Strings.startingNodeServer,
+            errorMessage = (state as? NodeJsAppPreviewState.Error)?.message,
+            onRetry = onRetry,
+            errorScope = "Node.js",
+            errorThrowable = (state as? NodeJsAppPreviewState.Error)?.throwable
+        )
+        is GoAppPreviewState -> SimpleAppLoadingOverlay(
+            isStarting = state !is GoAppPreviewState.Error,
+            startingText = Strings.goStartingPreview,
+            errorMessage = (state as? GoAppPreviewState.Error)?.message,
+            onRetry = onRetry,
+            errorScope = "Go preview",
+            errorThrowable = (state as? GoAppPreviewState.Error)?.throwable
+        )
+    }
+}
 
 @Composable
 fun WordPressLoadingOverlay(
@@ -247,43 +277,4 @@ private fun MirrorSourceInfo() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-}
-
-@Composable
-fun PythonStaticFallbackBanner(
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = 4.dp
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Outlined.Warning,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                Strings.pythonStaticFallbackBanner,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Outlined.Close,
-                    contentDescription = Strings.cdClose,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
 }

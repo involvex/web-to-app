@@ -16,7 +16,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("StaticFieldLeak")
 class LocalHttpServer(
@@ -75,12 +74,15 @@ class LocalHttpServer(
         private val openFile: (String) -> MemoryEntry?,
         private val containsDirectory: (String) -> Boolean,
         val cacheControl: String = "no-store",
+        internal val authorization: String? = null,
     ) {
         class MemoryEntry(
             val length: Long,
             val etag: String? = null,
             val immutable: Boolean = false,
             val openAt: ((Long) -> InputStream)? = null,
+            val contentType: String? = null,
+            val status: Int = 200,
             val openStream: () -> InputStream,
         )
 
@@ -99,13 +101,19 @@ class LocalHttpServer(
     private var clientSockets: Set<Socket> = emptySet()
 
     private var executor = createExecutor()
-    private val isRunning = AtomicBoolean(false)
     private val acceptThreadName = "LocalHttpServer-Accept"
 
-    private var rootDirectory: File? = null
-    private var rootCanonicalPath: String? = null
-    private var memorySite: MemorySite? = null
-    private var crossOriginIsolationEnabled: Boolean = false
+    private class ServingSite(
+        val allocation: PortManager.PortAllocation,
+        val preferredPort: Int,
+        val root: File,
+        val canonicalPath: String?,
+        val memory: MemorySite?,
+        val isolated: Boolean
+    )
+
+    @Volatile
+    private var activeSite: ServingSite? = null
 
     private fun createExecutor(): ThreadPoolExecutor {
         return ThreadPoolExecutor(
@@ -121,8 +129,7 @@ class LocalHttpServer(
         return executor
     }
 
-    var actualPort: Int = 0
-        private set
+    val actualPort: Int get() = activeSite?.allocation?.port ?: 0
 
     @Synchronized
     fun start(
@@ -133,25 +140,20 @@ class LocalHttpServer(
         preferredPort: Int = -1,
         memorySite: MemorySite? = null,
     ): String {
-        if (isRunning.get() &&
-            rootDirectory == rootDir &&
-            this.memorySite === memorySite &&
-            crossOriginIsolationEnabled == enableCrossOriginIsolation
+        val current = activeSite
+        if (current != null && current.root == rootDir && current.memory === memorySite &&
+            current.isolated == enableCrossOriginIsolation &&
+            current.preferredPort == preferredPort &&
+            PortManager.getAllocation(current.allocation.port) === current.allocation
         ) {
-
-            return buildLoopbackBaseUrl(actualPort)
+            return buildLoopbackBaseUrl(current.allocation.port)
         }
 
         stop()
 
-        rootDirectory = if (memorySite == null) rootDir else null
-        this.memorySite = memorySite
-        crossOriginIsolationEnabled = enableCrossOriginIsolation
-
-        var claimedPort = 0
+        var claimed: PortManager.PortAllocation? = null
         try {
-            rootCanonicalPath = rootDirectory?.canonicalPath
-
+            val canonicalPath = if (memorySite == null) rootDir.canonicalPath else null
             val effectiveOwner = owner.ifBlank { rootDir.name }
             val preferred = when {
                 preferredPort > 0 -> preferredPort
@@ -159,55 +161,23 @@ class LocalHttpServer(
                 port > 0 -> port
                 else -> 0
             }
-            val allocatedPort = PortManager.allocateForLocalHttp(
-                owner = effectiveOwner,
-                preferred = preferred,
-                conflictPolicy = if (preferred > 0) conflictPolicy else PortManager.ConflictPolicy.REASSIGN
-            )
-
-            if (allocatedPort == PortManager.PORT_CONFLICT) {
-                throw PortConflictException(preferred)
-            }
-            if (allocatedPort in 1..65535) {
-                claimedPort = allocatedPort
-            }
-
-            val bindPort = if (allocatedPort in 1..65535) allocatedPort else 0
-            if (bindPort == 0) {
-                AppLogger.w(TAG, "端口分配失败(allocate=$allocatedPort),回退系统自动分配")
-            }
-
+            claimed = PortManager.claimLocalHttp(effectiveOwner, preferred, conflictPolicy)
+            val bindPort = claimed?.port ?: 0
             val bindAddress = java.net.Inet4Address.getByName(LOOPBACK_HOST)
             val listener = ServerSocket(bindPort, 50, bindAddress)
+            serverSocket = listener
             val clients = Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
             val workers = ensureExecutor()
             val responseHeaders = commonResponseHeaders(buildLoopbackBaseUrl(listener.localPort), enableCrossOriginIsolation)
-            serverSocket = listener
             clientSockets = clients
-            actualPort = listener.localPort
-            isRunning.set(true)
-
-            when {
-                allocatedPort <= 0 -> {
-                    PortManager.trackExternal(
-                        actualPort,
-                        "localhttp:$effectiveOwner",
-                        PortManager.PortRange.LOCAL_HTTP
-                    )
+            if (claimed == null) claimed = PortManager.trackBoundLocalHttp(listener.localPort, effectiveOwner)
+            val site = ServingSite(claimed, preferredPort, rootDir, canonicalPath, memorySite, enableCrossOriginIsolation)
+            check(PortManager.registerStopHandlerIfCurrent(claimed) {
+                synchronized(this@LocalHttpServer) {
+                    if (serverSocket === listener) stopResourcesOnly()
                 }
-                actualPort != allocatedPort -> {
-                    PortManager.release(allocatedPort)
-                    PortManager.trackExternal(
-                        actualPort,
-                        "localhttp:$effectiveOwner",
-                        PortManager.PortRange.LOCAL_HTTP
-                    )
-                }
-            }
-
-            PortManager.registerStopHandler(actualPort) {
-                stopResourcesOnly()
-            }
+            })
+            activeSite = site
 
             AppLogger.i(
                 TAG,
@@ -223,7 +193,7 @@ class LocalHttpServer(
                         try {
                             workers.execute {
                                 try {
-                                    if (!listener.isClosed) handleClient(clientSocket, responseHeaders)
+                                    if (!listener.isClosed) handleClient(clientSocket, responseHeaders, site)
                                 } finally {
                                     clients.remove(clientSocket)
                                     runCatching { clientSocket.close() }
@@ -246,11 +216,8 @@ class LocalHttpServer(
 
             return buildLoopbackBaseUrl(actualPort)
         } catch (e: Exception) {
-            val portToRelease = if (actualPort > 0) actualPort else claimedPort
             stopResourcesOnly()
-            if (portToRelease > 0) {
-                try { PortManager.release(portToRelease) } catch (_: Exception) {}
-            }
+            claimed?.let(PortManager::releaseIfCurrent)
             if (e is PortConflictException) {
                 AppLogger.w(TAG, "本地服务器端口冲突: ${e.port}")
             } else {
@@ -262,38 +229,24 @@ class LocalHttpServer(
 
     @Synchronized
     fun stop() {
-        if (!isRunning.get() && actualPort == 0 && serverSocket == null) return
-
-        val portToRelease = actualPort
+        val site = activeSite ?: return
         stopResourcesOnly()
-        if (portToRelease > 0) {
-            PortManager.release(portToRelease)
-        }
+        PortManager.releaseIfCurrent(site.allocation)
         AppLogger.i(TAG, "服务器已停止")
     }
 
-    @Synchronized
     private fun stopResourcesOnly() {
-        if (!isRunning.get() && serverSocket == null && actualPort == 0) return
-        isRunning.set(false)
-        try {
-            serverSocket?.close()
-        } catch (_: Exception) {
-        }
+        activeSite = null
+        runCatching { serverSocket?.close() }
+            .onFailure { AppLogger.w(TAG, "Local HTTP listener close failed", it) }
         serverSocket = null
         clientSockets.forEach { socket -> runCatching { socket.close() } }
         clientSockets = emptySet()
-        actualPort = 0
-        memorySite = null
-        try {
-            if (!executor.isShutdown) {
-                executor.shutdownNow()
-            }
-        } catch (_: Exception) {
-        }
+        runCatching { executor.shutdownNow() }
+            .onFailure { AppLogger.w(TAG, "Local HTTP worker shutdown failed", it) }
     }
 
-    private fun handleClient(socket: Socket, commonHeaders: String) {
+    private fun handleClient(socket: Socket, commonHeaders: String, site: ServingSite) {
         try {
             socket.soTimeout = 30_000
             socket.tcpNoDelay = true
@@ -308,6 +261,7 @@ class LocalHttpServer(
                 if (parts.size < 2) return
 
                 var keepAlive = parts.getOrNull(2) == "HTTP/1.1" && index < MAX_REQUESTS_PER_CONNECTION
+                var authorization: String? = null
                 var headerLength = 0
                 var ifNoneMatch: String? = null
                 var range: String? = null
@@ -326,6 +280,7 @@ class LocalHttpServer(
                         "connection" -> if (value.split(',').any { it.trim().equals("close", ignoreCase = true) }) {
                             keepAlive = false
                         }
+                        "authorization" -> authorization = if (authorization == null) value else ""
                         "transfer-encoding" -> keepAlive = false
                         "content-length" -> if (value != "0") keepAlive = false
                         "if-none-match" -> ifNoneMatch = ifNoneMatch?.let { "$it,$value" } ?: value
@@ -338,10 +293,21 @@ class LocalHttpServer(
                     sendError(output, 405, "Method Not Allowed", keepAlive = false)
                     return
                 }
-                val path = URLDecoder.decode(parts[1].substringBefore('?'), "UTF-8").ifEmpty { "/" }
+                val privateSite = site.memory?.takeIf { it.authorization != null }
+                if (privateSite != null && privateSite.authorization != authorization) {
+                    sendError(output, 403, "Forbidden", keepAlive = false, headOnly = parts[0] == "HEAD")
+                    return
+                }
                 val request = ClientRequest(parts[0] == "HEAD", ifNoneMatch, range, ifRange)
                 val response = ClientResponse(output, commonHeaders, buffer, keepAlive, request)
-                serve(path, response)
+                if (privateSite == null) {
+                    val path = URLDecoder.decode(parts[1].substringBefore('?'), "UTF-8").ifEmpty { "/" }
+                    serve(path, response, site)
+                } else {
+                    val entry = privateSite.open(parts[1])
+                    if (entry == null) response.error(404, "Not Found")
+                    else response.sendEntry(parts[1], entry, "no-store")
+                }
                 if (!response.keepAlive) return
                 socket.soTimeout = KEEP_ALIVE_IDLE_MS
             }
@@ -351,15 +317,15 @@ class LocalHttpServer(
         }
     }
 
-    private fun serve(path: String, response: ClientResponse) {
-        val site = memorySite
+    private fun serve(path: String, response: ClientResponse, source: ServingSite) {
+        val site = source.memory
         if (site != null) {
             serveMemory(site, path, response)
             return
         }
 
-        val root = rootDirectory ?: return
-        val rootCanonical = rootCanonicalPath ?: return
+        val root = source.root
+        val rootCanonical = source.canonicalPath ?: return
         val relative = path.removePrefix("/")
         val file = File(root, relative.ifEmpty { "index.html" })
         val fileCanonical = file.canonicalPath
@@ -441,7 +407,7 @@ class LocalHttpServer(
     ) {
         fun sendEntry(path: String, entry: MemorySite.MemoryEntry, cacheControl: String) {
             val cache = if (entry.immutable) "public, max-age=31536000, immutable" else cacheControl
-            val mimeType = getMimeType(path)
+            val mimeType = entry.contentType ?: getMimeType(path)
             val headers = buildString {
                 entry.etag?.let { append("ETag: $it\r\n") }
                 append(if (entry.openAt == null) "Accept-Ranges: none\r\n" else "Accept-Ranges: bytes\r\n")
@@ -457,6 +423,30 @@ class LocalHttpServer(
                 return
             }
 
+            if (entry.status != 200) {
+                val reason = when (entry.status) {
+                    403 -> "Forbidden"
+                    404 -> "Not Found"
+                    503 -> "Service Unavailable"
+                    else -> "Bad Request"
+                }
+                entry.openStream().use { input ->
+                    writeHead(entry.status, reason, mimeType, entry.length, cache, headers)
+                    sendBody(input, entry.length, verifyEnd = true)
+                }
+                return
+            }
+            fun open(source: () -> InputStream): InputStream? = try {
+                source()
+            } catch (e: Exception) {
+                if (entry.contentType == null) throw e
+                when (e) {
+                    is SecurityException -> error(403, "Forbidden")
+                    is FileNotFoundException -> error(404, "Not Found")
+                    else -> error(503, "Service Unavailable")
+                }
+                null
+            }
             val openAt = entry.openAt
             val rangeHeader = request.range
             if (!request.headOnly && openAt != null && rangeHeader != null &&
@@ -470,7 +460,8 @@ class LocalHttpServer(
                     return
                 }
                 val rangeHeaders = headers + "Content-Range: bytes ${range.start}-${range.end}/${entry.length}\r\n"
-                openAt(range.start).use { input ->
+                val stream = open { openAt(range.start) } ?: return
+                stream.use { input ->
                     writeHead(206, "Partial Content", mimeType, range.length, cache, rangeHeaders)
                     sendBody(input, range.length, verifyEnd = false)
                 }
@@ -478,12 +469,13 @@ class LocalHttpServer(
             }
 
             if (entry.length < 0 && !request.headOnly) keepAlive = false
-            if (request.headOnly && entry.etag != null) {
+            if (request.headOnly && (entry.etag != null || entry.contentType != null)) {
                 writeHead(200, "OK", mimeType, entry.length, cache, headers)
                 output.flush()
                 return
             }
-            entry.openStream().use { input ->
+            val stream = open(entry.openStream) ?: return
+            stream.use { input ->
                 writeHead(200, "OK", mimeType, entry.length, cache, headers)
                 sendBody(input, entry.length, verifyEnd = true)
             }
@@ -552,13 +544,15 @@ class LocalHttpServer(
     }
 
     internal fun openDirectResource(request: android.webkit.WebResourceRequest, pageUrl: String?): android.webkit.WebResourceResponse? {
+        val source = activeSite ?: return null
+        val port = source.allocation.port
         val url = request.url
         if (request.isForMainFrame || request.method != "GET" || url.scheme != "http" ||
-            url.host != LOOPBACK_HOST || url.port != actualPort || url.encodedQuery != null ||
-            crossOriginIsolationEnabled
+            url.host != LOOPBACK_HOST || url.port != port || url.encodedQuery != null ||
+            source.isolated
         ) return null
-        val site = memorySite?.takeIf { it.cacheControl == "no-cache" } ?: return null
-        val origin = buildLoopbackBaseUrl(actualPort)
+        val site = source.memory?.takeIf { it.authorization == null && it.cacheControl == "no-cache" } ?: return null
+        val origin = buildLoopbackBaseUrl(port)
         if (pageUrl?.startsWith("$origin/") != true) return null
         val headers = request.requestHeaders.orEmpty()
         if (headers.keys.any { it.equals("Range", true) || it.equals("If-Range", true) || it.equals("If-None-Match", true) } ||

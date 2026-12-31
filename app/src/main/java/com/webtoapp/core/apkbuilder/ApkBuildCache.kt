@@ -1,6 +1,8 @@
 package com.webtoapp.core.apkbuilder
 
 import android.content.Context
+import com.webtoapp.core.shell.APP_AD_BLOCK_ASSET
+import com.webtoapp.core.shell.SITE_AD_BLOCK_DIRECTORY
 import com.webtoapp.core.logging.AppLogger
 import com.webtoapp.data.model.WebApp
 import org.json.JSONObject
@@ -37,7 +39,7 @@ data class ApkBuildCacheMeta(
         .put("updatedAt", updatedAt)
 
     companion object {
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
 
         fun fromJson(raw: String): ApkBuildCacheMeta? {
             return try {
@@ -66,7 +68,17 @@ data class IncrementalPlan(
     val contentFingerprint: String,
     val shellTemplateId: String,
     val reason: String
-)
+) {
+    companion object {
+        internal fun encrypted(forceFullRebuild: Boolean) = IncrementalPlan(
+            mode = IncrementalBuildMode.FULL,
+            identityFingerprint = "",
+            contentFingerprint = "",
+            shellTemplateId = "",
+            reason = if (forceFullRebuild) "forceFullRebuild" else "encryptionEnabled"
+        )
+    }
+}
 
 class ApkBuildCache(private val context: Context) {
 
@@ -118,14 +130,20 @@ class ApkBuildCache(private val context: Context) {
         perfFingerprint: String? = null,
         signingFingerprint: String? = null,
         multiWebSiteGalleryItems: List<com.webtoapp.data.model.GalleryItem> = emptyList(),
-        multiWebSiteMediaPaths: List<String> = emptyList()
+        compiledAdBlock: Map<String, ByteArray> = emptyMap(),
+        multiWebSiteMediaPaths: List<String> = emptyList(),
+        generatedIconFingerprint: String? = null
     ): IncrementalPlan {
-        val shellId = shellTemplateId(templateApk)
+        if (encryptionEnabled) return IncrementalPlan.encrypted(forceFullRebuild)
+        val digests = BuildFileDigests()
+        val shellId = "sha256=${digests.hash(templateApk)}"
         val identity = identityFingerprint(
+            digests = digests,
             config = config,
             shellTemplateId = shellId,
             encryptionEnabled = encryptionEnabled,
             abiFilters = abiFilters,
+            generatedIconFingerprint = generatedIconFingerprint,
             iconPath = webApp.iconPath,
             iconBackgroundColor = webApp.apkExportConfig?.iconBackgroundColor,
             preserveIconShape = webApp.apkExportConfig?.preserveIconShape == true,
@@ -137,6 +155,7 @@ class ApkBuildCache(private val context: Context) {
             signingFingerprint = signingFingerprint
         )
         val content = contentFingerprint(
+            digests = digests,
             config = config,
             projectDirs = projectDirs,
             mediaContentPath = mediaContentPath,
@@ -153,6 +172,7 @@ class ApkBuildCache(private val context: Context) {
             statusBarImageDark = config.statusBarBackgroundImageDark,
             floatingIcon = config.floatingWindowMinimizedIconPath,
             multiWebSiteGalleryItems = multiWebSiteGalleryItems,
+            compiledAdBlock = compiledAdBlock,
             multiWebSiteMediaPaths = multiWebSiteMediaPaths
         )
 
@@ -165,16 +185,6 @@ class ApkBuildCache(private val context: Context) {
                 reason = "forceFullRebuild"
             )
         }
-        if (encryptionEnabled) {
-            return IncrementalPlan(
-                mode = IncrementalBuildMode.FULL,
-                identityFingerprint = identity,
-                contentFingerprint = content,
-                shellTemplateId = shellId,
-                reason = "encryptionEnabled"
-            )
-        }
-
         val key = cacheKeyFor(webApp, packageName)
         val entry = load(key) ?: return IncrementalPlan(
             mode = IncrementalBuildMode.FULL,
@@ -254,7 +264,7 @@ class ApkBuildCache(private val context: Context) {
         val dest = File(dir, UNSIGNED_NAME)
         val metaFile = File(dir, META_NAME)
         try {
-            unsignedApk.copyTo(dest, overwrite = true)
+            unsignedApk.copyTo(dest, overwrite = true, bufferSize = 256 * 1024)
             val meta = ApkBuildCacheMeta(
                 cacheKey = key,
                 packageName = packageName,
@@ -303,7 +313,8 @@ class ApkBuildCache(private val context: Context) {
         if (entryName == ApkTemplate.CONFIG_PATH) return true
         if (entryName == "${ApkTemplate.CONFIG_PATH}.enc") return true
         if (entryName == "assets/encryption_meta.json") return true
-        if (entryName == "assets/wta_adblock_compiled.txt") return true
+        if (entryName == "assets/$APP_AD_BLOCK_ASSET") return true
+        if (entryName.startsWith("assets/$SITE_AD_BLOCK_DIRECTORY")) return true
         if (entryName == "assets/statusbar_background.png") return true
         if (entryName == "assets/statusbar_background_dark.png") return true
         if (entryName == "assets/announcement_icon.png") return true
@@ -366,10 +377,12 @@ class ApkBuildCache(private val context: Context) {
     }
 
     private fun identityFingerprint(
+        digests: BuildFileDigests,
         config: ApkConfig,
         shellTemplateId: String,
         encryptionEnabled: Boolean,
         abiFilters: List<String>,
+        generatedIconFingerprint: String?,
         iconPath: String?,
         iconBackgroundColor: String? = null,
         preserveIconShape: Boolean = false,
@@ -388,10 +401,16 @@ class ApkBuildCache(private val context: Context) {
         parts += "name=${config.appName}"
         parts += "type=${config.appType}"
         parts += "engine=${config.engineType}"
-        parts += "theme=${config.themeType}"
+        parts += "theme=${config.themeType}:${config.darkMode}"
+        config.meta.runtimeColors?.let { colors ->
+            parts += "dynamicTint=${colors.dynamicTint}"
+            parts += "light=${colors.light.toSortedMap()}"
+            parts += "dark=${colors.dark.toSortedMap()}"
+        }
         parts += "abi=${abiFilters.sorted().joinToString(",")}"
         parts += "enc=$encryptionEnabled"
-        parts += "icon=${fileFingerprint(iconPath)}"
+        parts += "icon=${digests.fingerprint(iconPath)}"
+        if (generatedIconFingerprint != null) parts += "generatedIcon=$generatedIconFingerprint"
         parts += "iconBg=${iconBackgroundColor ?: "auto"}"
         parts += "preserveIconShape=$preserveIconShape"
         parts += "deeplinkHosts=${config.deepLinkHosts.sorted().joinToString(",")}"
@@ -399,7 +418,7 @@ class ApkBuildCache(private val context: Context) {
         parts += "shareReceive=${config.shareReceiveMimeTypes.sorted().joinToString(",")}"
         parts += "openWith=${config.openWithEnabled}"
         parts += "runtimePerms=${config.runtimePermissions}"
-        parts += "nativeNetworkTrust=v1:${config.networkTrustConfig}:${config.antiCaptureEnabled}"
+        parts += "nativeNetworkTrust=v2:${config.networkTrustConfig}:${config.cleartextPolicy}:${config.antiCaptureEnabled}"
         parts += "nativeLibs=${nativeLibsFingerprint ?: "none"}"
         parts += "targetSdk=${config.targetSdkOverride ?: GeneratedSdkLevels.TEMPLATE_TARGET_SDK}"
         parts += "minSdk=${config.minSdkOverride ?: GeneratedSdkLevels.TEMPLATE_MIN_SDK}"
@@ -410,6 +429,7 @@ class ApkBuildCache(private val context: Context) {
     }
 
     private fun contentFingerprint(
+        digests: BuildFileDigests,
         config: ApkConfig,
         projectDirs: List<File?>,
         mediaContentPath: String?,
@@ -426,56 +446,56 @@ class ApkBuildCache(private val context: Context) {
         statusBarImageDark: String?,
         floatingIcon: String?,
         multiWebSiteGalleryItems: List<com.webtoapp.data.model.GalleryItem> = emptyList(),
+        compiledAdBlock: Map<String, ByteArray> = emptyMap(),
         multiWebSiteMediaPaths: List<String> = emptyList()
     ): String {
         val parts = mutableListOf<String>()
         parts += "configJson=${ApkConfigJsonFactory.create(config)}"
+        for ((asset, bytes) in compiledAdBlock.toSortedMap()) {
+            parts += "$asset=" + MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+        }
         config.meta.nativeLaunchSceneJson?.let { parts += "nativeLaunchScene=${sha256(it)}" }
         if (config.gallery.useLaunchCatalog) {
             parts += "galleryCatalog=${sha256(com.webtoapp.util.GsonProvider.gson.toJson(config.gallery.items))}"
         }
-        projectDirs.filterNotNull().forEach { dir ->
-            parts += "dir=${dir.absolutePath}|${treeFingerprint(dir)}"
-        }
-        extensionDirs.filterNotNull().forEach { dir ->
-            parts += "extensions=${dir.absolutePath}|${treeFingerprint(dir)}"
-        }
-        parts += "media=${fileFingerprint(mediaContentPath)}"
-        parts += "splash=${fileFingerprint(splashMediaPath)}"
-        parts += "errorPage=${fileFingerprint(errorPageMediaPath)}"
-        parts += "statusBar=${fileFingerprint(statusBarImage)}"
-        parts += "statusBarDark=${fileFingerprint(statusBarImageDark)}"
-        parts += "floatingIcon=${fileFingerprint(floatingIcon)}"
+        val assets = mutableListOf<String>()
+        assets += "media=${digests.fingerprint(mediaContentPath)}"
+        assets += "splash=${digests.fingerprint(splashMediaPath)}"
+        assets += "errorPage=${digests.fingerprint(errorPageMediaPath)}"
+        assets += "statusBar=${digests.fingerprint(statusBarImage)}"
+        assets += "statusBarDark=${digests.fingerprint(statusBarImageDark)}"
+        assets += "floatingIcon=${digests.fingerprint(floatingIcon)}"
         bgmPlaylistPaths.forEachIndexed { index, path ->
-            parts += "bgm[$index]=${fileFingerprint(path)}"
+            assets += "bgm[$index]=${digests.fingerprint(path)}"
         }
         bgmCoverPaths.forEachIndexed { index, path ->
-            parts += "bgmCover[$index]=${fileFingerprint(path)}"
+            assets += "bgmCover[$index]=${digests.fingerprint(path)}"
         }
         bgmLrcDataList.forEachIndexed { index, lrc ->
-            parts += "bgmLrc[$index]=${lrcFingerprint(lrc)}"
+            assets += "bgmLrc[$index]=${lrcFingerprint(lrc)}"
         }
-        parts += "announcementIcon=${fileFingerprint(announcementIconPath)}"
+        assets += "announcementIcon=${digests.fingerprint(announcementIconPath)}"
+        if (config.appType == "HTML") parts += "htmlAssets=external-v1"
         htmlFiles.forEachIndexed { index, file ->
-            parts += "html[$index]=${file.name}|${fileFingerprint(file.path)}"
+            assets += "html[$index]=${file.name}|${digests.fingerprint(file.path)}"
         }
         galleryItems.forEachIndexed { index, item ->
-            parts += "gallery[$index]=${item.path}|${fileFingerprint(item.path)}|thumb=${fileFingerprint(item.thumbnailPath)}"
+            assets += "gallery[$index]=${item.path}|${digests.fingerprint(item.path)}|thumb=${digests.fingerprint(item.thumbnailPath)}"
         }
         multiWebSiteGalleryItems.forEachIndexed { index, item ->
-            parts += "mwGallery[$index]=${item.path}|${fileFingerprint(item.path)}|thumb=${fileFingerprint(item.thumbnailPath)}"
+            assets += "mwGallery[$index]=${item.path}|${digests.fingerprint(item.path)}|thumb=${digests.fingerprint(item.thumbnailPath)}"
         }
         multiWebSiteMediaPaths.forEachIndexed { index, path ->
-            parts += "mwMedia[$index]=${fileFingerprint(path)}"
+            assets += "mwMedia[$index]=${digests.fingerprint(path)}"
         }
+        projectDirs.filterNotNull().forEach { dir ->
+            parts += "dir=${dir.absolutePath}|${digests.tree(dir)}"
+        }
+        extensionDirs.filterNotNull().forEach { dir ->
+            parts += "extensions=${dir.absolutePath}|${digests.tree(dir)}"
+        }
+        parts.addAll(assets)
         return sha256(parts.joinToString("\n"))
-    }
-
-    private fun fileFingerprint(path: String?): String {
-        if (path.isNullOrBlank()) return "none"
-        val file = File(path)
-        if (!file.isFile) return "missing"
-        return "sha256=${fileSha256(file)}"
     }
 
     private fun lrcFingerprint(lrc: com.webtoapp.data.model.LrcData?): String {
@@ -483,44 +503,12 @@ class ApkBuildCache(private val context: Context) {
         return "sha256=${sha256(lrc.toString())}"
     }
 
-    internal fun treeFingerprint(dir: File): String {
-        if (!dir.isDirectory) return "missing"
-        val digest = MessageDigest.getInstance("SHA-256")
-        dir.walkTopDown()
-            .filter { it.isFile }
-            .filter { file ->
-                !file.relativeTo(dir).invariantSeparatorsPath
-                    .split('/').contains(".git")
-            }
-            .sortedBy { it.relativeTo(dir).invariantSeparatorsPath }
-            .forEach { file ->
-                val relativePath = file.relativeTo(dir).invariantSeparatorsPath
-                digest.update(relativePath.toByteArray(Charsets.UTF_8))
-                digest.update(0)
-                digest.update(fileSha256(file).toByteArray(Charsets.UTF_8))
-                digest.update(0)
-            }
-        return digest.digest().toHexString()
-    }
+    internal fun treeFingerprint(dir: File): String = BuildFileDigests().tree(dir)
 
-    internal fun fileSha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().toHexString()
-    }
+    internal fun fileSha256(file: File): String = BuildFileDigests().hash(file)
 
     private fun sha256(text: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
         return digest.digest(text.toByteArray(Charsets.UTF_8)).toHexString()
     }
-
-    private fun ByteArray.toHexString(): String =
-        joinToString("") { "%02x".format(it) }
 }
